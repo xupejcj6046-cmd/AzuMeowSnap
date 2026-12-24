@@ -99,3 +99,12 @@ test("every new string has a Traditional Chinese translation", () => {
   }
   assert.equal(zhHant["Ask me every time"], "每次問我");
 });
+
+test("the stored choice is read again when the window comes back", () => {
+  // The next-start question may store "send automatically" after Settings was opened.
+  const raw = readFileSync(new URL("../src/settings/AzuErrorReport.tsx", import.meta.url), "utf8");
+  assert.match(raw, /window\.addEventListener\("focus", load\)/);
+  assert.match(raw, /window\.removeEventListener\("focus", load\)/);
+  assert.match(raw, /document\.addEventListener\("visibilitychange", onVisible\)/);
+  assert.match(raw, /document\.removeEventListener\("visibilitychange", onVisible\)/);
+});

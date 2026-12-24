@@ -125,6 +125,11 @@ pub async fn install_app_update(
         if download::clear_cache(&directory).is_err() {
             log::warn!("[updates] could not remove the completed download cache");
         }
+        // The Windows installer path ends the process with process::exit, so
+        // RunEvent::Exit never runs: remove the error-report run marker now,
+        // or the update would be reported as an abnormal exit next start.
+        #[cfg(windows)]
+        crate::azu_report_glue::finish();
         (*update)
             .clone()
             .restart_after_install(true)

@@ -157,6 +157,15 @@ mod tests {
     }
 
     #[test]
+    fn update_install_removes_the_marker_before_the_process_exits() {
+        // tauri-plugin-updater ends the process inside install() on Windows.
+        let updates = include_str!("updates.rs");
+        let finish = updates.find("crate::azu_report_glue::finish()").expect("finish before install");
+        let install = updates.find(".install(&package.bytes)").expect("install call");
+        assert!(finish < install);
+    }
+
+    #[test]
     fn banner_location_maps_to_our_module() {
         let loc = azu_report::sanitize::location(APP, r"src\state.rs:1082:5");
         assert_eq!(loc, "kiri/src/state.rs:1082");

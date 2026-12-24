@@ -22,10 +22,20 @@ export function AzuErrorReport() {
 
   useEffect(() => {
     mounted.current = true;
-    api.azuReportStatus()
+    const load = () => api.azuReportStatus()
       .then((next) => { if (mounted.current) setStatus(next); })
       .catch((e) => { if (mounted.current) setError(message(e)); });
-    return () => { mounted.current = false; };
+    void load();
+    // The next-start question (or another copy) may change the stored choice
+    // after this page was opened: read it again when the window comes back.
+    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const run = async (action: () => Promise<AzuReportDto | void>) => {
