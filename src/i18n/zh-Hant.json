@@ -971,5 +971,14 @@
   "Export Settings…": "匯出設定…",
   "Import Settings…": "匯入設定…",
   "Settings before the last import": "上次匯入前的設定",
-  "Restore Settings Before Import": "還原匯入前的設定"
+  "Restore Settings Before Import": "還原匯入前的設定",
+  "Error reports": "錯誤回報",
+  "When something goes wrong": "出錯時",
+  "Ask me every time": "每次問我",
+  "Send automatically": "自動傳送",
+  "Don't send": "不要傳送",
+  "Open log folder": "打開紀錄資料夾",
+  "Report a problem": "回報問題",
+  "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "開 GitHub 新問題頁，程式、版本和最後一個錯誤會先填好。要附完整紀錄的話，請自己先看過再貼上。",
+  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "這個選項只存在目前的 Windows 帳號，不會跟著設定匯出。改成「不要傳送」時，還沒送出的報告也會一起清掉。"
 }

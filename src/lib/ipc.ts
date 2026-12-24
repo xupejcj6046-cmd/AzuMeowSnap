@@ -355,6 +355,10 @@ export const api = {
   azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
   azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),
   azuResetRegistration: () => invoke<AzuRegistrationStatusDto>("azu_reset_registration"),
+  azuReportStatus: () => invoke<AzuReportDto>("azu_report_status"),
+  azuReportSetMode: (mode: AzuReportMode) => invoke<AzuReportDto>("azu_report_set_mode", { mode }),
+  azuReportOpenLogs: () => invoke<void>("azu_report_open_logs"),
+  azuReportOpenIssue: () => invoke<void>("azu_report_open_issue"),
   azuSettingsTransferStatus: () => invoke<AzuSettingsTransferDto>("azu_settings_transfer_status"),
   azuExportSettings: () => invoke<AzuSettingsTransferDto>("azu_export_settings"),
   azuImportSettings: () => invoke<AzuSettingsTransferDto>("azu_import_settings"),
@@ -653,6 +657,13 @@ export interface AzuUploadSettingsDto {
   holds: string[];
 }
 /** Settings export / import. The upload key is never part of the file. */
+// AzuMeowSnap: error reports. Only fixed fields are ever sent; see azu-report.
+export type AzuReportMode = "ask" | "auto" | "never";
+export interface AzuReportDto {
+  mode: AzuReportMode;
+  privacy: string;
+}
+
 export interface AzuSettingsTransferDto {
   backupSavedAt: string | null;
   message: string | null;

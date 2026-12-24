@@ -19,6 +19,7 @@ function settingsHarness(api, hasUpdate = false) {
       "./StartupSettingsRow": { StartupSettingsRow: "startup-row" },
       "./AzuUploadSettings": { AzuUploadSettings: "azu-upload-settings" },
       "./AzuSettingsTransfer": { AzuSettingsTransfer: "azu-settings-transfer" },
+      "./AzuErrorReport": { AzuErrorReport: "azu-error-report" },
       "./SupportLinks": { SupportLinks: "support-links" },
       "./ReleaseNotes": { ReleaseNotes: "release-notes" },
       "./OcrSettingsSection": { OcrSettingsSection: "ocr-settings", ScreenshotOcrSetting: "screenshot-ocr-setting" },

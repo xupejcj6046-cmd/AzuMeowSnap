@@ -19,6 +19,7 @@ import { GifQualityRow } from "./GifQualityRow";
 import { StartupSettingsRow } from "./StartupSettingsRow";
 import { AzuUploadSettings } from "./AzuUploadSettings";
 import { AzuSettingsTransfer } from "./AzuSettingsTransfer";
+import { AzuErrorReport } from "./AzuErrorReport";
 import { SupportLinks } from "./SupportLinks";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { OcrSettingsSection, ScreenshotOcrSetting } from "./OcrSettingsSection";
@@ -615,6 +616,7 @@ function GeneralSettingsSection() {
       </div>
       </div>
       <AzuSettingsTransfer />
+      <AzuErrorReport />
     </section>
   );
 }

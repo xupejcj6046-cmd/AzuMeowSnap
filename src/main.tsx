@@ -6,6 +6,20 @@ import { getLanguageRevision, isLanguage, onLanguageChange, setLanguage } from "
 import { initializeLanguage } from "./i18n/language-sync";
 import { configureVideoPlaybackOrigin } from "./lib/kiri-resource-url.js";
 
+// AzuMeowSnap: uncaught interface errors go to the local log; the error
+// report only gets code E1005 (the text never leaves the computer).
+function reportFrontendError(message: string, stack: string) {
+  void invoke("azu_report_frontend_error", { message, stack }).catch(() => undefined);
+}
+window.addEventListener("error", (event) => {
+  const err = event.error as Error | undefined;
+  reportFrontendError(String(event.message ?? err?.message ?? "error"), String(err?.stack ?? ""));
+});
+window.addEventListener("unhandledrejection", (event) => {
+  const reason = event.reason as Error | undefined;
+  reportFrontendError(String(reason?.message ?? reason ?? "unhandled rejection"), String(reason?.stack ?? ""));
+});
+
 const OverlayWindow = React.lazy(() =>
   import("./windows/OverlayWindow").then((module) => ({ default: module.OverlayWindow })),
 );

@@ -1071,10 +1071,16 @@ fn urlencode(value: &str) -> String {
     out
 }
 
+#[track_caller]
 pub fn emit_error(app: &AppHandle, message: String, recovery: Option<RecoveryAction>) {
     // Persist every error to a log file so repeated failures are recorded
     // even when the UI stops re-prompting (see dedupe below).
     append_error_log(&message, recovery);
+    // Error report (AzuMeowSnap): only the call site and code, never the message.
+    // Errors with a recovery action are permission prompts, not bugs.
+    if recovery.is_none() {
+        crate::azu_report_glue::record_banner(std::panic::Location::caller());
+    }
 
     // Show most error messages at most once per launch. A portal denial may
     // need the explicit Request Access action again after the user retries a

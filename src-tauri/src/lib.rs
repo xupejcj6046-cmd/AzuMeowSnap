@@ -14,6 +14,7 @@ mod startup_settings;
 mod azu_registration;
 mod azu_upload;
 mod azu_update_check;
+mod azu_report_glue;
 mod azu_settings_transfer;
 mod gif;
 mod video_export;
@@ -131,6 +132,10 @@ pub fn run() {
             }));
         })
         .setup(|app| {
+            // Error reports: run marker, panic hook and next-start question.
+            // Here (not first in run()) so that a second launch handed over by
+            // the single-instance plugin is not taken for an abnormal exit.
+            azu_report_glue::init();
             log::info!("[app] setup beginning");
             let dock_visible = dock_settings::load(app.handle());
             app.manage(dock_settings::DockSettings::new(dock_visible));
@@ -285,6 +290,11 @@ pub fn run() {
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
             azu_update_check::azu_check_update,
+            azu_report_glue::azu_report_status,
+            azu_report_glue::azu_report_set_mode,
+            azu_report_glue::azu_report_open_logs,
+            azu_report_glue::azu_report_open_issue,
+            azu_report_glue::azu_report_frontend_error,
             azu_settings_transfer::azu_settings_transfer_status,
             azu_settings_transfer::azu_export_settings,
             azu_settings_transfer::azu_import_settings,
@@ -423,6 +433,7 @@ pub fn run() {
                     server.stop();
                 }
                 log::info!("[app] process exiting");
+                azu_report_glue::finish();
             }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {

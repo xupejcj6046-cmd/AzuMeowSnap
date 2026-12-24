@@ -465,6 +465,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "azu-report"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3263,6 +3274,7 @@ dependencies = [
  "anyhow",
  "arboard",
  "ashpd",
+ "azu-report",
  "base64 0.22.1",
  "block2",
  "cc",

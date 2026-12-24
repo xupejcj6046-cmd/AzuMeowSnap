@@ -971,5 +971,14 @@
   "Export Settings…": "Export Settings…",
   "Import Settings…": "Import Settings…",
   "Settings before the last import": "Settings before the last import",
-  "Restore Settings Before Import": "Restore Settings Before Import"
+  "Restore Settings Before Import": "Restore Settings Before Import",
+  "Error reports": "Error reports",
+  "When something goes wrong": "When something goes wrong",
+  "Ask me every time": "Ask me every time",
+  "Send automatically": "Send automatically",
+  "Don't send": "Don't send",
+  "Open log folder": "Open log folder",
+  "Report a problem": "Report a problem",
+  "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.",
+  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent."
 }
