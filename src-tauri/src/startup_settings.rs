@@ -77,6 +77,18 @@ pub(crate) fn azu_set_startup(enabled: bool) -> Result<bool, String> {
     native::set(enabled).map(|dto| dto.enabled)
 }
 
+/// Uninstall: the program the Run value starts, when it has the form this
+/// app writes (`"<exe>" --autostart`), whatever Windows' startup approval says.
+#[cfg(windows)]
+pub(crate) fn azu_startup_exe() -> Result<Option<std::path::PathBuf>, String> {
+    native::registered_text().map(|text| text.as_deref().and_then(parse_run_command))
+}
+
+pub(crate) fn parse_run_command(text: &str) -> Option<std::path::PathBuf> {
+    let (path, args) = text.strip_prefix('"')?.split_once('"')?;
+    (!path.is_empty() && args.trim() == "--autostart").then(|| std::path::PathBuf::from(path))
+}
+
 pub fn has_autostart_arg(args: &[String]) -> bool {
     args.iter()
         .skip(1)
@@ -231,6 +243,20 @@ mod native {
         }
         command.push(0);
         Ok(command)
+    }
+
+    pub fn registered_text() -> Result<Option<String>, String> {
+        let Some(bytes) = read(RUN, REG_SZ)? else {
+            return Ok(None);
+        };
+        if bytes.len() % 2 != 0 {
+            return Err("Invalid startup registry command".into());
+        }
+        let units = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>();
+        Ok(Some(String::from_utf16_lossy(&units).trim_end_matches('\0').to_string()))
     }
 
     pub fn get() -> Result<StartupSettingsDto, String> {
@@ -588,6 +614,16 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn run_command_names_the_program_only_in_the_written_form() {
+        assert_eq!(
+            parse_run_command(r#""C:\A B\AzuMeowSnap.exe" --autostart"#),
+            Some(std::path::PathBuf::from(r"C:\A B\AzuMeowSnap.exe"))
+        );
+        for text in [r"C:\AzuMeowSnap.exe --autostart", r#""C:\AzuMeowSnap.exe""#, "\"\" --autostart", r#""C:\x.exe" --other"#] {
+            assert_eq!(parse_run_command(text), None, "{text}");
+        }
+    }
     #[test]
     fn autostart_requires_an_exact_option_after_the_program_name() {
         for args in [

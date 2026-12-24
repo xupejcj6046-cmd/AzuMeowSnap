@@ -12,6 +12,8 @@ mod support_info;
 mod dock_settings;
 mod startup_settings;
 mod azu_registration;
+#[cfg(windows)]
+pub use azu_registration::{azu_uninstall, UNINSTALL_ARG};
 mod azu_upload;
 mod azu_update_check;
 mod azu_report_glue;

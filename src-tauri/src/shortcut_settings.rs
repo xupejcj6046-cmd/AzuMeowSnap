@@ -350,6 +350,27 @@ fn load_from_dir(dir: &Path) -> Bindings {
     }
     bindings
 }
+/// Uninstall (the app is not running): change the saved capture shortcut in
+/// `dir` from `from` to `to`, only while it is still `from`. A damaged
+/// shortcuts.json is left alone. Returns whether the file was changed.
+pub(crate) fn restore_capture_in_dir(dir: &Path, from: &str, to: Option<&str>) -> Result<bool, String> {
+    let bindings = match std::fs::read(dir.join("shortcuts.json")) {
+        Ok(bytes) => decode(&bytes)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => load_from_dir(dir),
+        Err(error) => return Err(error.to_string()),
+    };
+    if bindings.get(ShortcutAction::Capture).map(|key| key.to_string()).as_deref() != Some(from) {
+        return Ok(false);
+    }
+    let updated = bindings.with(ShortcutAction::Capture, to.map(parse).transpose()?)?;
+    let bytes = encode(&updated)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|error| error.to_string())?;
+    file.write_all(&bytes).map_err(|error| error.to_string())?;
+    file.as_file().sync_all().map_err(|error| error.to_string())?;
+    file.persist(dir.join("shortcuts.json")).map_err(|error| error.error.to_string())?;
+    Ok(true)
+}
+
 pub fn load(app: &AppHandle) -> Bindings {
     app.path()
         .app_config_dir()

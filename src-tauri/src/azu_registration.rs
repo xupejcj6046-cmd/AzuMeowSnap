@@ -6,14 +6,26 @@
 //! state is written to `registration-backup.json`; reset restores exactly that
 //! state. Without a backup, reset only undoes AzuMeowSnap's own parts and never
 //! guesses the Windows value.
+//!
+//! Uninstall (`--azu-uninstall`, run by the installer's uninstaller before it
+//! deletes the program): the startup entry is removed when it points at this
+//! copy. When this copy made the last registration (`exe` in the backup), the
+//! Windows value and the capture shortcut go back to the backup, each only
+//! while it still holds the value AzuMeowSnap wrote. Another copy's
+//! registration (for example the portable one) is left alone.
 
 use crate::shortcut_settings::{self, ShortcutAction};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 const BACKUP_FILE: &str = "registration-backup.json";
 const PRINT_SCREEN: &str = "PrintScreen";
+/// The uninstaller runs the program with this argument.
+pub const UNINSTALL_ARG: &str = "--azu-uninstall";
+/// Tauri's app_config_dir is the user's config folder plus the identifier in
+/// tauri.conf.json (a test checks they match).
+const IDENTIFIER: &str = "io.azutools.azumeowsnap";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +37,10 @@ pub struct RegistrationBackup {
     pub snipping_value: Option<u32>,
     /// `None`: the capture shortcut was turned off.
     pub capture_shortcut: Option<String>,
+    /// The program that made the last registration. Missing in backups saved
+    /// before this field existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exe: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -45,8 +61,11 @@ fn backup_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn read_backup(app: &AppHandle) -> Result<Option<RegistrationBackup>, String> {
-    let path = backup_path(app)?;
-    match std::fs::read(&path) {
+    read_backup_at(&backup_path(app)?)
+}
+
+fn read_backup_at(path: &Path) -> Result<Option<RegistrationBackup>, String> {
+    match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|_| "登記前的備份檔壞了，沒有還原。".to_string()),
@@ -114,7 +133,11 @@ pub fn azu_reset_registration(window: WebviewWindow) -> Result<RegistrationStatu
 
 pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
     // Keep the oldest backup: registering twice must not overwrite the real
-    // pre-registration state with AzuMeowSnap's own values.
+    // pre-registration state with AzuMeowSnap's own values. Only who
+    // registered last is updated (below, once Print Screen is ours).
+    let here = std::env::current_exe()
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned());
     let backup = match read_backup(app)? {
         Some(backup) => backup,
         None => {
@@ -125,6 +148,7 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
                 snipping_value: snipping::read()?,
                 capture_shortcut: shortcut_settings::current(app, ShortcutAction::Capture)
                     .map(|key| key.to_string()),
+                exe: here.clone(),
             };
             write_backup(app, &backup)?;
             log::info!("[registration] backup saved {backup:?}");
@@ -167,7 +191,15 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
             );
         }
     }
-    let _ = backup;
+    // The values to undo are this copy's now, so uninstalling the other
+    // copy must leave them. A failed claim was undone above: owner unchanged.
+    let claimed = capture_is_print_screen(app) && shortcut_settings::is_registered(app, ShortcutAction::Capture);
+    if claimed && here.is_some() && backup.exe != here {
+        let updated = RegistrationBackup { exe: here, ..backup };
+        if let Err(error) = write_backup(app, &updated) {
+            log::warn!("[registration] recording the owner failed: {error}");
+        }
+    }
     let message = if problems.is_empty() {
         "已登記：開機啟動、Print Screen 鍵交給阿梓喵截。".to_string()
     } else {
@@ -216,6 +248,135 @@ pub fn reset(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
         // Keep the backup so the user can try again.
         status(app, Some(problems.join("\n")))
     }
+}
+
+/// What uninstalling needs from Windows; the tests use a fake one.
+pub(crate) trait UninstallHost {
+    fn exe(&self) -> Result<PathBuf, String>;
+    /// The program the startup entry runs, if it is one this app wrote.
+    fn startup_exe(&self) -> Result<Option<PathBuf>, String>;
+    fn remove_startup(&self) -> Result<(), String>;
+    fn snipping_read(&self) -> Result<Option<u32>, String>;
+    fn snipping_write(&self, value: Option<u32>) -> Result<(), String>;
+}
+
+/// Same file under two spellings (case, slashes, `\\?\`). When one of them is
+/// gone, compare the text without case.
+fn same_file(a: &Path, b: &Path) -> bool {
+    if let (Ok(x), Ok(y)) = (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        return x == y;
+    }
+    let norm = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+    norm(a) == norm(b)
+}
+
+/// Uninstall with the settings in `dir`. Errors keep the backup, so the
+/// remaining copy (or a reinstall) can still reset.
+pub(crate) fn uninstall_at(dir: &Path, host: &impl UninstallHost) -> Result<(), String> {
+    let backup_file = dir.join(BACKUP_FILE);
+    let exe = host.exe()?;
+    let mut problems = Vec::new();
+    // Each check fails on its own: the startup entry can still go with a
+    // damaged backup, and an explicit owner can still restore without it.
+    let startup_here = match host.startup_exe() {
+        Ok(path) => path.is_some_and(|path| same_file(&path, &exe)),
+        Err(error) => {
+            problems.push(format!("startup: {error}"));
+            false
+        }
+    };
+    let backup = match read_backup_at(&backup_file) {
+        Ok(backup) => backup,
+        Err(error) => {
+            problems.push(format!("backup: {error}"));
+            None
+        }
+    };
+    let owner = match backup.as_ref().and_then(|backup| backup.exe.as_deref()) {
+        Some(registered) => same_file(Path::new(registered), &exe),
+        // Older backups do not say who registered: the startup entry does.
+        None => startup_here,
+    };
+    // Record that evidence before the startup entry goes, so a failed restore can be retried.
+    if let (true, Some(old)) = (owner, &backup) {
+        if old.exe.is_none() {
+            let named = RegistrationBackup { exe: Some(exe.to_string_lossy().into_owned()), ..old.clone() };
+            if let Err(error) = crate::state::save_preference_at(&backup_file, &named) {
+                problems.push(format!("backup: {error}"));
+            }
+        }
+    }
+    if startup_here {
+        if let Err(error) = host.remove_startup() {
+            problems.push(format!("startup: {error}"));
+        }
+    }
+    if let (true, Some(backup)) = (owner, &backup) {
+        // Only undo what AzuMeowSnap wrote: Print Screen given away (0), and
+        // the capture shortcut set to Print Screen.
+        match host.snipping_read() {
+            Ok(Some(0)) if backup.snipping_value != Some(0) => {
+                if let Err(error) = host.snipping_write(backup.snipping_value) {
+                    problems.push(format!("snipping: {error}"));
+                }
+            }
+            Ok(_) => {}
+            Err(error) => problems.push(format!("snipping: {error}")),
+        }
+        if backup.capture_shortcut.as_deref() != Some(PRINT_SCREEN) {
+            if let Err(error) = shortcut_settings::restore_capture_in_dir(
+                dir,
+                PRINT_SCREEN,
+                backup.capture_shortcut.as_deref(),
+            ) {
+                problems.push(format!("shortcut: {error}"));
+            }
+        }
+        if problems.is_empty() {
+            match std::fs::remove_file(&backup_file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => problems.push(format!("backup: {error}")),
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+#[cfg(windows)]
+struct WindowsHost;
+
+#[cfg(windows)]
+impl UninstallHost for WindowsHost {
+    fn exe(&self) -> Result<PathBuf, String> {
+        std::env::current_exe().map_err(|error| error.to_string())
+    }
+    fn startup_exe(&self) -> Result<Option<PathBuf>, String> {
+        crate::startup_settings::azu_startup_exe()
+    }
+    fn remove_startup(&self) -> Result<(), String> {
+        crate::startup_settings::azu_set_startup(false).map(|_| ())
+    }
+    fn snipping_read(&self) -> Result<Option<u32>, String> {
+        snipping::read()
+    }
+    fn snipping_write(&self, value: Option<u32>) -> Result<(), String> {
+        snipping::write(value)
+    }
+}
+
+/// `--azu-uninstall`: no window, no error report; the uninstaller only looks
+/// at the exit code.
+#[cfg(windows)]
+pub fn azu_uninstall() -> Result<(), String> {
+    let dir = dirs::config_dir()
+        .ok_or_else(|| "no config folder".to_string())?
+        .join(IDENTIFIER);
+    uninstall_at(&dir, &WindowsHost)
 }
 
 #[cfg(windows)]
@@ -333,9 +494,251 @@ mod tests {
             startup_enabled: false,
             snipping_value: None,
             capture_shortcut: Some("shift+control+KeyA".into()),
+            exe: None,
         };
         let json = serde_json::to_string(&backup).unwrap();
         assert!(json.contains("\"snippingValue\":null"));
+        assert!(!json.contains("exe"));
         assert_eq!(serde_json::from_str::<RegistrationBackup>(&json).unwrap(), backup);
+    }
+
+    use std::cell::RefCell;
+
+    struct Fake {
+        exe: PathBuf,
+        startup: RefCell<Option<PathBuf>>,
+        snipping: RefCell<Option<u32>>,
+        fail_snipping: bool,
+    }
+    impl UninstallHost for Fake {
+        fn exe(&self) -> Result<PathBuf, String> {
+            Ok(self.exe.clone())
+        }
+        fn startup_exe(&self) -> Result<Option<PathBuf>, String> {
+            Ok(self.startup.borrow().clone())
+        }
+        fn remove_startup(&self) -> Result<(), String> {
+            *self.startup.borrow_mut() = None;
+            Ok(())
+        }
+        fn snipping_read(&self) -> Result<Option<u32>, String> {
+            Ok(*self.snipping.borrow())
+        }
+        fn snipping_write(&self, value: Option<u32>) -> Result<(), String> {
+            if self.fail_snipping {
+                return Err("denied".into());
+            }
+            *self.snipping.borrow_mut() = value;
+            Ok(())
+        }
+    }
+
+    const INSTALLED: &str = r"C:\Users\someone\AppData\Local\Programs\AzuMeowSnap\AzuMeowSnap.exe";
+    const PORTABLE: &str = r"D:\portable\AzuMeowSnap.exe";
+
+    fn setup(name: &str, backup_exe: Option<&str>, startup: Option<&str>) -> (PathBuf, Fake) {
+        let dir = std::env::temp_dir().join(format!("azusnap_uninstall_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("shortcuts.json"),
+            r#"{"version":1,"bindings":{"capture":"PrintScreen"}}"#,
+        )
+        .unwrap();
+        if let Some(exe) = backup_exe {
+            let backup = RegistrationBackup {
+                version: 1,
+                saved_at: "2026-12-25T10:00:00+08:00".into(),
+                startup_enabled: false,
+                snipping_value: None,
+                capture_shortcut: Some("shift+control+KeyA".into()),
+                exe: (!exe.is_empty()).then(|| exe.to_string()),
+            };
+            std::fs::write(dir.join(BACKUP_FILE), serde_json::to_vec(&backup).unwrap()).unwrap();
+        }
+        let fake = Fake {
+            exe: PathBuf::from(INSTALLED),
+            startup: RefCell::new(startup.map(PathBuf::from)),
+            snipping: RefCell::new(Some(0)),
+            fail_snipping: false,
+        };
+        (dir, fake)
+    }
+
+    fn capture(dir: &Path) -> String {
+        let text = std::fs::read_to_string(dir.join("shortcuts.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        json["bindings"]["capture"].as_str().unwrap_or("").to_string()
+    }
+
+    /// Nothing registered by this copy: nothing changes, even with Print
+    /// Screen given away by someone else (for example ShareX).
+    #[test]
+    fn uninstall_leaves_what_it_did_not_register() {
+        let (dir, fake) = setup("none", None, Some(PORTABLE));
+        uninstall_at(&dir, &fake).unwrap();
+        assert_eq!(*fake.startup.borrow(), Some(PathBuf::from(PORTABLE)));
+        assert_eq!(*fake.snipping.borrow(), Some(0));
+        assert_eq!(capture(&dir), "PrintScreen");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// No backup: only this copy's startup entry goes; the Windows value is
+    /// never guessed.
+    #[test]
+    fn uninstall_without_backup_only_removes_its_startup() {
+        let (dir, fake) = setup("nobackup", None, Some(INSTALLED));
+        uninstall_at(&dir, &fake).unwrap();
+        assert_eq!(*fake.startup.borrow(), None);
+        assert_eq!(*fake.snipping.borrow(), Some(0));
+        assert_eq!(capture(&dir), "PrintScreen");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// This copy registered last: everything goes back and the backup is
+    /// removed. An older backup without `exe` is judged by the startup entry.
+    #[test]
+    fn uninstall_restores_its_own_registration() {
+        for (name, exe) in [("own", INSTALLED), ("old", "")] {
+            let (dir, fake) = setup(name, Some(exe), Some(INSTALLED));
+            uninstall_at(&dir, &fake).unwrap();
+            assert_eq!(*fake.startup.borrow(), None, "{name}");
+            assert_eq!(*fake.snipping.borrow(), None, "{name}");
+            assert_eq!(capture(&dir), "shift+control+KeyA", "{name}");
+            assert!(!dir.join(BACKUP_FILE).exists(), "{name}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// The portable copy registered last: only this copy's own startup entry
+    /// goes; its Print Screen and backup stay for the portable copy.
+    #[test]
+    fn uninstall_keeps_the_other_copys_registration() {
+        let (dir, fake) = setup("other", Some(PORTABLE), Some(INSTALLED));
+        uninstall_at(&dir, &fake).unwrap();
+        assert_eq!(*fake.startup.borrow(), None);
+        assert_eq!(*fake.snipping.borrow(), Some(0));
+        assert_eq!(capture(&dir), "PrintScreen");
+        assert!(dir.join(BACKUP_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Values the user changed after registering are not ours any more.
+    #[test]
+    fn uninstall_keeps_values_changed_since() {
+        let (dir, fake) = setup("changed", Some(INSTALLED), None);
+        *fake.snipping.borrow_mut() = Some(1);
+        std::fs::write(
+            dir.join("shortcuts.json"),
+            r#"{"version":1,"bindings":{"capture":"shift+control+KeyQ"}}"#,
+        )
+        .unwrap();
+        uninstall_at(&dir, &fake).unwrap();
+        assert_eq!(*fake.snipping.borrow(), Some(1));
+        assert_eq!(capture(&dir), "shift+control+KeyQ");
+        assert!(!dir.join(BACKUP_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A failed restore is reported and keeps the backup for another try. An
+    /// older backup gets the owner written in first, so the retry still knows
+    /// once the startup entry is gone.
+    #[test]
+    fn uninstall_failure_keeps_the_backup() {
+        for (name, exe) in [("fail", INSTALLED), ("failold", "")] {
+            let (dir, mut fake) = setup(name, Some(exe), Some(INSTALLED));
+            fake.fail_snipping = true;
+            assert!(uninstall_at(&dir, &fake).is_err(), "{name}");
+            assert!(dir.join(BACKUP_FILE).exists(), "{name}");
+            assert_eq!(*fake.snipping.borrow(), Some(0), "{name}");
+            assert_eq!(*fake.startup.borrow(), None, "{name}");
+            fake.fail_snipping = false;
+            uninstall_at(&dir, &fake).unwrap();
+            assert_eq!(*fake.snipping.borrow(), None, "{name}");
+            assert!(!dir.join(BACKUP_FILE).exists(), "{name}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// A damaged backup is not guessed at and stays; this copy's startup entry
+    /// still goes.
+    #[test]
+    fn uninstall_with_a_damaged_backup_only_removes_its_startup() {
+        let (dir, fake) = setup("damaged", None, Some(INSTALLED));
+        std::fs::write(dir.join(BACKUP_FILE), b"{not json").unwrap();
+        assert!(uninstall_at(&dir, &fake).is_err());
+        assert_eq!(*fake.startup.borrow(), None);
+        assert_eq!(*fake.snipping.borrow(), Some(0));
+        assert_eq!(std::fs::read(dir.join(BACKUP_FILE)).unwrap(), b"{not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The startup entry spelled differently (case, slashes) is still this copy's.
+    #[test]
+    fn uninstall_sees_its_startup_under_another_spelling() {
+        let other = INSTALLED.to_uppercase().replace('\\', "/");
+        let (dir, fake) = setup("spelling", None, Some(other.as_str()));
+        uninstall_at(&dir, &fake).unwrap();
+        assert_eq!(*fake.startup.borrow(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn same_file_sees_through_spellings() {
+        assert!(same_file(Path::new(INSTALLED), Path::new(&INSTALLED.to_uppercase().replace('\\', "/"))));
+        assert!(!same_file(Path::new(INSTALLED), Path::new(PORTABLE)));
+    }
+
+    /// The installer (installer/AzuMeowSnap.iss): per user, fixed folder, fixed
+    /// AppId, waits for a running copy, writes no registry values of its own,
+    /// and runs `--azu-uninstall` before deleting the program.
+    #[test]
+    fn installer_is_per_user_and_undoes_the_registration() {
+        let script = include_str!("../installer/AzuMeowSnap.iss");
+        let mut sections: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        let mut section = String::new();
+        for line in script.lines().map(|l| l.trim_start_matches('\u{feff}').trim()) {
+            if line.is_empty() || line.starts_with(';') || line.starts_with("//") {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') && !line.contains(' ') {
+                section = line.to_ascii_lowercase();
+                continue;
+            }
+            sections.entry(section.clone()).or_default().push(line.to_string());
+        }
+        let lines = |name: &str| sections.get(name).cloned().unwrap_or_default();
+        let setting = |name: &str| {
+            lines("[setup]")
+                .iter()
+                .find_map(|l| l.strip_prefix(name)?.strip_prefix('=').map(str::to_string))
+        };
+        assert_eq!(setting("PrivilegesRequired").as_deref(), Some("lowest"));
+        assert_eq!(setting("PrivilegesRequiredOverridesAllowed"), None);
+        assert_eq!(setting("UsePreviousAppDir").as_deref(), Some("no"));
+        assert_eq!(setting("DefaultDirName").as_deref(), Some(r"{localappdata}\Programs\AzuMeowSnap"));
+        assert_eq!(setting("AppId").as_deref(), Some("{{1E363F2C-2306-4E77-9CAB-710DB86891EB}"));
+        assert_eq!(setting("AppMutex"), Some(format!("{IDENTIFIER}-sim")));
+        // Startup and Print Screen belong to the app's one-click setup.
+        assert!(lines("[registry]").is_empty());
+        let code = lines("[code]").join("\n");
+        assert!(code.contains("function PrepareToInstall"));
+        let step = code.split("procedure CurUninstallStepChanged").nth(1).unwrap();
+        assert!(step.contains("CurUninstallStep <> usUninstall"));
+        assert!(step.contains(&format!("'{UNINSTALL_ARG}'")));
+        assert!(step.contains("(Code <> 0)"));
+        // Unfinished one-click update: cleared only after a successful install, and on uninstall.
+        let post = code.split("procedure CurStepChanged").nth(1).expect("install step");
+        assert!(post.contains("ssPostInstall") && post.contains(r"DelTree(ExpandConstant('{app}\.azu-update'), True, True, True)"));
+        assert!(lines("[installdelete]").is_empty());
+        let update = r#"Type: filesandordirs; Name: "{app}\.azu-update""#.to_string();
+        assert!(lines("[uninstalldelete]").contains(&update));
+    }
+
+    #[test]
+    fn config_folder_matches_tauri() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"], IDENTIFIER);
     }
 }
