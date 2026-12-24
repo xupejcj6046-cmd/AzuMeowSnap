@@ -1028,13 +1028,14 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let icon = {
         #[cfg(target_os = "macos")]
         let bytes = include_bytes!("../icons/tray-viewfinder.png");
+        // AzuMeowSnap: the tray is only 16-24 px, so Windows uses the eye-only crop.
         #[cfg(not(target_os = "macos"))]
-        let bytes = include_bytes!("../icons/128x128.png");
+        let bytes = include_bytes!("../icons/tray-azu.png");
         tauri::image::Image::from_bytes(bytes).ok()
     };
     let mut builder = TrayIconBuilder::with_id(MAIN_TRAY_ID)
         .menu(&menu)
-        .tooltip("Kiri")
+        .tooltip("阿梓喵截")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open-library" => {
                 if let Err(error) = show_library_window(app, "tray") {
@@ -1227,7 +1228,7 @@ fn tray_labels(language: &str) -> (&'static str, &'static str, &'static str) {
     match language {
         "zh-Hans" => ("打开素材库", "截图 / 录屏", "退出 Kiri"),
         "ja" => ("ライブラリを開く", "キャプチャ", "Kiri を終了"),
-        "zh-Hant" => ("開啟素材庫", "截圖 / 錄影", "結束 Kiri"),
+        "zh-Hant" => ("開啟素材庫", "截圖", "結束阿梓喵截"),
         "de" => ("Bibliothek öffnen", "Aufnehmen", "Kiri beenden"),
         "ko" => ("라이브러리 열기", "캡처", "Kiri 종료"),
         "fr" => ("Ouvrir la bibliothèque", "Capturer", "Quitter Kiri"),

@@ -30,6 +30,8 @@ import { useAppUpdater } from "../settings/useAppUpdater";
 import { QrFavorites } from "../qr/QrResults";
 import { TextHistory, OcrDialog } from "../ocr/TextHistory";
 import brandIcon from "../../src-tauri/icons/128x128.png";
+// AzuMeowSnap: the 28 px sidebar mark uses the eye-only crop, like every icon of 48 px or less.
+import smallBrandIcon from "../../src-tauri/icons/tray-azu.png";
 import { EmptyTrashDialog } from "../components/EmptyTrashDialog";
 import { KiriIcon, type IconName } from "../components/KiriIcons";
 import { kiriResourceUrl } from "../lib/kiri-resource-url.js";
@@ -1122,7 +1124,7 @@ export function LibraryWindow() {
       {mediaDrop&&<div className="library-media-drop">{t("Drop images or videos to import")}</div>}
       <aside className="library-sidebar">
         <div className="library-sidebar__brand">
-          <img src={brandIcon} alt="" />
+          <img src={smallBrandIcon} alt="" />
           <strong>阿梓喵截</strong>
         </div>
       <SegmentedPicker

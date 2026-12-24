@@ -84,7 +84,7 @@ pub fn png_filter_label(language: &str) -> &'static str {
 pub fn shortcut_descriptions(language: &str) -> [&'static str; 3] {
     match language {
         "zh-Hans" => ["截图 / 录屏", "暂停/继续录制", "停止录制"],
-        "zh-Hant" => ["截圖 / 錄影", "暫停/繼續錄製", "停止錄製"],
+        "zh-Hant" => ["截圖", "暫停/繼續錄製", "停止錄製"],
         "ja" => ["キャプチャ", "録画を一時停止／再開", "録画を停止"],
         "de" => [
             "Aufnehmen",

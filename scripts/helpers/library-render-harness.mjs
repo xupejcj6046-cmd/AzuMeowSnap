@@ -204,6 +204,7 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
       plural: (count, forms) => (count === 1 ? forms.one : forms.other),
     },
     "../../src-tauri/icons/128x128.png": "",
+    "../../src-tauri/icons/tray-azu.png": "",
     get "../components/useRecordSelection"() {
       const hook = { exports: {} };
       new Function("require", "module", "exports", "window", componentCode(
