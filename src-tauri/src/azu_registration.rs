@@ -133,9 +133,17 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
     };
 
     let mut problems = Vec::new();
-    if let Err(error) = crate::startup_settings::azu_set_startup(true) {
-        log::warn!("[registration] startup failed: {error}");
-        problems.push("開機啟動沒有登記成功。".to_string());
+    match crate::startup_settings::azu_set_startup(true) {
+        Ok(true) => {}
+        // Written, but Windows keeps it off (turned off in Task Manager or
+        // Settings → Apps → Startup). Only the user can turn it back on there.
+        Ok(false) => problems.push(
+            "開機啟動被 Windows 關掉了：請到 Windows「設定 → 應用程式 → 啟動」打開阿梓喵截。".to_string(),
+        ),
+        Err(error) => {
+            log::warn!("[registration] startup failed: {error}");
+            problems.push("開機啟動沒有登記成功。".to_string());
+        }
     }
 
     // Windows must release Print Screen before another app can claim it.

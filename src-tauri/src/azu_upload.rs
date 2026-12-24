@@ -12,9 +12,12 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 const DEFAULT_BASE: &str = "https://azu-cat.com";
 /// Test hook: only loopback addresses are accepted, so a release build can
-/// never be pointed at another remote server through the environment.
+/// never be pointed at another remote server through the environment. While
+/// it is set, a separate test credential is used, so the real azu-cat key is
+/// never sent to a local listener.
 const BASE_OVERRIDE_ENV: &str = "AZUSNAP_UPLOAD_BASE";
 const KEY_TARGET: &str = "AzuMeowSnap/azu-cat.com";
+const TEST_KEY_TARGET: &str = "AzuMeowSnap/local-test";
 const KEY_SERVICE: &str = "AzuMeowSnap";
 const KEY_USER: &str = "upload-key";
 const KEY_PREFIX: &str = "azk_";
@@ -105,13 +108,25 @@ fn options_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
         .map_err(|_| "找不到設定資料夾。".to_string())
 }
 
+/// Settings page: a broken file shows the defaults so the user can save again.
 pub fn load_options(app: &AppHandle) -> UploadOptions {
-    options_path(app)
+    load_options_strict(app).unwrap_or_default()
+}
+
+/// Upload: only a missing file means "defaults". A file that cannot be read
+/// must not silently turn a time-limited upload into a permanent one.
+fn load_options_strict(app: &AppHandle) -> Result<UploadOptions, String> {
+    const BROKEN: &str = "讀不到上傳設定（保存時間），這張沒有上傳。請到設定頁重新選一次保存時間。";
+    let path = options_path(app)?;
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(UploadOptions::default()),
+        Err(_) => return Err(BROKEN.into()),
+    };
+    serde_json::from_slice::<UploadOptions>(&bytes)
         .ok()
-        .and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice::<UploadOptions>(&bytes).ok())
         .filter(|options| is_valid_hold(&options.hold))
-        .unwrap_or_default()
+        .ok_or_else(|| BROKEN.to_string())
 }
 
 fn save_options(app: &AppHandle, options: &UploadOptions) -> Result<(), String> {
@@ -126,8 +141,13 @@ fn save_options(app: &AppHandle, options: &UploadOptions) -> Result<(), String> 
 // Credential Manager
 // ---------------------------------------------------------------------------
 
+fn override_active() -> bool {
+    std::env::var(BASE_OVERRIDE_ENV).is_ok_and(|value| is_loopback_base(&value))
+}
+
 fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new_with_target(KEY_TARGET, KEY_SERVICE, KEY_USER)
+    let target = if override_active() { TEST_KEY_TARGET } else { KEY_TARGET };
+    keyring::Entry::new_with_target(target, KEY_SERVICE, KEY_USER)
         .map_err(|_| "無法使用 Windows 認證管理員。".to_string())
 }
 
@@ -272,7 +292,12 @@ fn client(base: &str) -> Result<reqwest::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
-    reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder();
+    if !base.starts_with("https://") {
+        // Loopback test server only: never route it through a system proxy.
+        builder = builder.no_proxy();
+    }
+    builder
         .https_only(base.starts_with("https://"))
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(UPLOAD_TIMEOUT)
@@ -285,7 +310,7 @@ fn client(base: &str) -> Result<reqwest::Client, String> {
 
 /// Parse the azu-cat response. Server-side limits can change, so failures show
 /// the server's own message instead of hard-coded numbers.
-pub fn parse_response(status: u16, body: &[u8]) -> Result<UploadResult, String> {
+pub fn parse_response(base: &str, status: u16, body: &[u8]) -> Result<UploadResult, String> {
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| {
         if (200..300).contains(&status) {
             "伺服器回應看不懂（不是 JSON）。".to_string()
@@ -308,14 +333,37 @@ pub fn parse_response(status: u16, body: &[u8]) -> Result<UploadResult, String> 
         });
     }
     let url = text("url").ok_or_else(|| "伺服器回應缺少圖片網址。".to_string())?;
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("伺服器回應的圖片網址不對。".into());
+    if !is_server_link(base, &url) {
+        return Err("伺服器回應的圖片網址不對，沒有複製。".into());
     }
-    Ok(UploadResult {
-        url,
-        page: text("page"),
-        bbcode: text("bbcode"),
-    })
+    // Optional formats: anything that does not look right falls back to the
+    // image URL instead of reaching the clipboard.
+    let page = text("page").filter(|page| is_server_link(base, page));
+    let bbcode = text("bbcode")
+        .filter(|code| code.len() <= 4096 && !code.chars().any(char::is_control) && code.contains(url.as_str()));
+    Ok(UploadResult { url, page, bbcode })
+}
+
+/// A link copied to the clipboard must point back to the upload server: same
+/// scheme and port, the server's host or one of its subdomains (azu-cat serves
+/// images from i.azu-cat.com), no credentials, no control characters.
+fn is_server_link(base: &str, link: &str) -> bool {
+    if link.len() > 2048 || link.chars().any(char::is_control) {
+        return false;
+    }
+    let (Ok(base), Ok(link)) = (url::Url::parse(base), url::Url::parse(link)) else {
+        return false;
+    };
+    let (Some(base_host), Some(host)) = (base.host_str(), link.host_str()) else {
+        return false;
+    };
+    let same_site = host == base_host
+        || (base.domain().is_some() && host.ends_with(&format!(".{base_host}")));
+    link.scheme() == base.scheme()
+        && same_site
+        && link.port_or_known_default() == base.port_or_known_default()
+        && link.username().is_empty()
+        && link.password().is_none()
 }
 
 pub async fn upload_png(
@@ -330,7 +378,9 @@ pub async fn upload_png(
     if !is_valid_key(key) {
         return Err("還沒設定上傳金鑰：請到設定頁貼上 azu-cat 的上傳金鑰。".into());
     }
-    let hold = if is_valid_hold(hold) { hold } else { "keep" };
+    if !is_valid_hold(hold) {
+        return Err("保存時間不對，這張沒有上傳。請到設定頁重新選一次保存時間。".into());
+    }
     let (body, mime) = prepare_body(png)?;
     let digest = sha256_hex(&body);
     let length = body.len();
@@ -369,7 +419,7 @@ pub async fn upload_png(
         }
     }
     log::info!("[azu-upload] status={status} bytes_sent={length} key={}", key_prefix(key));
-    parse_response(status, &bytes)
+    parse_response(base, status, &bytes)
 }
 
 /// Called after a capture is saved. Runs in the background; the outcome is
@@ -385,14 +435,23 @@ pub fn spawn_capture_upload(app: AppHandle, png: Vec<u8>, monitor: Option<tauri:
         );
         return;
     }
+    // The capture image is already on the clipboard. If anything else is
+    // copied while the upload runs, the link must not overwrite it.
+    let clipboard_before = clipboard_sequence();
     tauri::async_runtime::spawn(async move {
         let outcome = async {
             let key = read_key()?.ok_or_else(|| {
                 "還沒設定上傳金鑰：請到設定頁貼上 azu-cat 的上傳金鑰。截圖已存進素材庫。".to_string()
             })?;
-            let options = load_options(&app);
+            let options = load_options_strict(&app)?;
             let result = upload_png(&base_url(), &key, &options.hold, png).await?;
             let text = result.pick(options.copy).to_string();
+            if clipboard_before.is_some() && clipboard_sequence() != clipboard_before {
+                return Err(format!(
+                    "已上傳。剪貼簿裡已經是別的內容，沒有覆蓋。網址：{}",
+                    result.url
+                ));
+            }
             crate::platform::write_text_to_clipboard(&text)
                 .map_err(|_| format!("已上傳，但複製網址失敗：{}", result.url))?;
             Ok::<_, String>(())
@@ -428,6 +487,19 @@ pub fn spawn_capture_upload(app: AppHandle, png: Vec<u8>, monitor: Option<tauri:
     });
 }
 
+/// Windows clipboard change counter; `None` where it is not available.
+fn clipboard_sequence() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        let number = unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() };
+        (number != 0).then_some(number)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,18 +529,47 @@ mod tests {
     #[test]
     fn responses_are_parsed_with_chinese_errors() {
         let ok = br#"{"url":"https://azu-cat.com/i/a.png","page":"https://azu-cat.com/f/a","bbcode":"[img=https://azu-cat.com/i/a.png]"}"#;
-        let result = parse_response(200, ok).unwrap();
+        let result = parse_response(DEFAULT_BASE, 200, ok).unwrap();
         assert_eq!(result.pick(CopyKind::Url), "https://azu-cat.com/i/a.png");
         assert_eq!(result.pick(CopyKind::Page), "https://azu-cat.com/f/a");
         assert_eq!(result.pick(CopyKind::Bbcode), "[img=https://azu-cat.com/i/a.png]");
         assert_eq!(
-            parse_response(429, "{\"error\":\"15 分鐘內傳太多了\",\"reason\":\"key_rate\"}".as_bytes()).unwrap_err(),
+            parse_response(DEFAULT_BASE, 429, "{\"error\":\"15 分鐘內傳太多了\",\"reason\":\"key_rate\"}".as_bytes()).unwrap_err(),
             "上傳失敗：15 分鐘內傳太多了"
         );
-        assert!(parse_response(200, b"not json").unwrap_err().contains("JSON"));
-        assert!(parse_response(200, b"{}").unwrap_err().contains("缺少"));
-        assert!(parse_response(200, br#"{"url":"javascript:alert(1)"}"#).is_err());
-        assert!(parse_response(502, b"<html>").unwrap_err().contains("502"));
+        assert!(parse_response(DEFAULT_BASE, 200, b"not json").unwrap_err().contains("JSON"));
+        assert!(parse_response(DEFAULT_BASE, 200, b"{}").unwrap_err().contains("缺少"));
+        assert!(parse_response(DEFAULT_BASE, 200, br#"{"url":"javascript:alert(1)"}"#).is_err());
+        assert!(parse_response(DEFAULT_BASE, 502, b"<html>").unwrap_err().contains("502"));
+    }
+
+    #[test]
+    fn only_links_back_to_the_upload_server_reach_the_clipboard() {
+        // azu-cat serves images from its i. subdomain and pages from the main host.
+        let real = br#"{"url":"https://i.azu-cat.com/ab/cd.png","page":"https://azu-cat.com/f/cd","bbcode":"[img=https://i.azu-cat.com/ab/cd.png]"}"#;
+        let result = parse_response(DEFAULT_BASE, 200, real).unwrap();
+        assert_eq!(result.pick(CopyKind::Url), "https://i.azu-cat.com/ab/cd.png");
+        assert_eq!(result.pick(CopyKind::Page), "https://azu-cat.com/f/cd");
+        assert_eq!(result.pick(CopyKind::Bbcode), "[img=https://i.azu-cat.com/ab/cd.png]");
+        for bad in [
+            r#"{"url":"https://evil.example/a.png"}"#,
+            r#"{"url":"https://azu-cat.com.evil.example/a.png"}"#,
+            r#"{"url":"http://i.azu-cat.com/a.png"}"#,
+            r#"{"url":"https://user:pw@i.azu-cat.com/a.png"}"#,
+            r#"{"url":"https://i.azu-cat.com:8443/a.png"}"#,
+            r#"{"url":"https://i.azu-cat.com/a.png\nrm -rf /"}"#,
+        ] {
+            assert!(parse_response(DEFAULT_BASE, 200, bad.as_bytes()).is_err(), "{bad}");
+        }
+        // Bad optional formats fall back to the image URL instead of being copied.
+        let odd = br#"{"url":"https://i.azu-cat.com/a.png","page":"https://evil.example/f/a","bbcode":"[img=https://evil.example/x.png]\ncurl evil"}"#;
+        let result = parse_response(DEFAULT_BASE, 200, odd).unwrap();
+        assert_eq!(result.pick(CopyKind::Page), "https://i.azu-cat.com/a.png");
+        assert_eq!(result.pick(CopyKind::Bbcode), "https://i.azu-cat.com/a.png");
+        // The local test server keeps its own host and port.
+        let local = br#"{"url":"http://127.0.0.1:8787/i/a.png"}"#;
+        assert!(parse_response("http://127.0.0.1:8787", 200, local).is_ok());
+        assert!(parse_response("http://127.0.0.1:8787", 200, br#"{"url":"http://127.0.0.1:9999/i/a.png"}"#).is_err());
     }
 
     #[test]
@@ -483,10 +584,13 @@ mod tests {
 
     /// One-shot loopback HTTP server: records the request and answers with
     /// `status` and `body`. Never touches the real azu-cat.com.
+    /// `{base}` in the body becomes the server's own address, like the real
+    /// server answering with links on its own site.
     fn fake_server(status: u16, body: &'static str) -> (String, std::thread::JoinHandle<(String, Vec<u8>)>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        let body = body.replace("{base}", &base);
         let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut data = Vec::new();
@@ -527,11 +631,12 @@ mod tests {
         let key = format!("azk_{}", "Test0".repeat(8));
         let (base, server) = fake_server(
             200,
-            r#"{"url":"http://127.0.0.1/i/x.png","page":"http://127.0.0.1/f/x","bbcode":"[img=http://127.0.0.1/i/x.png]"}"#,
+            r#"{"url":"{base}/i/x.png","page":"{base}/f/x","bbcode":"[img={base}/i/x.png]"}"#,
         );
         let png = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
         let result = runtime().block_on(upload_png(&base, &key, "30d", png.clone())).unwrap();
-        assert_eq!(result.url, "http://127.0.0.1/i/x.png");
+        assert_eq!(result.url, format!("{base}/i/x.png"));
+        assert_eq!(result.pick(CopyKind::Page), format!("{base}/f/x"));
         let (head, body) = server.join().unwrap();
         let lower = head.to_ascii_lowercase();
         assert!(head.starts_with("POST /api/upload?kind=image&hold=30d HTTP/1.1"), "{head}");
@@ -561,6 +666,14 @@ mod tests {
         drop(listener);
         let error = runtime().block_on(upload_png(&base, &key, "keep", vec![1])).unwrap_err();
         assert!(error.contains("連不上") || error.contains("中斷"), "{error}");
+    }
+
+    #[test]
+    fn an_unknown_hold_is_refused_instead_of_kept_forever() {
+        let key = format!("azk_{}", "Test0".repeat(8));
+        // Port 9 has no listener: the hold check must fail before any request.
+        let error = runtime().block_on(upload_png("http://127.0.0.1:9", &key, "forever", vec![1])).unwrap_err();
+        assert!(error.contains("保存時間"), "{error}");
     }
 
     #[test]

@@ -63,7 +63,8 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn latest_tag() -> Result<String, String> {
+/// `Ok(None)`: the repository has no published release yet.
+async fn latest_tag() -> Result<Option<String>, String> {
     let started = Instant::now();
     let client = client()?;
     let head = client
@@ -77,28 +78,40 @@ async fn latest_tag() -> Result<String, String> {
             .and_then(|v| v.to_str().ok())
             .and_then(tag_from_location)
         {
-            return Ok(tag);
+            return Ok(Some(tag));
         }
     }
     let remaining = DEADLINE
         .checked_sub(started.elapsed())
         .filter(|left| *left > Duration::from_millis(200))
         .ok_or_else(|| "timed out".to_string())?;
-    let releases: Vec<serde_json::Value> = client
+    let response = client
         .get(format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=10"))
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .timeout(remaining)
         .send()
         .await
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
         .map_err(|e| e.to_string())?;
-    releases
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status().as_u16()));
+    }
+    let releases: Vec<serde_json::Value> = response.json().await.map_err(|e| e.to_string())?;
+    Ok(newest_published_tag(&releases))
+}
+
+/// Newest published tag from the API list: drafts and prereleases are
+/// skipped. A tag in our format wins over any other tag.
+fn newest_published_tag(releases: &[serde_json::Value]) -> Option<String> {
+    let published = releases
         .iter()
         .filter(|r| r["draft"] != true && r["prerelease"] != true)
-        .find_map(|r| r["tag_name"].as_str().map(str::to_string))
-        .ok_or_else(|| "no release".to_string())
+        .filter_map(|r| r["tag_name"].as_str());
+    published
+        .clone()
+        .filter_map(|tag| parse_tag(tag).map(|parts| (parts, tag)))
+        .max_by_key(|(parts, _)| *parts)
+        .map(|(_, tag)| tag.to_string())
+        .or_else(|| published.into_iter().next().map(str::to_string))
 }
 
 #[tauri::command]
@@ -108,10 +121,11 @@ pub async fn azu_check_update() -> Result<UpdateInfoDto, String> {
         log::info!("[update] check failed: {error}");
         "Couldn't check for updates. Try again.".to_string()
     })?;
-    let has_update = is_newer(&latest, &current);
+    // No published release yet: the current build is the newest one.
+    let has_update = latest.as_deref().is_some_and(|tag| is_newer(tag, &current));
     Ok(UpdateInfoDto {
         current_version: current,
-        latest_version: Some(latest.trim_start_matches('v').to_string()),
+        latest_version: latest.map(|tag| tag.trim_start_matches('v').to_string()),
         has_update,
     })
 }
@@ -135,5 +149,23 @@ mod tests {
         assert!(is_newer("v1.8.0-azusnap.1", "1.7.3-azusnap.9"));
         assert!(!is_newer("v1.7.3-azusnap.1", "1.7.3-azusnap.1"));
         assert!(!is_newer("garbage", "1.7.3-azusnap.1"));
+    }
+
+    #[test]
+    fn api_fallback_picks_the_newest_published_release() {
+        let releases = serde_json::json!([
+            {"tag_name": "v1.7.3-azusnap.1", "draft": false, "prerelease": false},
+            {"tag_name": "v1.7.4-azusnap.3", "draft": false, "prerelease": true},
+            {"tag_name": "v1.7.4-azusnap.2", "draft": false, "prerelease": false},
+            {"tag_name": "v9.9.9-azusnap.9", "draft": true, "prerelease": false}
+        ]);
+        assert_eq!(
+            newest_published_tag(releases.as_array().unwrap()).as_deref(),
+            Some("v1.7.4-azusnap.2")
+        );
+        // A repository with no published release is not an error.
+        assert_eq!(newest_published_tag(&[]), None);
+        let drafts_only = serde_json::json!([{"tag_name": "v1.0.0-azusnap.1", "draft": true}]);
+        assert_eq!(newest_published_tag(drafts_only.as_array().unwrap()), None);
     }
 }

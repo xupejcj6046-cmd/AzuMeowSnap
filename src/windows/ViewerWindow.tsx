@@ -365,7 +365,8 @@ export function ViewerWindow(props: { id: string }) {
 
       {state.kind === "ready" && mediaKind === "image" && <div style={{ position: "absolute", top: 12, left: 12, right: 54, display: "flex", flexWrap: "wrap", gap: 8 }}>
         {copyButton}
-        {state.asset.kind === "image" && !state.asset.trashedAt && <button type="button" className="kiri-button kiri-button--secondary" onClick={() => setOcrOpen(true)}>
+        {/* AzuMeowSnap hides text recognition: only text saved earlier can still be read. */}
+        {state.asset.kind === "image" && !state.asset.trashedAt && state.asset.ocrText != null && <button type="button" className="kiri-button kiri-button--secondary" onClick={() => setOcrOpen(true)}>
           <KiriIcon name="text.viewfinder" size={14} />{t(state.asset.ocrText != null ? "Read Text" : "Recognize Text Locally")}
         </button>}
       </div>}

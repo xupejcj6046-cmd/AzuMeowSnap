@@ -1165,11 +1165,12 @@ fn append_error_log(message: &str, recovery: Option<RecoveryAction>) {
 pub(crate) fn log_dir() -> Option<std::path::PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        dirs::home_dir().map(|home| home.join("Library/Logs/io.yuxino.kiri"))
+        dirs::home_dir().map(|home| home.join("Library/Logs/io.azutools.azumeowsnap"))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        dirs::data_local_dir().map(|dir| dir.join("kiri/logs"))
+        // AzuMeowSnap: same folder as the diagnostics log, not Kiri's.
+        dirs::data_local_dir().map(|dir| dir.join("io.azutools.azumeowsnap").join("logs"))
     }
 }
 

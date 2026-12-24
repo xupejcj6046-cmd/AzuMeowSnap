@@ -11,10 +11,11 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const port = Number(process.argv[2] ?? 8787);
-const saveDir = resolve(process.argv[3] ?? "D:/build/azusnap-fake");
+const saveDir = resolve(process.argv[3] ?? join(tmpdir(), "azusnap-fake"));
 mkdirSync(join(saveDir, "uploads"), { recursive: true });
 const HOLDS = new Set(["1h", "6h", "1d", "3d", "7d", "14d", "30d", "90d", "180d", "365d", "keep"]);
 const MAX = 20 * 1024 * 1024;
@@ -46,7 +47,8 @@ const server = createServer((request, response) => {
     const auth = request.headers.authorization ?? "";
     const key = auth.startsWith("Bearer ") ? auth.slice(7) : "";
     const entry = {
-      method: request.method, path: url.pathname, query: url.search,
+      // Never log query values: a key sent in the URL by mistake must not land in requests.log.
+      method: request.method, path: url.pathname, query: [...url.searchParams.keys()].join(","),
       keyPrefix: key.slice(0, 8), contentType: request.headers["content-type"],
       sha: request.headers["x-content-sha256"], origin: request.headers.origin ?? null, bytes: size,
     };
