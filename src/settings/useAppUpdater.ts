@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { check, type Update } from "./resumableUpdater";
+import { check, confirmStarted, takeRolledBackNotice, type Update } from "./resumableUpdater";
 import { api } from "../lib/ipc";
 
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
@@ -11,9 +11,12 @@ const UPDATE_FAILURE_RETRY_MS = 5 * 60 * 1000;
 type UpdateDetails = {
   version: string;
   notes: string | null;
+  /** Windows: download and install here; otherwise open the Releases page. */
+  canInstall: boolean;
 };
 
-type UpdateAction = "check" | "download" | "install" | "relaunch" | "open";
+/** `manual`: this folder cannot update itself; the Releases page is the way. */
+type UpdateAction = "check" | "download" | "install" | "relaunch" | "open" | "manual";
 
 type UpdateState =
   | { kind: "idle" }
@@ -26,13 +29,19 @@ type UpdateState =
   | ({ kind: "installing"; isWindows: boolean } & UpdateDetails)
   | ({ kind: "readyToRestart" } & UpdateDetails)
   | ({ kind: "relaunching" } & UpdateDetails)
+  | { kind: "rolledBack"; version: string }
   | ({ kind: "error"; action: UpdateAction; details?: UpdateDetails; downloaded?: number; total?: number });
 
 function updateDetails(update: Update): UpdateDetails {
   return {
     version: update.version,
     notes: update.body?.trim() || null,
+    canInstall: (update as { canInstall?: boolean }).canInstall === true,
   };
+}
+
+function isManual(error: unknown) {
+  return error instanceof Error && error.name === "ManualUpdateError";
 }
 
 export function useAppUpdater() {
@@ -71,6 +80,12 @@ export function useAppUpdater() {
         if (active) setCurrentVersion(version);
       })
       .catch(() => {});
+    // AzuMeowSnap: this version is up, so the previous one kept by an update
+    // can go; and say once if an update did not start and was undone.
+    void confirmStarted().catch(() => {});
+    void takeRolledBackNotice()
+      .then((notice) => { if (active && notice) setUpdateState({ kind: "rolledBack", version: notice.version }); })
+      .catch(() => {});
     if (isWindows) {
       void api.isPortableBuild()
         .then((portable) => { if (active) setIsPortable(portable); })
@@ -88,7 +103,8 @@ export function useAppUpdater() {
   }, []);
 
   const checkForUpdates = async (automatic = false) => {
-    if (isPortable !== false || manualUpdates) return;
+    // AzuMeowSnap: portable builds update themselves too (azu-update).
+    if (manualUpdates) return;
     if (operationRef.current || !mountedRef.current) return;
     const cached = lastAutoCheck.current !== null &&
       Date.now() - lastAutoCheck.current < autoRetryAfter.current;
@@ -145,6 +161,10 @@ export function useAppUpdater() {
       });
       setUpdateState({ kind: "downloaded", ...details });
     } catch (error) {
+      if (isManual(error)) {
+        setUpdateState({ kind: "error", action: "manual", details });
+        return;
+      }
       // Only native cache metadata establishes resumable progress. Signature
       // failures and invalidated artifacts return zero, never an install action.
       const partial = error as { downloaded?: unknown; total?: unknown } | null;
@@ -158,7 +178,6 @@ export function useAppUpdater() {
   };
 
   const installUpdate = async () => {
-    if (isPortable !== false) return;
     if (operationRef.current) return;
     const update = updateRef.current;
     if (!update) {
@@ -171,8 +190,8 @@ export function useAppUpdater() {
     try {
       await update.install();
       if (!isWindows) setUpdateState({ kind: "readyToRestart", ...details });
-    } catch {
-      setUpdateState({ kind: "error", action: "install", details });
+    } catch (error) {
+      setUpdateState({ kind: "error", action: isManual(error) ? "manual" : "install", details });
     } finally {
       finishOperation();
     }
@@ -209,7 +228,7 @@ export function useAppUpdater() {
   const checkRef = useRef(checkForUpdates);
   checkRef.current = checkForUpdates;
   useEffect(() => {
-    if (!platformResolved || manualUpdates || isPortable !== false) return;
+    if (!platformResolved || manualUpdates) return;
     let active = true;
     let stop: (() => void) | undefined;
     const nativeWindow = getCurrentWindow();
@@ -223,7 +242,7 @@ export function useAppUpdater() {
     }).then(unlisten => { if (active) stop = unlisten; else unlisten(); }).catch(() => {});
     void checkVisiblePanel();
     return () => { active = false; stop?.(); };
-  }, [platformResolved, manualUpdates, isPortable]);
+  }, [platformResolved, manualUpdates]);
 
   return { currentVersion, isWindows, isPortable, manualUpdates, updateState,
     hasUpdate: stateDetails(updateState) !== null,
@@ -239,7 +258,7 @@ export function stateDetails(state: UpdateState): UpdateDetails | null {
     case "installing":
     case "readyToRestart":
     case "relaunching":
-      return { version: state.version, notes: state.notes };
+      return { version: state.version, notes: state.notes, canInstall: state.canInstall };
     case "error":
       return state.details ?? null;
     default:

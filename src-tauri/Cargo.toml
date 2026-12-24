@@ -24,7 +24,6 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
@@ -41,7 +40,6 @@ dirs = "6"
 log = "0.4"
 env_logger = "0.11"
 base64 = "0.22"
-minisign-verify = "0.2.5"
 reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 secrecy = "0.10"
@@ -144,6 +142,9 @@ objc2-vision = { version = "0.3", features = [
 keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 
 [target.'cfg(windows)'.dependencies]
+# Series one-click update. Local path until azu-report is pushed; then pin a git rev
+# like azu-report above.
+azu-update = { path = "../../../阿梓閃退回報/azu-report/crates/azu-update" }
 xcap = { version = "0.9", default-features = false, features = ["image"] }
 # WebView2 RasterizationScale control for the capture overlay. The runtime
 # interface trait must come from the windows-core version webview2-com links.

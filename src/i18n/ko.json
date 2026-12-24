@@ -215,7 +215,6 @@
   "Enabled": "활성화됨",
   "About": "정보",
   "Version %@": "버전 %@",
-  "Portable version: download the latest ZIP from Releases to update.": "포터블 버전: 업데이트하려면 Releases에서 최신 ZIP을 받으세요.",
   "Check for Updates": "업데이트 확인",
   "Checking…": "확인 중…",
   "Kiri %@ is up to date.": "Kiri %@은(는) 최신 버전입니다.",
@@ -994,5 +993,8 @@
   "Show again": "Show again",
   "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.": "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.",
   "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.": "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.",
-  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "Whether to send the author a short note when the program fails. File names and pictures are never sent."
+  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "Whether to send the author a short note when the program fails. File names and pictures are never sent.",
+  "Download Update": "Download Update",
+  "The update to v%@ didn't start, so the previous version was restored.": "The update to v%@ didn't start, so the previous version was restored.",
+  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "AzuMeowSnap can't update itself in this folder. Download the new version from the Releases page."
 }

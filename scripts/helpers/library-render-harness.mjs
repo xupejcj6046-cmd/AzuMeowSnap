@@ -156,7 +156,11 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
       onFocusChanged: subscribe("libraryFocus"),
     }) },
     "@tauri-apps/plugin-updater": { check: apiOverrides.check ?? (async () => null) },
-    "./resumableUpdater": { check: apiOverrides.check ?? (async () => null) },
+    "./resumableUpdater": {
+      check: apiOverrides.check ?? (async () => null),
+      takeRolledBackNotice: apiOverrides.takeRolledBackNotice ?? (async () => null),
+      confirmStarted: apiOverrides.confirmStarted ?? (async () => {}),
+    },
     "@tauri-apps/plugin-process": { relaunch: apiOverrides.relaunch ?? (async () => {}) },
     get "../settings/useAppUpdater"() {
       const hook = { exports: {} };

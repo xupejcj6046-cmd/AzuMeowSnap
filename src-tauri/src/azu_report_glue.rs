@@ -158,11 +158,12 @@ mod tests {
 
     #[test]
     fn update_install_removes_the_marker_before_the_process_exits() {
-        // tauri-plugin-updater ends the process inside install() on Windows.
-        let updates = include_str!("updates.rs");
-        let finish = updates.find("crate::azu_report_glue::finish()").expect("finish before install");
-        let install = updates.find(".install(&package.bytes)").expect("install call");
-        assert!(finish < install);
+        // The update ends the process right after the helper starts.
+        let updates = include_str!("azu_update_check.rs");
+        let install = updates.find("ready.install_and_restart()").expect("install call");
+        let finish = updates.find("crate::azu_report_glue::finish();").expect("finish before exit");
+        let exit = updates.find("app.exit(0);").expect("exit after install");
+        assert!(install < finish && finish < exit);
     }
 
     #[test]

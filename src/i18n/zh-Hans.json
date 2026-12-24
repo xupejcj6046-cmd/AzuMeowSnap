@@ -215,7 +215,6 @@
   "Enabled": "已启用",
   "About": "关于",
   "Version %@": "版本 %@",
-  "Portable version: download the latest ZIP from Releases to update.": "绿色版请到 Releases 下载新版 ZIP，解压后手动替换程序。",
   "Check for Updates": "检查更新",
   "Checking…": "正在检查…",
   "Kiri %@ is up to date.": "阿梓喵截 %@ 已是最新版本。",
@@ -994,5 +993,8 @@
   "Show again": "再看一次",
   "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.": "点“一键登记”后，喵截会随 Windows 一起启动，按 Print Screen 改用喵截截图，不用 Windows 自带的截图工具。点“一键还原”两项都改回原来的样子。",
   "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.": "把设置保存成一个文件，换电脑时导入即可。上传密钥不会写进这个文件。",
-  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "程序出错时，是否把一份简短的错误信息发给作者。不会发送文件名和图片。"
+  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "程序出错时，是否把一份简短的错误信息发给作者。不会发送文件名和图片。",
+  "Download Update": "下载更新",
+  "The update to v%@ didn't start, so the previous version was restored.": "新版 v%@ 没能正常启动，已经换回原来的版本。",
+  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "这个文件夹无法自动更新（可能是只读、没有写入权限，或程序改过文件名），请到 Releases 页面下载新版。"
 }

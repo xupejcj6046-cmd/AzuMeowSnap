@@ -7,38 +7,49 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(resolve(root, path), "utf8");
 
-test("update checks only announce a newer release and never download or install", () => {
-  // AzuMeowSnap: the user chose announce-only updates. New versions come from the Releases page.
+test("Windows updates go through the series azu-update commands, not the Tauri updater", () => {
+  // AzuMeowSnap: one-click update shared by the series (signed list, same key
+  // and release script as the other programs). The Tauri updater, which still
+  // trusted the upstream author's key, is gone.
   const settings = read("src/settings/SettingsView.tsx");
   const transport = read("src/settings/resumableUpdater.ts");
   const checker = read("src-tauri/src/azu_update_check.rs");
   const updates = read("src-tauri/src/updates.rs");
   const lib = read("src-tauri/src/lib.rs");
+  const main = read("src-tauri/src/main.rs");
+  const cargo = read("src-tauri/Cargo.toml");
 
   assert.doesNotMatch(transport, /plugin-updater|download_app_update|install_app_update/);
   assert.match(transport, /invoke<UpdateInfo>\("azu_check_update"\)/);
-  assert.match(transport, /async download\(_onEvent: \(event: DownloadEvent\) => void\) \{\s*throw new Error\("Download the update from the Releases page\."\)/);
-  assert.match(transport, /async install\(\) \{\s*throw new Error\("Download the update from the Releases page\."\)/);
-  assert.match(settings, /if \(updateState\.kind === "available"\) return void openRecoveryPage\(\);/);
-  assert.match(settings, /updateState\.kind === "available"\s*\? t\("Open Releases Page"\)/);
-  assert.doesNotMatch(settings, /t\("Download Update"\)/);
+  assert.match(transport, /invoke<void>\("azu_update_download", \{ onEvent: channel \}\)/);
+  assert.match(transport, /invoke<void>\("azu_update_install"\)/);
+  assert.match(settings, /if \(updateState\.kind === "available"\) return void \(updateState\.canInstall \? downloadUpdate\(\) : openRecoveryPage\(\)\);/);
+  assert.match(settings, /t\(updateState\.canInstall \? "Download Update" : "Open Releases Page"\)/);
   assert.match(checker, /pub const REPOSITORY: &str = "xupejcj6046-cmd\/AzuMeowSnap";/);
-  assert.match(checker, /\.https_only\(true\)/);
-  assert.match(checker, /releases\/latest/);
+  assert.match(checker, /pub const VERSION: &str = concat!\(env!\("CARGO_PKG_VERSION"\), "-azusnap\.1"\);/);
+  assert.match(checker, /Config::new\("AzuMeowSnap", VERSION, REPOSITORY, Kind::Portable\)/);
+  assert.match(checker, /\.https_only\(true\)/, "the announce-only checker off Windows stays https only");
   assert.match(updates, /const RELEASE_PAGE: &str = "https:\/\/github\.com\/xupejcj6046-cmd\/AzuMeowSnap\/releases\/latest";/);
-  assert.doesNotMatch(updates, /yuxino/i);
-  assert.match(lib, /azu_update_check::azu_check_update,/);
+  assert.doesNotMatch(updates, /yuxino|tauri_plugin_updater/i);
+  assert.doesNotMatch(lib, /tauri_plugin_updater|download_app_update|install_app_update/);
+  for (const command of ["azu_check_update", "azu_update_download", "azu_update_install", "azu_update_cancel", "azu_update_confirm", "azu_update_notice"]) {
+    assert.match(lib, new RegExp(`azu_update_check::${command},`), command);
+  }
+  assert.ok(main.indexOf("azu_update::run_helper_if_asked()") >= 0 && main.indexOf("azu_update::run_helper_if_asked()") < main.indexOf("kiri_lib::run()"),
+    "the update helper runs before anything else");
+  assert.doesNotMatch(cargo, /tauri-plugin-updater|minisign/);
+  assert.match(cargo, /azu-update = /);
 });
 
-test("announce-only builds cannot fetch or install signed update packages", () => {
-  const config = JSON.parse(read("src-tauri/tauri.conf.json"));
+test("no update package can be fetched or trusted through the Tauri updater", () => {
+  const configText = read("src-tauri/tauri.conf.json");
+  const config = JSON.parse(configText);
   const defaultCapability = JSON.parse(read("src-tauri/capabilities/default.json"));
   const capability = JSON.parse(read("src-tauri/capabilities/updater.json"));
 
   assert.equal(config.bundle.createUpdaterArtifacts, false);
-  assert.deepEqual(config.plugins.updater.endpoints, [
-    "https://github.com/xupejcj6046-cmd/AzuMeowSnap/releases/latest/download/latest.json",
-  ]);
+  assert.equal(config.plugins?.updater, undefined, "no updater endpoint or public key");
+  assert.doesNotMatch(configText, /pubkey|minisign|31A21C6A860C11FF/i);
   assert.deepEqual(defaultCapability.permissions.filter((permission) => /^(?:updater|process):/.test(permission)), []);
   assert.deepEqual(capability.windows, ["library"]);
   assert.deepEqual(capability.permissions.filter((permission) => permission.startsWith("updater:")), []);
@@ -74,7 +85,9 @@ function updaterHarness(windows = true, portable = false, linux = false, options
   let releaseOpens = 0;
   let progress;
   let restarts = 0;
+  let confirms = 0;
   const update = { version: '9.9.9', currentVersion: '1.5.0', body: 'Release notes',
+    canInstall: options.canInstall ?? (windows && !linux),
     close: async () => { closes++; },
     download: callback => { downloads++; progress = callback; return options.download ? options.download(downloads) : pending.promise; },
     install: async options => { installs.push(options); },
@@ -91,6 +104,8 @@ function updaterHarness(windows = true, portable = false, linux = false, options
   const harness = createLibraryHarness({ check: async () => { checks++; return options.check ? options.check(update) : update; },
     getVersion: async () => '1.5.0', isPortableBuild: async () => portable,
     platformCapabilities: options.capabilities ?? (async () => ({ manualUpdates: linux })),
+    takeRolledBackNotice: options.rolledBack ?? (async () => null),
+    confirmStarted: async () => { confirms++; },
     openReleasePage: async () => { releaseOpens++; },
     relaunch: async () => { restarts++; } }, source, {
       navigator: { userAgent: linux ? 'Linux' : windows ? 'Windows' : 'Macintosh' },
@@ -101,7 +116,7 @@ function updaterHarness(windows = true, portable = false, linux = false, options
   const render = () => component.render();
   const button = () => nodes(render()).find(node => node?.type === 'button' && node.props.className?.split(' ').includes('kiri-update-button'));
   return { pending, installs, render, button, progress: event => progress(event),
-    restarts: () => restarts, checks: () => checks, releaseOpens: () => releaseOpens,
+    restarts: () => restarts, checks: () => checks, releaseOpens: () => releaseOpens, confirms: () => confirms,
     focus: () => harness.emit("libraryFocus", { payload: true }),
     unmount: () => component.unmount(), closes: () => closes, downloads: () => downloads };
 }
@@ -110,7 +125,50 @@ function statusOf(h) {
   return nodes(h.render()).filter(node => typeof node === 'string');
 }
 
-for (const [platform, windows] of [['Windows', true], ['macOS', false]]) {
+test('Windows: a found update shows its notes, downloads only on request, then installs and closes', async () => {
+  for (const portable of [false, true]) {
+    let downloads = 0;
+    const h = updaterHarness(true, portable, false, { visible: true, download: () => { downloads++; return Promise.resolve(); } });
+    h.render(); await settleRequests(); h.render(); await settleRequests();
+    assert.equal(h.checks(), 1, 'portable and installed builds both check');
+    assert.equal(h.confirms(), 1, 'the running version confirms that it started');
+    assert.ok(statusOf(h).includes('Kiri v9.9.9 is available.'));
+    assert.ok(nodes(h.render()).some(node => node?.type === 'release-notes' && node.props.notes === 'Release notes'), 'the signed notes are shown before downloading');
+    assert.equal(h.downloads(), 0, 'nothing is downloaded until the user asks');
+    assert.ok(nodes(h.button()).includes('Download Update'));
+    h.button().props.onClick(); await settleRequests();
+    assert.equal(downloads, 1);
+    assert.ok(nodes(h.button()).includes('Install and Restart'));
+    assert.deepEqual(h.installs, [], 'installing waits for the second press');
+    h.button().props.onClick(); await settleRequests();
+    assert.equal(h.installs.length, 1);
+    assert.ok(statusOf(h).includes('Kiri will close briefly and reopen after the update.'));
+    assert.equal(h.releaseOpens(), 0);
+    h.unmount(); await settleRequests();
+  }
+});
+
+test('Windows: a folder that cannot update itself says so and opens the Releases page', async () => {
+  const h = updaterHarness(true, true, false, { visible: true, download: () => Promise.reject(Object.assign(new Error('manual'), { name: 'ManualUpdateError' })) });
+  h.render(); await settleRequests(); h.render(); await settleRequests();
+  h.button().props.onClick(); await settleRequests();
+  assert.ok(statusOf(h).includes("Kiri can't update itself in this folder. Download the new version from the Releases page."));
+  assert.ok(nodes(h.button()).includes('Open Releases Page'));
+  h.button().props.onClick(); await settleRequests();
+  assert.equal(h.releaseOpens(), 1);
+  assert.deepEqual(h.installs, []);
+  h.unmount(); await settleRequests();
+});
+
+test('an update that did not start and was undone is reported once', async () => {
+  const h = updaterHarness(true, true, false, { rolledBack: async () => ({ version: '9.9.9', reason: 'start' }) });
+  h.render(); await settleRequests(); h.render();
+  assert.ok(statusOf(h).includes("The update to v9.9.9 didn't start, so the previous version was restored."));
+  assert.ok(nodes(h.button()).includes('Check for Updates'));
+  h.unmount(); await settleRequests();
+});
+
+for (const [platform, windows] of [['macOS', false]]) {
   test(`${platform}: a found update is announced and only opens the Releases page`, async () => {
     const h = updaterHarness(windows, false, false, { visible: true });
     h.render(); await settleRequests(); h.render(); await settleRequests();
@@ -180,16 +238,15 @@ test('closing the panel during a download releases its verified resource after c
   assert.equal(h.closes(), 1); assert.deepEqual(h.installs, []);
 });
 
-test('Windows portable build opens Releases and never checks or installs NSIS updates', async () => {
-  const h = updaterHarness(true, true);
-  assert.equal(h.button().props.disabled, true);
+test('Windows portable build checks on request instead of sending the user to Releases', async () => {
+  const h = updaterHarness(true, true, false, { check: async () => null });
   await settleRequests();
-  assert.ok(nodes(h.render()).includes('Portable version: download the latest ZIP from Releases to update.'));
-  assert.ok(nodes(h.button()).includes('Open Releases Page'));
+  assert.ok(nodes(h.render()).includes('Opening Kiri checks for updates.'));
+  assert.ok(nodes(h.button()).includes('Check for Updates'));
   h.button().props.onClick();
   await settleRequests();
-  assert.equal(h.releaseOpens(), 1);
-  assert.equal(h.checks(), 0);
+  assert.equal(h.checks(), 1);
+  assert.equal(h.releaseOpens(), 0);
   assert.deepEqual(h.installs, []);
 });
 
@@ -208,7 +265,7 @@ test('Linux packages use manual updates without querying an unsupported manifest
 });
 
 test('hidden panels and unsupported packages do not check automatically', async () => {
-  for (const [windows, portable, linux, visible] of [[false,false,false,false], [true,true,false,true], [false,false,true,true]]) {
+  for (const [windows, portable, linux, visible] of [[false,false,false,false], [true,true,false,false], [false,false,true,true]]) {
     const h = updaterHarness(windows,portable,linux,{visible});
     h.render(); await settleRequests(); h.render(); await settleRequests();
     h.focus(); await settleRequests(); assert.equal(h.checks(),0);

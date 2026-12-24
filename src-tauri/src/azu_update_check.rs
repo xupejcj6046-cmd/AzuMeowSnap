@@ -1,10 +1,19 @@
-//! AzuMeowSnap series update check: only tells the user a newer release
-//! exists; the user downloads it from the Releases page.
+//! AzuMeowSnap updates.
 //!
-//! HEAD `releases/latest` and read the tag from the `Location` redirect, so
-//! only the release marked Latest counts and there is no API rate limit. If
-//! the redirect cannot be read, fall back to the API list, skipping drafts and
-//! prereleases. Both steps share one 5-second deadline.
+//! Windows: the series one-click update (`azu-update`). The signed update list
+//! is read first and only its notes are shown; nothing is downloaded until the
+//! user presses "Download Update". The files are checked against the list, the
+//! program closes, a helper swaps them and starts the new version, and the old
+//! version is deleted only after the new one reports that it started.
+//!
+//! Other systems only announce a newer release: HEAD `releases/latest` and read
+//! the tag from the `Location` redirect, so only the release marked Latest
+//! counts and there is no API rate limit. If the redirect cannot be read, fall
+//! back to the API list, skipping drafts and prereleases. Both steps share one
+//! 5-second deadline.
+
+// The announce-only checker is used off Windows (and by its tests).
+#![cfg_attr(windows, allow(dead_code))]
 
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -13,6 +22,10 @@ pub const REPOSITORY: &str = "xupejcj6046-cmd/AzuMeowSnap";
 const DEADLINE: Duration = Duration::from_secs(5);
 /// Fork build number; release tags look like `v1.7.3-azusnap.1`.
 pub const FORK_BUILD: u32 = 1;
+/// The version as one constant: it must equal the release version exactly
+/// (the update compares it, and the release script looks for it in the exe).
+/// Keep the number after `-azusnap.` equal to `FORK_BUILD`.
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-azusnap.1");
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,10 +33,14 @@ pub struct UpdateInfoDto {
     pub current_version: String,
     pub latest_version: Option<String>,
     pub has_update: bool,
+    /// Release notes from the signed update list (Windows).
+    pub notes: Option<String>,
+    /// The update can be downloaded and installed in the app (Windows).
+    pub can_install: bool,
 }
 
 pub fn current_version() -> String {
-    format!("{}-azusnap.{FORK_BUILD}", env!("CARGO_PKG_VERSION"))
+    VERSION.to_string()
 }
 
 /// Parse `v1.7.3-azusnap.2` into comparable parts.
@@ -114,8 +131,208 @@ fn newest_published_tag(releases: &[serde_json::Value]) -> Option<String> {
         .or_else(|| published.into_iter().next().map(str::to_string))
 }
 
+#[cfg(windows)]
+mod one_click {
+    use super::{current_version, UpdateInfoDto, REPOSITORY, VERSION};
+    use azu_update::{Config, Error, Kind, Notice, Ready, Update};
+    use serde::Serialize;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use tauri::ipc::Channel;
+
+    static FOUND: Mutex<Option<Update>> = Mutex::new(None);
+    static READY: Mutex<Option<Ready>> = Mutex::new(None);
+    static CANCEL: AtomicBool = AtomicBool::new(false);
+    static NOTICE: Mutex<Option<RolledBackDto>> = Mutex::new(None);
+
+    #[derive(Clone, Debug, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct RolledBackDto {
+        pub version: String,
+        pub reason: String,
+    }
+
+    #[derive(Clone, Debug, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ProgressDto {
+        pub downloaded: u64,
+        pub total: u64,
+    }
+
+    pub fn config() -> &'static Config {
+        static CONFIG: OnceLock<Config> = OnceLock::new();
+        CONFIG.get_or_init(|| Config::new("AzuMeowSnap", VERSION, REPOSITORY, Kind::Portable))
+    }
+
+    pub fn startup() {
+        let notice = azu_update::startup(config());
+        log::info!("[update] startup notice={notice:?}");
+        if let Notice::RolledBack { version, reason } = notice {
+            *NOTICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(RolledBackDto { version, reason });
+        }
+    }
+
+    /// What the front end shows for an error: a fixed code, never a path.
+    fn code(error: &Error) -> String {
+        match error {
+            Error::NeedsManual { .. } => "manual",
+            Error::Cancelled => "cancelled",
+            Error::Busy => "busy",
+            Error::DiskSpace { .. } => "disk",
+            Error::Network => "network",
+            Error::Signature | Error::Manifest(_) | Error::BadFile(_) => "verify",
+            Error::Io(_) => "io",
+        }
+        .to_string()
+    }
+
+    pub async fn check() -> Result<UpdateInfoDto, String> {
+        let found = tauri::async_runtime::spawn_blocking(|| azu_update::check(config()))
+            .await
+            .map_err(|_| "Couldn't check for updates. Try again.".to_string())?
+            .map_err(|error| {
+                log::info!("[update] check failed: {error:?}");
+                "Couldn't check for updates. Try again.".to_string()
+            })?;
+        let dto = UpdateInfoDto {
+            current_version: current_version(),
+            latest_version: found.as_ref().map(|u| u.version.clone()),
+            has_update: found.is_some(),
+            notes: found.as_ref().map(|u| u.notes.trim().to_string()).filter(|n| !n.is_empty()),
+            can_install: found.is_some(),
+        };
+        *FOUND.lock().unwrap_or_else(|e| e.into_inner()) = found;
+        Ok(dto)
+    }
+
+    pub async fn download(on_event: Channel<ProgressDto>) -> Result<(), String> {
+        let update = FOUND.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("check")?;
+        CANCEL.store(false, Ordering::SeqCst);
+        let ready = tauri::async_runtime::spawn_blocking(move || {
+            azu_update::download(config(), &update, &CANCEL, &mut |downloaded, total| {
+                let _ = on_event.send(ProgressDto { downloaded, total });
+            })
+        })
+        .await
+        .map_err(|_| "io".to_string())?
+        .map_err(|error| {
+            log::info!("[update] download failed: {error:?}");
+            code(&error)
+        })?;
+        *READY.lock().unwrap_or_else(|e| e.into_inner()) = Some(ready);
+        Ok(())
+    }
+
+    pub fn install(app: &tauri::AppHandle) -> Result<(), String> {
+        let ready = READY.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or("download")?;
+        log::info!("[update] installing {}", ready.version());
+        ready.install_and_restart().map_err(|error| {
+            log::info!("[update] install failed: {error:?}");
+            code(&error)
+        })?;
+        // The helper waits for this process to end before it swaps the files.
+        crate::azu_report_glue::finish();
+        app.exit(0);
+        Ok(())
+    }
+
+    pub fn cancel() {
+        CANCEL.store(true, Ordering::SeqCst);
+    }
+
+    pub fn confirm() {
+        azu_update::confirm_started(config());
+    }
+
+    pub fn notice() -> Option<RolledBackDto> {
+        NOTICE.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+/// Finish or undo an interrupted update (Windows). Call once at start.
+pub fn startup() {
+    #[cfg(windows)]
+    one_click::startup();
+}
+
 #[tauri::command]
 pub async fn azu_check_update() -> Result<UpdateInfoDto, String> {
+    #[cfg(windows)]
+    {
+        one_click::check().await
+    }
+    #[cfg(not(windows))]
+    {
+        announce().await
+    }
+}
+
+/// Downloads and checks the update found by the last check. Errors are codes:
+/// `manual` (this folder cannot update itself: open the Releases page),
+/// `cancelled`, `busy`, `disk`, `network`, `verify`, `io`, `check`.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn azu_update_download(webview: tauri::Webview, on_event: tauri::ipc::Channel<one_click::ProgressDto>) -> Result<(), String> {
+    library_only(&webview)?;
+    one_click::download(on_event).await
+}
+#[cfg(not(windows))]
+#[tauri::command]
+pub async fn azu_update_download() -> Result<(), String> {
+    Err("manual".into())
+}
+
+/// Closes the program; a helper swaps the files and starts the new version.
+#[cfg(windows)]
+#[tauri::command]
+pub fn azu_update_install(webview: tauri::Webview) -> Result<(), String> {
+    use tauri::Manager;
+    library_only(&webview)?;
+    one_click::install(webview.app_handle())
+}
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn azu_update_install() -> Result<(), String> {
+    Err("manual".into())
+}
+
+#[tauri::command]
+pub fn azu_update_cancel() {
+    #[cfg(windows)]
+    one_click::cancel();
+}
+
+/// The library window is up: this version started fine, the backup of the
+/// previous one can go.
+#[tauri::command]
+pub fn azu_update_confirm() {
+    #[cfg(windows)]
+    one_click::confirm();
+}
+
+/// Once: the update to `version` did not start and the previous version is back.
+#[cfg(windows)]
+#[tauri::command]
+pub fn azu_update_notice() -> Option<one_click::RolledBackDto> {
+    one_click::notice()
+}
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn azu_update_notice() -> Option<()> {
+    None
+}
+
+#[cfg(windows)]
+fn library_only(webview: &tauri::Webview) -> Result<(), String> {
+    if webview.label() == "library" {
+        Ok(())
+    } else {
+        Err("This command is unavailable from this window.".into())
+    }
+}
+
+#[cfg(not(windows))]
+async fn announce() -> Result<UpdateInfoDto, String> {
     let current = current_version();
     let latest = latest_tag().await.map_err(|error| {
         log::info!("[update] check failed: {error}");
@@ -127,12 +344,19 @@ pub async fn azu_check_update() -> Result<UpdateInfoDto, String> {
         current_version: current,
         latest_version: latest.map(|tag| tag.trim_start_matches('v').to_string()),
         has_update,
+        notes: None,
+        can_install: false,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_constant_matches_the_fork_build() {
+        assert_eq!(VERSION, format!("{}-azusnap.{FORK_BUILD}", env!("CARGO_PKG_VERSION")));
+    }
 
     #[test]
     fn tags_and_redirects_are_read() {

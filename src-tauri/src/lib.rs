@@ -78,7 +78,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             log::info!(
                 "[single-instance] reopen requested args={} cwd_present={}",
@@ -136,6 +135,10 @@ pub fn run() {
             // Here (not first in run()) so that a second launch handed over by
             // the single-instance plugin is not taken for an abnormal exit.
             azu_report_glue::init();
+            // One-click update: finish or undo an interrupted update. Here, after
+            // the single-instance hand-over, so a second launch is not counted
+            // as a start of the new version.
+            azu_update_check::startup();
             log::info!("[app] setup beginning");
             let dock_visible = dock_settings::load(app.handle());
             app.manage(dock_settings::DockSettings::new(dock_visible));
@@ -290,6 +293,11 @@ pub fn run() {
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
             azu_update_check::azu_check_update,
+            azu_update_check::azu_update_download,
+            azu_update_check::azu_update_install,
+            azu_update_check::azu_update_cancel,
+            azu_update_check::azu_update_confirm,
+            azu_update_check::azu_update_notice,
             azu_report_glue::azu_report_status,
             azu_report_glue::azu_report_set_mode,
             azu_report_glue::azu_report_open_logs,
@@ -420,8 +428,6 @@ pub fn run() {
             commands::get_annotation_appearance,
             commands::set_annotation_appearance,
             updates::open_release_page,
-            updates::download_app_update,
-            updates::install_app_update,
             updates::is_portable_build,
         ])
         .build(tauri::generate_context!())

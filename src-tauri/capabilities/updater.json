@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "updater",
-  "description": "Library Settings view: AzuMeowSnap only announces updates, so no updater access is granted",
+  "description": "Library Settings view: updates go through azu-update commands, so no updater plugin access is granted",
   "windows": ["library"],
   "permissions": [
     "process:allow-restart"

@@ -256,17 +256,18 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
     catch { setCopyState("error"); }
     finally { copying.current = false; }
   };
-  const { currentVersion, isWindows, isPortable, manualUpdates, updateState,
+  const { currentVersion, isWindows, manualUpdates, updateState,
     checkForUpdates, downloadUpdate, installUpdate, restartUpdatedApp, openRecoveryPage } = updater;
-  let status = t(manualUpdates ? "Linux updates are installed manually from a downloaded package." : isPortable
-    ? "Portable version: download the latest ZIP from Releases to update."
-    : "Opening Kiri checks for updates.");
+  // AzuMeowSnap: the portable build updates itself too (azu-update).
+  let status = t(manualUpdates ? "Linux updates are installed manually from a downloaded package." : "Opening Kiri checks for updates.");
   if (updateState.kind === "checking") {
     status = t("Checking…");
   } else if (updateState.kind === "upToDate") {
     status = fmt("Kiri %@ is up to date.", `v${currentVersion}`);
   } else if (updateState.kind === "available") {
     status = fmt("Kiri %@ is available.", `v${updateState.version}`);
+  } else if (updateState.kind === "rolledBack") {
+    status = fmt("The update to v%@ didn't start, so the previous version was restored.", updateState.version);
   } else if (updateState.kind === "downloading") {
     const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
     status = updateState.total
@@ -293,6 +294,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
       install: "Couldn't install the update. Try again.",
       relaunch: "Couldn't restart Kiri. Try again.",
       open: "Couldn't open the update page. Try again.",
+      manual: "Kiri can't update itself in this folder. Download the new version from the Releases page.",
     };
     status = t(errors[updateState.action]);
     if (updateState.action === "download" && updateState.downloaded) {
@@ -304,23 +306,23 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
   const busy = ["checking", "downloading", "verifying", "installing", "relaunching"].includes(updateState.kind);
 
   const runPrimaryAction = () => {
-    if (isPortable || manualUpdates) return void openRecoveryPage();
-    if (isPortable === null) return;
+    if (manualUpdates) return void openRecoveryPage();
     if (busy) return;
-    // AzuMeowSnap: new versions are downloaded from the Releases page.
-    if (updateState.kind === "available") return void openRecoveryPage();
+    // AzuMeowSnap: Windows downloads and installs here (azu-update); other
+    // systems, and folders that cannot update themselves, use the Releases page.
+    if (updateState.kind === "available") return void (updateState.canInstall ? downloadUpdate() : openRecoveryPage());
     if (updateState.kind === "downloaded") return void installUpdate();
     if (updateState.kind === "readyToRestart") return void restartUpdatedApp();
     if (updateState.kind === "error") {
       if (updateState.action === "download") return void downloadUpdate();
       if (updateState.action === "install") return void installUpdate();
       if (updateState.action === "relaunch") return void restartUpdatedApp();
-      if (updateState.action === "open") return void openRecoveryPage();
+      if (updateState.action === "open" || updateState.action === "manual") return void openRecoveryPage();
     }
     return void checkForUpdates();
   };
 
-  const buttonLabel = (isPortable || manualUpdates) ? t("Open Releases Page") : updateState.kind === "checking"
+  const buttonLabel = manualUpdates ? t("Open Releases Page") : updateState.kind === "checking"
     ? t("Checking…")
     : updateState.kind === "downloading" || updateState.kind === "verifying"
       ? t(updateState.kind === "verifying" ? "Verifying update signature…" : "Downloading…")
@@ -331,7 +333,9 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
           : updateState.kind === "readyToRestart" || updateState.kind === "relaunching"
             ? t(updateState.kind === "relaunching" ? "Restarting…" : "Restart and Finish Update")
             : updateState.kind === "available"
-              ? t("Open Releases Page")
+              ? t(updateState.canInstall ? "Download Update" : "Open Releases Page")
+              : updateState.kind === "error" && updateState.action === "manual"
+                ? t("Open Releases Page")
               : updateState.kind === "error"
                 ? t(updateState.action === "download" && updateState.downloaded ? "Resume Download" : "Retry")
                 : t("Check for Updates");
@@ -384,7 +388,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
               className={updater.hasUpdate
                 ? "kiri-button kiri-button--primary kiri-update-button"
                 : "kiri-button kiri-button--secondary kiri-update-button"}
-              disabled={busy || isPortable === null}
+              disabled={busy}
               aria-describedby="kiri-update-status"
               onClick={runPrimaryAction}
             >
