@@ -3,58 +3,65 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 
-function harness(failure) {
-  const calls = [], closed = [], events = [];
-  const official = { rid: 7, version: '9.9.9', currentVersion: '1.0.0', body: 'Notes', close: async () => closed.push(7) };
+// AzuMeowSnap only announces updates: the transport asks the native checker and
+// never downloads or installs anything. These tests run the real module with a
+// fake invoke, so no network or installer is touched.
+function harness(reply) {
+  const calls = [];
   const source = ts.transpileModule(readFileSync(new URL('../src/settings/resumableUpdater.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const modules = {
     '@tauri-apps/api/core': {
-      Channel: class {},
-      Resource: class { constructor(rid) { this.rid = rid; } async close() { closed.push(this.rid); } },
       invoke: async (command, args) => {
         calls.push({ command, args });
-        if (command === 'download_app_update') {
-          args.onEvent.onmessage({ event: 'Started', data: { downloaded: 2, contentLength: 4 } });
-          if (failure) throw failure;
-          args.onEvent.onmessage({ event: 'Finished' });
-          return 8;
-        }
+        if (command === 'azu_check_update') return typeof reply === 'function' ? reply() : reply;
+        throw new Error(`unexpected command ${command}`);
       },
     },
-    '@tauri-apps/plugin-updater': { check: async options => { calls.push({ command: 'check', args: options }); return official; } },
   };
   const module = { exports: {} };
-  new Function('require', 'module', 'exports', source)(name => modules[name], module, module.exports);
-  return { check: module.exports.check, calls, closed, events };
+  new Function('require', 'module', 'exports', source)(name => {
+    if (!(name in modules)) throw new Error(`unexpected import ${name}`);
+    return modules[name];
+  }, module, module.exports);
+  return { check: module.exports.check, calls };
 }
 
-test('resumable adapter uses the checked native update and installs only its verified resource', async () => {
-  const h = harness();
+test('a newer release becomes an announcement with both version numbers', async () => {
+  const h = harness({ currentVersion: '1.7.3-azusnap.1', latestVersion: 'v1.7.4-azusnap.2', hasUpdate: true });
   const update = await h.check({ timeout: 15000 });
-  assert.equal(update.version, '9.9.9'); assert.equal(update.body, 'Notes');
-  await assert.rejects(update.install(), /Download and verify/);
-  await update.download(event => h.events.push(event));
-  assert.equal(h.events[0].data.downloaded, 2);
-  assert.deepEqual(Object.keys(h.calls[1].args).sort(), ['onEvent', 'rid']);
-  assert.equal(h.calls[1].args.rid, 7);
-  await update.install();
-  assert.deepEqual(h.calls[2], { command: 'install_app_update', args: { updateRid: 7, bytesRid: 8 } });
-  await update.close(); assert.deepEqual(h.closed, [7], 'native install already closed the bytes resource');
+  assert.ok(update);
+  assert.equal(update.version, 'v1.7.4-azusnap.2');
+  assert.equal(update.currentVersion, '1.7.3-azusnap.1');
+  assert.equal(update.body, undefined);
+  assert.deepEqual(h.calls, [{ command: 'azu_check_update', args: undefined }]);
+  await update.close();
+  assert.equal(h.calls.length, 1, 'closing an announcement calls nothing native');
 });
 
-test('transport failure preserves resumable metadata but never creates installable bytes', async () => {
-  const failure = { downloaded: 2, total: 4 };
-  const h = harness(failure), update = await h.check({ timeout: 15000 });
-  await assert.rejects(update.download(() => {}), error => error === failure);
-  await assert.rejects(update.install(), /Download and verify/);
-  await update.close(); assert.deepEqual(h.closed, [7]);
-  assert.equal(h.calls.some(call => call.command === 'install_app_update'), false);
+test('no newer release, or no published release, announces nothing', async () => {
+  for (const reply of [
+    { currentVersion: '1.7.3-azusnap.1', latestVersion: 'v1.7.3-azusnap.1', hasUpdate: false },
+    { currentVersion: '1.7.3-azusnap.1', latestVersion: null, hasUpdate: false },
+  ]) {
+    const h = harness(reply);
+    assert.equal(await h.check({ timeout: 15000 }), null);
+    assert.deepEqual(h.calls.map(call => call.command), ['azu_check_update']);
+  }
 });
 
-test('closing an uninstalled update releases both native resources', async () => {
-  const h = harness(), update = await h.check({ timeout: 15000 });
-  await update.download(() => {}); await update.close();
-  assert.deepEqual(h.closed, [8, 7]);
+test('download and install send the user to the Releases page and run no native command', async () => {
+  const h = harness({ currentVersion: '1.7.3-azusnap.1', latestVersion: 'v1.7.4-azusnap.2', hasUpdate: true });
+  const update = await h.check({ timeout: 15000 });
+  const events = [];
+  await assert.rejects(update.download(event => events.push(event)), /Download the update from the Releases page\./);
+  await assert.rejects(update.install(), /Download the update from the Releases page\./);
+  assert.deepEqual(events, []);
+  assert.deepEqual(h.calls.map(call => call.command), ['azu_check_update']);
+});
+
+test('a checker failure reaches the settings view as a failed check', async () => {
+  const h = harness(() => { throw new Error('GitHub unreachable'); });
+  await assert.rejects(h.check({ timeout: 15000 }), /GitHub unreachable/);
 });
