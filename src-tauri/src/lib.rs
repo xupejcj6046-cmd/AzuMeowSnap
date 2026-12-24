@@ -839,19 +839,109 @@ fn tray_tooltip(language: &str, phase: TrayRecordingPhase, elapsed: &str) -> Str
     }
 }
 
+/// AzuMeowSnap: delayed capture from the tray, so menus and hover states can be
+/// opened before the screen freezes.
+const CAPTURE_DELAYS: [u64; 3] = [3, 5, 10];
+/// Bumped by every capture request; a delayed capture only fires if it is still
+/// the latest one (a newer delay or an immediate capture replaces it).
+static DELAYED_CAPTURE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const TRAY_TOOLTIP: &str = "阿梓喵截";
+
+/// Submenu title; English for languages without a translation of their own.
+fn delayed_capture_menu_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hant" => "延遲截圖",
+        "zh-Hans" | "zh-CN" => "延迟截图",
+        _ => "Delayed Capture",
+    }
+}
+
+fn delayed_capture_item_label(language: &str, seconds: u64) -> String {
+    match language {
+        "zh-Hant" => format!("{seconds} 秒後截圖"),
+        "zh-Hans" | "zh-CN" => format!("{seconds} 秒后截图"),
+        _ => format!("Capture in {seconds} Seconds"),
+    }
+}
+
+/// Tray hover text while a delayed capture counts down.
+fn delayed_capture_tooltip(language: &str, seconds: u64) -> String {
+    match language {
+        "zh-Hant" => format!("阿梓喵截：{seconds} 秒後截圖"),
+        "zh-Hans" | "zh-CN" => format!("阿梓喵截：{seconds} 秒后截图"),
+        _ => format!("AzuMeowSnap: capturing in {seconds} s"),
+    }
+}
+
+/// `capture-delay-5` → 5, only for the offered delays.
+fn delayed_capture_seconds(id: &str) -> Option<u64> {
+    let seconds = id.strip_prefix("capture-delay-")?.parse().ok()?;
+    CAPTURE_DELAYS.contains(&seconds).then_some(seconds)
+}
+
+/// The display language of the tray, as when it was created.
+fn tray_language(app: &tauri::AppHandle) -> String {
+    let selected = state::load_language(app);
+    if selected.is_empty() { commands::get_locale() } else { selected }
+}
+
+fn set_tray_tooltip(app: &tauri::AppHandle, text: &str) {
+    if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+/// Any newer capture request (immediate or delayed) cancels a waiting one.
+fn cancel_delayed_capture(app: &tauri::AppHandle) {
+    let previous = DELAYED_CAPTURE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if previous != 0 {
+        set_tray_tooltip(app, TRAY_TOOLTIP);
+    }
+}
+
+fn schedule_delayed_capture(app: &tauri::AppHandle, seconds: u64) {
+    use std::sync::atomic::Ordering;
+    let generation = DELAYED_CAPTURE.fetch_add(1, Ordering::SeqCst) + 1;
+    log::info!("[tray] capture in {seconds}s");
+    let app = app.clone();
+    std::mem::drop(tauri::async_runtime::spawn(async move {
+        let language = tray_language(&app);
+        for left in (1..=seconds).rev() {
+            if DELAYED_CAPTURE.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            set_tray_tooltip(&app, &delayed_capture_tooltip(&language, left));
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+        if DELAYED_CAPTURE.load(Ordering::SeqCst) != generation {
+            return;
+        }
+        set_tray_tooltip(&app, TRAY_TOOLTIP);
+        schedule_capture_start(&app, "tray-delayed");
+    }));
+}
+
 fn build_tray_menu(
     app: &tauri::AppHandle,
     language: &str,
     phase: TrayRecordingPhase,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItem};
+    use tauri::menu::{Menu, MenuItem, Submenu};
 
     let [(open_id, open_label), (capture_id, capture_label), (quit_id, quit_label)] =
         tray_menu_entries(language);
     let open_library = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
     let capture = MenuItem::with_id(app, capture_id, capture_label, true, None::<&str>)?;
+    let delays = CAPTURE_DELAYS
+        .iter()
+        .map(|seconds| {
+            MenuItem::with_id(app, format!("capture-delay-{seconds}"), delayed_capture_item_label(language, *seconds), true, None::<&str>)
+        })
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let delay_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = delays.iter().map(|item| item as _).collect();
+    let delayed = Submenu::with_id_and_items(app, "delayed-capture", delayed_capture_menu_label(language), true, &delay_refs)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_library, &capture, &quit])?;
+    let menu = Menu::with_items(app, &[&open_library, &capture, &delayed, &quit])?;
     #[cfg(target_os = "linux")]
     if phase != TrayRecordingPhase::Idle {
         let (recording_label, pause_label, stop_label) = linux_tray_recording_labels(language);
@@ -878,7 +968,7 @@ fn build_tray_menu(
                 true,
                 None::<&str>,
             )?,
-            2,
+            3,
         )?;
     }
     Ok(menu)
@@ -1057,7 +1147,7 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     };
     let mut builder = TrayIconBuilder::with_id(MAIN_TRAY_ID)
         .menu(&menu)
-        .tooltip("阿梓喵截")
+        .tooltip(TRAY_TOOLTIP)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open-library" => {
                 if let Err(error) = show_library_window(app, "tray") {
@@ -1065,7 +1155,11 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 }
             }
             "capture" => {
+                cancel_delayed_capture(app);
                 schedule_capture_start(app, "tray");
+            }
+            id if delayed_capture_seconds(id).is_some() => {
+                schedule_delayed_capture(app, delayed_capture_seconds(id).unwrap_or(3));
             }
             #[cfg(target_os = "linux")]
             "pause-recording" => linux_recording_action(app, false),
@@ -1122,7 +1216,10 @@ fn schedule_capture_start(app: &tauri::AppHandle, source: &'static str) {
 fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::ShortcutAction, source: &'static str) {
     use shortcut_settings::ShortcutAction;
     match action {
-        ShortcutAction::Capture => schedule_capture_start(app, source),
+        ShortcutAction::Capture => {
+            cancel_delayed_capture(app);
+            schedule_capture_start(app, source)
+        }
         // AzuMeowSnap hides Record and OCR: hotkeys and --record/--ocr do nothing.
         ShortcutAction::Record | ShortcutAction::Ocr => {
             log::info!("[shortcut] {action:?} is hidden in AzuMeowSnap ({source})");
@@ -1341,6 +1438,26 @@ mod tests {
             rect: tauri::Rect { position: tauri::PhysicalPosition::new(0, 0).into(),
                 size: tauri::PhysicalSize::new(24, 24).into() },
         }));
+    }
+
+    #[test]
+    fn delayed_capture_offers_three_five_and_ten_seconds_in_three_languages() {
+        assert_eq!(super::CAPTURE_DELAYS, [3, 5, 10]);
+        for seconds in super::CAPTURE_DELAYS {
+            assert_eq!(super::delayed_capture_seconds(&format!("capture-delay-{seconds}")), Some(seconds));
+        }
+        for id in ["capture-delay-4", "capture-delay-", "capture-delay-x", "capture", "capture-delay-30"] {
+            assert_eq!(super::delayed_capture_seconds(id), None, "{id}");
+        }
+        assert_eq!(super::delayed_capture_menu_label("zh-Hant"), "延遲截圖");
+        assert_eq!(super::delayed_capture_menu_label("zh-Hans"), "延迟截图");
+        assert_eq!(super::delayed_capture_menu_label("en"), "Delayed Capture");
+        assert_eq!(super::delayed_capture_menu_label("ja"), "Delayed Capture", "other languages show English");
+        assert_eq!(super::delayed_capture_item_label("zh-Hant", 5), "5 秒後截圖");
+        assert_eq!(super::delayed_capture_item_label("zh-Hans", 10), "10 秒后截图");
+        assert_eq!(super::delayed_capture_item_label("de", 3), "Capture in 3 Seconds");
+        assert_eq!(super::delayed_capture_tooltip("zh-Hant", 3), "阿梓喵截：3 秒後截圖");
+        assert_eq!(super::delayed_capture_tooltip("en", 1), "AzuMeowSnap: capturing in 1 s");
     }
 
     #[test]
