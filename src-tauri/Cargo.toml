@@ -47,7 +47,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 secrecy = "0.10"
 sha2 = "0.10"
 # Series error reports (MIT), pinned to a commit of the public repo.
-azu-report = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "a7cfea3290e28b048246c9b59b26e370f72d3072" }
+azu-report = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "9280b6c1eb36756111b38974728892b473358452" }
 tempfile = "3"
 url = "2.5"
 percent-encoding = "2"
