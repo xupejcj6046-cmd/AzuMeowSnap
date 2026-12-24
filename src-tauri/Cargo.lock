@@ -467,6 +467,7 @@ dependencies = [
 [[package]]
 name = "azu-report"
 version = "0.1.0"
+source = "git+https://github.com/xupejcj6046-cmd/azu-report?rev=a7cfea3290e28b048246c9b59b26e370f72d3072#a7cfea3290e28b048246c9b59b26e370f72d3072"
 dependencies = [
  "regex",
  "serde",
