@@ -215,6 +215,8 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
     "../components/RecordMoreActions": { RecordMoreActions: "record-more" },
     "../components/KiriIcons": { KiriIcon: "icon" },
     "../components/EmptyTrashDialog": { EmptyTrashDialog: "empty-trash-dialog" },
+    "../settings/AzuGuide": { AzuGuide: "azu-guide" },
+    "./AzuGuide": { AzuInfoTip: "azu-info-tip" },
     "./LibraryTagDialog": { LibraryTagDialog: "library-tag-dialog" },
     get "./useLibraryTagDrag"() {
       const hook = { exports: {} };

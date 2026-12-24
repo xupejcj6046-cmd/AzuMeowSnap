@@ -49,6 +49,7 @@ import { canCopyCaptureOnKeyDown } from "./viewer-copy-shortcut.js";
 import { gifConversionLabel } from "./gif-conversion";
 import { LibraryTagDialog } from "./LibraryTagDialog";
 import { useLibraryTagDrag } from "./useLibraryTagDrag";
+import { AzuGuide } from "../settings/AzuGuide";
 
 const SettingsView = React.lazy(() =>
   import("../settings/SettingsView").then((module) => ({ default: module.SettingsView })),
@@ -1714,6 +1715,9 @@ export function LibraryWindow() {
       )}
 
       </div>
+      <AzuGuide libraryEmpty={loaded && !loadingAssets && !libraryStatusError && libraryStatus?.availability === "ready"
+        && assetsMatchScope && destination === "captures" && !showingTrash && !hasActiveFilter
+        ? visibleEntries.length === 0 : null} />
     </div>
   );
 }

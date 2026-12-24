@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type AzuReportDto, type AzuReportMode } from "../lib/ipc";
 import { t } from "../i18n";
+import { AzuInfoTip } from "./AzuGuide";
 
 function message(error: unknown): string {
   return typeof error === "string" ? error : String(error);
@@ -55,7 +56,7 @@ export function AzuErrorReport() {
     <>
       <div className="kiri-settings-section__heading">
         <div>
-          <h2>{t("Error reports")}</h2>
+          <h2>{t("Error reports")}<AzuInfoTip text="Whether to send the author a short note when the program fails. File names and pictures are never sent." /></h2>
         </div>
       </div>
       <div className="kiri-settings-group">

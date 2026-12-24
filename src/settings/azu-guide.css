@@ -1,0 +1,88 @@
+/* AzuMeowSnap: first-start guide and the ⓘ help mark. */
+.azu-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.azu-guide__card {
+  width: min(560px, calc(100vw - 40px));
+  padding: 20px 22px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--kiri-surface-border);
+  background: var(--kiri-canvas);
+  color: var(--kiri-label);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.azu-guide__card h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.azu-guide__count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--kiri-secondary-label);
+}
+.azu-guide__card p {
+  margin: 0 0 16px;
+  min-height: 3.2em;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.azu-guide__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.azu-info {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--kiri-secondary-label);
+  color: var(--kiri-secondary-label);
+  font-size: 11px;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: help;
+}
+.azu-info:focus-visible {
+  outline: 2px solid var(--kiri-accent, #4a9eff);
+  outline-offset: 2px;
+}
+.azu-info__bubble {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  z-index: 50;
+  width: max-content;
+  max-width: 300px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #2b2b2b;
+  color: #f0f0f0;
+  font-size: 12px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.azu-info:hover .azu-info__bubble,
+.azu-info:focus .azu-info__bubble {
+  display: block;
+}

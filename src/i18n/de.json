@@ -980,5 +980,19 @@
   "Open log folder": "Open log folder",
   "Report a problem": "Report a problem",
   "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.",
-  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent."
+  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.",
+  "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.": "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.",
+  "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.": "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.",
+  "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.": "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.",
+  "Everything you capture stays here in the Library. You can see this guide again in Settings → General.": "Everything you capture stays here in the Library. You can see this guide again in Settings → General.",
+  "Getting started": "Getting started",
+  "Skip": "Skip",
+  "Start using it": "Start using it",
+  "Next": "Next",
+  "Getting started guide": "Getting started guide",
+  "Shows the four steps from the first start again.": "Shows the four steps from the first start again.",
+  "Show again": "Show again",
+  "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.": "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.",
+  "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.": "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.",
+  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "Whether to send the author a short note when the program fails. File names and pictures are never sent."
 }

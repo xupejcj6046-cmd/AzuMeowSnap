@@ -7,6 +7,7 @@ import {
   type AzuUploadSettingsDto,
 } from "../lib/ipc";
 import { t } from "../i18n";
+import { AzuInfoTip } from "./AzuGuide";
 
 const HOLD_LABELS: Record<string, string> = {
   "1h": "1 hour", "6h": "6 hours", "1d": "1 day", "3d": "3 days", "7d": "7 days",
@@ -160,7 +161,7 @@ export function AzuUploadSettings() {
 
       <div className="kiri-settings-section__heading">
         <div>
-          <h2>{t("One-click setup")}</h2>
+          <h2>{t("One-click setup")}<AzuInfoTip text="With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back." /></h2>
         </div>
       </div>
       <div className="kiri-settings-group">

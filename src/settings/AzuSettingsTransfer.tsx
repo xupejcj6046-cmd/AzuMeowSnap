@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type AzuSettingsTransferDto } from "../lib/ipc";
 import { t } from "../i18n";
+import { AzuInfoTip } from "./AzuGuide";
 
 function message(error: unknown): string {
   return typeof error === "string" ? error : String(error);
@@ -47,7 +48,7 @@ export function AzuSettingsTransfer() {
     <>
       <div className="kiri-settings-section__heading">
         <div>
-          <h2>{t("Export and import settings")}</h2>
+          <h2>{t("Export and import settings")}<AzuInfoTip text="Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file." /></h2>
         </div>
       </div>
       <div className="kiri-settings-group">

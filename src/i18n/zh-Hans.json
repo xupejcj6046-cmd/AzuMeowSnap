@@ -980,5 +980,19 @@
   "Open log folder": "打开记录文件夹",
   "Report a problem": "回报问题",
   "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "打开 GitHub 新问题页，程序、版本和最后一个错误会先填好。要附完整记录的话，请自己先看过再粘贴。",
-  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "这个选项只保存在当前 Windows 账户，不会跟着设置导出。改成“不要发送”时，还没发出的报告也会一起清掉。"
+  "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "这个选项只保存在当前 Windows 账户，不会跟着设置导出。改成“不要发送”时，还没发出的报告也会一起清掉。",
+  "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.": "按键盘上的 Print Screen 键（可能写作 PrtSc），再拖出要截的区域。没反应的话，到“设置”→“上传”点“一键登记”，让这个键改用喵截。",
+  "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.": "旁边会出现一排小按钮，可以在图上画线、打字。点对勾就复制好了，到聊天窗口按 Ctrl+V 粘贴。",
+  "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.": "想把截图变成链接发给别人：到 azu-cat 的“我的文件”生成上传密钥，粘贴到“设置”→“上传”。拿到链接的人都能看到这张图。",
+  "Everything you capture stays here in the Library. You can see this guide again in Settings → General.": "截过的图都保存在这里的“素材库”。这份说明可以在“设置”→“通用”里再看一次。",
+  "Getting started": "新手引导",
+  "Skip": "跳过",
+  "Start using it": "开始使用",
+  "Next": "下一步",
+  "Getting started guide": "新手引导",
+  "Shows the four steps from the first start again.": "把第一次打开时的四个步骤再看一遍。",
+  "Show again": "再看一次",
+  "With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back.": "点“一键登记”后，喵截会随 Windows 一起启动，按 Print Screen 改用喵截截图，不用 Windows 自带的截图工具。点“一键还原”两项都改回原来的样子。",
+  "Saves your settings to one file, so you can import them on another computer. The upload key is never put in the file.": "把设置保存成一个文件，换电脑时导入即可。上传密钥不会写进这个文件。",
+  "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "程序出错时，是否把一份简短的错误信息发给作者。不会发送文件名和图片。"
 }
