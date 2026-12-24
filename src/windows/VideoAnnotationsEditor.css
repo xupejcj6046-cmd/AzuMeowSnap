@@ -1,6 +1,6 @@
 .kiri-video-annotations-editor {position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:4;font:12px var(--kiri-font-ui);}
-.kiri-video-annotation-tools {position:absolute;left:8px;right:8px;top:8px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px;border:1px solid var(--kiri-surface-border);border-radius:8px;background:var(--kiri-elevated);color:var(--kiri-label);pointer-events:auto;margin:0;}
-.kiri-video-annotation-tool {display:grid;place-items:center;width:30px;height:30px;padding:4px;background:transparent;border:1px solid transparent;border-radius:5px;color:inherit;cursor:pointer;}
+.kiri-video-annotation-tools {position:absolute;left:8px;right:8px;top:8px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px;border:1px solid var(--kiri-surface-border);border-radius:4px;background:var(--kiri-elevated);color:var(--kiri-label);pointer-events:auto;margin:0;}
+.kiri-video-annotation-tool {display:grid;place-items:center;width:30px;height:30px;padding:4px;background:transparent;border:1px solid transparent;border-radius:4px;color:inherit;cursor:pointer;}
 .kiri-video-annotation-tool[aria-pressed=true] {background:var(--kiri-group-fill);border-color:var(--kiri-label);}
 .kiri-video-annotation-tool:hover:not(:disabled) {background:var(--kiri-group-fill);}
 .kiri-video-annotation-tool:disabled {opacity:.4;cursor:default;}
@@ -45,5 +45,5 @@
 .kiri-video-annotation-tools:has(.kiri-annotation-toolbar-button) {gap:8px 12px;padding:7px 10px;background:#101010;color:#f7f7f7;}
 .kiri-video-annotation-tool-group {display:flex;flex-wrap:wrap;gap:3px;max-width:100%;}
 .kiri-video-annotation-extra-tools {display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-left:10px;border-left:1px solid #3e3e3e;}
-.kiri-video-annotation-extra-tools .kiri-video-annotation-tool {width:40px;height:48px;border-radius:7px;color:#f7f7f7;align-content:start;padding-top:7px;}
+.kiri-video-annotation-extra-tools .kiri-video-annotation-tool {width:40px;height:48px;border-radius:4px;color:#f7f7f7;align-content:start;padding-top:7px;}
 .kiri-video-annotation-extra-tools .kiri-video-effect-tool {min-height:36px;color:#f7f7f7;border-color:#4b4b4b;}

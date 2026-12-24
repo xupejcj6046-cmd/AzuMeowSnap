@@ -17,6 +17,7 @@ import { ShortcutsSettings } from "./ShortcutsSettings";
 import { DockVisibilityRow } from "./DockVisibilityRow";
 import { GifQualityRow } from "./GifQualityRow";
 import { StartupSettingsRow } from "./StartupSettingsRow";
+import { AzuUploadSettings } from "./AzuUploadSettings";
 import { SupportLinks } from "./SupportLinks";
 import { ReleaseNotes } from "./ReleaseNotes";
 import { OcrSettingsSection, ScreenshotOcrSetting } from "./OcrSettingsSection";
@@ -24,13 +25,18 @@ import { useDialogFocusTrap } from "./useDialogFocusTrap";
 import "./settings.css";
 
 export function SettingsView({ updater }: { updater: AppUpdater }) {
-  const tabs = [
+  const allTabs = [
     { id: "general", label: "General" },
+    { id: "upload", label: "Upload" },
     { id: "shortcuts", label: "Shortcuts" },
     { id: "ocr", label: "Text Recognition" },
     { id: "about", label: "About" },
   ] as const;
-  type SettingsTab = typeof tabs[number]["id"];
+  // AzuMeowSnap hides the OCR tab with CSS (design-system.css); it still renders
+  // so the upstream code and tests stay intact. Arrow keys skip the hidden tab.
+  const tabs = allTabs;
+  const azuHiddenTab = (id: string) => id === "ocr";
+  type SettingsTab = typeof allTabs[number]["id"];
   const [activeTab, setActiveTab] = useState<SettingsTab>(updater.hasUpdate ? "about" : "general");
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
   const openedWithUpdate = useRef(updater.hasUpdate);
@@ -123,10 +129,12 @@ export function SettingsView({ updater }: { updater: AppUpdater }) {
               tabIndex={activeTab === tab.id ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(event) => {
-                const next = event.key === "ArrowRight" ? (index + 1) % tabs.length
+                let next = event.key === "ArrowRight" ? (index + 1) % tabs.length
                   : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
                   : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
                 if (next === null) return;
+                const step = event.key === "ArrowLeft" || event.key === "End" ? tabs.length - 1 : 1;
+                while (azuHiddenTab(tabs[next].id)) next = (next + step) % tabs.length;
                 event.preventDefault();
                 setActiveTab(tabs[next].id);
                 tabButtons.current[next]?.focus();
@@ -139,6 +147,7 @@ export function SettingsView({ updater }: { updater: AppUpdater }) {
         <div className="kiri-settings-panel" role="tabpanel" id={`settings-panel-${activeTab}`}
           aria-labelledby={`settings-tab-${activeTab}`} tabIndex={0}>
         {activeTab === "general" && <GeneralSettingsSection />}
+        {activeTab === "upload" && <AzuUploadSettings />}
         {activeTab === "shortcuts" && <ShortcutsSettings />}
         {activeTab === "ocr" && <>
         <ScreenshotOcrSetting />
@@ -295,7 +304,8 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
     if (isPortable || manualUpdates) return void openRecoveryPage();
     if (isPortable === null) return;
     if (busy) return;
-    if (updateState.kind === "available") return void downloadUpdate();
+    // AzuMeowSnap: new versions are downloaded from the Releases page.
+    if (updateState.kind === "available") return void openRecoveryPage();
     if (updateState.kind === "downloaded") return void installUpdate();
     if (updateState.kind === "readyToRestart") return void restartUpdatedApp();
     if (updateState.kind === "error") {
@@ -318,7 +328,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
           : updateState.kind === "readyToRestart" || updateState.kind === "relaunching"
             ? t(updateState.kind === "relaunching" ? "Restarting…" : "Restart and Finish Update")
             : updateState.kind === "available"
-              ? t("Download Update")
+              ? t("Open Releases Page")
               : updateState.kind === "error"
                 ? t(updateState.action === "download" && updateState.downloaded ? "Resume Download" : "Retry")
                 : t("Check for Updates");
@@ -334,7 +344,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
         <div className="kiri-update-summary">
           <div className="kiri-update-copy">
             <div className="kiri-version-title">
-              <strong>Kiri</strong>
+              <strong>阿梓喵截</strong>
               <span className="kiri-version-number">
                 {details ? <>
                   <span aria-label={fmt("Version %@", currentVersion ? `v${currentVersion}` : "—")}>{currentVersion ? `v${currentVersion}` : "—"}</span>

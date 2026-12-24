@@ -583,7 +583,7 @@ impl AppState {
     pub fn new(app: &AppHandle) -> anyhow::Result<Self> {
         let config_dir = app.path().app_config_dir()?;
         let default_root = AssetLibrary::default_root_url()
-            .or_else(|| dirs::data_local_dir().map(|dir| dir.join("kiri")))
+            .or_else(|| dirs::data_local_dir().map(|dir| dir.join("AzuMeowSnap")))
             .ok_or_else(|| anyhow::anyhow!("the default Kiri library path is unavailable"))?;
         let library = LibraryContext::open(default_root, config_dir.clone())?;
         let recording_recovery = RecordingRecoveryStore::new(
@@ -746,7 +746,7 @@ pub fn show_confirm_dialog(
                     .into(),
                 ),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .decorations(false)
             .transparent(true)
             .shadow(false)
@@ -856,7 +856,7 @@ fn show_completion_toast_inner(app: &AppHandle, notice: &NoticeDto, monitor: Opt
                     .into(),
                 ),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .decorations(false)
             .transparent(true)
             .shadow(false)
@@ -966,7 +966,7 @@ fn show_completion_preview_inner(
         None => {
             let builder =
                 WebviewWindowBuilder::new(app, label, WebviewUrl::App(initial_url.into()))
-                    .title("kiri")
+                    .title("阿梓喵截")
                     .decorations(false)
                     .transparent(true)
                     .shadow(false)
@@ -1299,7 +1299,8 @@ pub fn load_language(app: &AppHandle) -> String {
         .ok()
         .and_then(|data| serde_json::from_slice::<String>(&data).ok())
         .filter(|lang| crate::core::locale::is_language(lang))
-        .unwrap_or_default()
+        // AzuMeowSnap defaults to Traditional Chinese until the user picks another language.
+        .unwrap_or_else(|| "zh-Hant".into())
 }
 
 pub fn save_language(app: &AppHandle, language: &str) -> std::io::Result<()> {

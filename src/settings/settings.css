@@ -24,7 +24,7 @@
 .kiri-settings-dialog h2 { margin: 0; color: var(--kiri-label); }
 .kiri-settings-section__heading p { margin: 4px 0 0; color: var(--kiri-secondary-label); font-size: 12px; line-height: 1.5; }
 .kiri-settings-dialog p { margin: 5px 0 0; color: var(--kiri-secondary-label); font-size: 13px; line-height: 1.5; }
-.kiri-settings-group { overflow: hidden; border: 1px solid var(--kiri-surface-border); border-radius: 10px; background: var(--kiri-card); }
+.kiri-settings-group { overflow: hidden; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); }
 .kiri-settings-group > .kiri-settings-card { border: 0; border-radius: 0; }
 .kiri-settings-group > .kiri-settings-card + .kiri-settings-card { border-top: 1px solid var(--kiri-surface-border); }
 
@@ -54,7 +54,7 @@
 .kiri-settings-card {
   background: var(--kiri-card);
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 10px;
+  border-radius: 4px;
   box-shadow: none;
 }
 
@@ -120,7 +120,7 @@
   box-sizing: border-box;
   padding: 2px;
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--kiri-group-fill);
   cursor: pointer;
   transition: background 0.14s ease-out;
@@ -233,7 +233,7 @@
 
 .kiri-support-copy-status { font-size: 14px; color: var(--kiri-secondary-label); }
 
-.kiri-support-menu { z-index: 1000; display: flex; flex-direction: column; padding: 6px; box-sizing: border-box; overflow-y: auto; border: 1px solid var(--kiri-surface-border); border-radius: 10px; background: var(--kiri-card); box-shadow: 0 4px 16px #00000012; }
+.kiri-support-menu { z-index: 1000; display: flex; flex-direction: column; padding: 6px; box-sizing: border-box; overflow-y: auto; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); box-shadow: 0 4px 16px #00000012; }
 .kiri-support-menu .kiri-button { justify-content: flex-start; flex-shrink: 0; min-height: 40px; width: 100%; font-size: 14px; }
 
 .kiri-update-progress {
@@ -656,7 +656,7 @@
   min-width: 150px;
   padding: 6px 10px;
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 7px;
+  border-radius: 4px;
   background: var(--kiri-card);
   color: inherit;
   font: 12.5px var(--kiri-font-ui);
@@ -694,7 +694,7 @@
 .kiri-release-notes__heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 14px; }
 .kiri-release-notes__heading h3 { margin: 0; font-size: 12.5px; line-height: 1.5; font-weight: 600; }
 .kiri-release-notes__languages { display: flex; flex-wrap: wrap; gap: 3px; }
-.kiri-release-notes__language { border: 0; border-radius: 5px; padding: 4px 8px; background: transparent; color: var(--kiri-secondary-label); font: 400 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
+.kiri-release-notes__language { border: 0; border-radius: 4px; padding: 4px 8px; background: transparent; color: var(--kiri-secondary-label); font: 400 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
 .kiri-release-notes__language[aria-pressed="true"] { background: var(--kiri-group-fill); color: var(--kiri-label); font-weight: 500; }
 .kiri-release-notes__language:hover { color: var(--kiri-label); background: var(--kiri-group-fill); }
 .kiri-release-notes__language:focus-visible { outline: 1.5px solid var(--kiri-secondary-label); outline-offset: 2px; }
@@ -766,7 +766,7 @@
   padding: 0 8px;
   border: 0;
   border-bottom: 1.5px solid transparent;
-  border-radius: 5px 5px 0 0;
+  border-radius: 4px 4px 0 0;
   color: var(--kiri-secondary-label);
   background: transparent;
   font: 400 13px var(--kiri-font-ui);
@@ -791,7 +791,7 @@
 .kiri-shortcuts-help { position: relative; display: inline-flex; }
 .kiri-shortcuts-help-button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 3px; color: var(--kiri-secondary-label); background: transparent; cursor: help; }
 .kiri-shortcuts-help-button:hover, .kiri-shortcuts-help-button:focus-visible { color: var(--kiri-label); background: var(--kiri-group-fill); }
-.kiri-shortcuts-help > [role=tooltip] { display: none; position: absolute; z-index: 20; top: 24px; left: -60px; width: 260px; padding: 8px 10px; border: 1px solid var(--kiri-surface-border); border-radius: 5px; background: var(--kiri-card); color: var(--kiri-secondary-label); font: 12px/1.5 var(--kiri-font-ui); }
+.kiri-shortcuts-help > [role=tooltip] { display: none; position: absolute; z-index: 20; top: 24px; left: -60px; width: 260px; padding: 8px 10px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); color: var(--kiri-secondary-label); font: 12px/1.5 var(--kiri-font-ui); }
 .kiri-shortcuts-help:hover > [role=tooltip], .kiri-shortcuts-help:focus-within > [role=tooltip] { display: block; }
 .kiri-shortcut-action-groups { display: flex; flex-direction: column; gap: 8px; }
 .kiri-shortcut-action-group { min-width: 0; }
@@ -830,7 +830,7 @@
 .kiri-shortcuts-page[data-compact-keys][data-long-keys] .kiri-global-shortcut__controls {
   --shortcut-field-width: 256px;
 }
-.kiri-shortcut-field { display: flex; align-items: stretch; min-width: 0; min-height: 32px; box-sizing: border-box; border: 1px solid var(--kiri-surface-border); border-radius: 7px; background: var(--kiri-card); overflow: hidden; transition: border-color var(--kiri-motion-hover) ease-out, background var(--kiri-motion-hover) ease-out; }
+.kiri-shortcut-field { display: flex; align-items: stretch; min-width: 0; min-height: 32px; box-sizing: border-box; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); overflow: hidden; transition: border-color var(--kiri-motion-hover) ease-out, background var(--kiri-motion-hover) ease-out; }
 .kiri-shortcut-field:hover { border-color: color-mix(in srgb, var(--kiri-secondary-label) 55%, var(--kiri-surface-border)); }
 .kiri-shortcut-field[data-editing] { border-color: var(--kiri-label); background: color-mix(in srgb, var(--kiri-group-fill) 30%, var(--kiri-card)); }
 /* The recorder's focus ring encloses the field, so it cannot be clipped by
@@ -852,7 +852,7 @@
 .kiri-shortcut-clear:hover:not(:disabled), .kiri-shortcut-cancel:hover { background: var(--kiri-group-fill); color: var(--kiri-label); }
 .kiri-shortcut-clear:disabled { opacity: .5; cursor: default; }
 .kiri-shortcut-reset-slot { display: flex; align-items: center; width: 28px; min-height: 32px; }
-.kiri-shortcut-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--kiri-secondary-label); cursor: pointer; }
+.kiri-shortcut-reset { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--kiri-secondary-label); cursor: pointer; }
 .kiri-shortcut-reset:hover:not(:disabled) { background: var(--kiri-group-fill); color: var(--kiri-label); }
 .kiri-shortcut-reset:disabled { opacity: .5; cursor: default; }
 .kiri-shortcut-keys { display: inline-flex; align-items: center; flex-wrap: nowrap; flex-shrink: 0; white-space: nowrap; gap: 3px; }
@@ -876,7 +876,7 @@
 .kiri-global-shortcut:has(.kiri-shortcut-feedback) .kiri-global-shortcut__identity { min-height: 32px; }
 .kiri-shortcut-feedback { display: flex; align-items: flex-start; flex-direction: column; gap: 6px; grid-column: 1 / -1; min-width: 0; margin: 0 0 4px; color: var(--kiri-secondary-label); }
 .kiri-shortcut-feedback p { margin: 0; font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
-.kiri-shortcut-apply { min-height: 26px; padding: 3px 9px; border: 1px solid var(--kiri-label); border-radius: 5px; background: var(--kiri-label); color: var(--kiri-card); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
+.kiri-shortcut-apply { min-height: 26px; padding: 3px 9px; border: 1px solid var(--kiri-label); border-radius: 4px; background: var(--kiri-label); color: var(--kiri-card); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }
 .kiri-shortcut-apply:hover { opacity: .85; }
 .kiri-settings .kiri-shortcut-apply:focus-visible { outline: 2px solid var(--kiri-card); outline-offset: -3px; }
 .kiri-shortcut-retry { min-height: 24px; padding: 2px 7px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-card); color: var(--kiri-label); font: 11.5px/1.4 var(--kiri-font-ui); cursor: pointer; }

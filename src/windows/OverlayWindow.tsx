@@ -443,7 +443,7 @@ export function OverlayWindow() {
   }, [discardPreparedOcr, discardQr]);
 
   const complete = useCallback(
-    async (pinOnTop = false) => {
+    async (pinOnTop = false, upload = false) => {
       if (!completionLock.acquire()) return;
       const modeSelectorGesture = modeSelectorDragRef.current;
       if (modeSelectorGesture) {
@@ -471,7 +471,10 @@ export function OverlayWindow() {
           reportFrontend("complete: exportResult returned no data");
           return;
         }
-        await api.confirmCapture(result.png, { selection, document: result.document }, pinOnTop);
+        const metadata = { selection, document: result.document };
+        // Plain Done and Pin keep the upstream call shape; only Upload adds the flag.
+        if (upload) await api.confirmCapture(result.png, metadata, pinOnTop, true);
+        else await api.confirmCapture(result.png, metadata, pinOnTop);
         saved = true;
         // The backend confirmation is synchronous. Close this owner WebView
         // only after its IPC response has arrived; dispatching a backend
@@ -683,6 +686,17 @@ export function OverlayWindow() {
       if (mod && e.key.toLowerCase() === "c") {
         e.preventDefault();
         if (phaseRef.current === "annotating") void complete();
+        return;
+      }
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "u") {
+        e.preventDefault();
+        if (e.repeat) return;
+        const ph = phaseRef.current;
+        // Same rule as Return: a fresh selection can be uploaded before any annotation.
+        if (ph === "annotating" || (ph === "selecting" && modeRef.current === "screenshot"
+          && selectionRef.current && isValidSelection(selectionRef.current, 3))) {
+          void complete(false, true);
+        }
         return;
       }
       if (e.key === "Enter" || e.key === "Return") {
@@ -1435,6 +1449,7 @@ export function OverlayWindow() {
           onRedo={() => canvasRef.current?.redo()}
           onDone={() => void complete()}
           onPin={() => void complete(true)}
+          onUpload={() => void complete(false, true)}
           onScrollCapture={() => void startScrollCapture()}
           scrollCaptureUnavailable={!platformCaps.scrollingCapture
             ? "Scrolling capture is unavailable on this desktop."
@@ -1760,6 +1775,7 @@ interface ToolbarProps {
   onRedo(): void;
   onDone(): void;
   onPin(): void;
+  onUpload?(): void;
   onOcr(): void;
   onQr(): void;
   onScrollCapture?(): void;
@@ -1858,7 +1874,7 @@ function useToolbarDrag(position: Point, enabled: boolean, onMove: (point: Point
 
 export function Toolbar(props: ToolbarProps) {
   const {selection, bounds, tool, setTool, canUndo, canRedo, canSetSize, sizeControlsOpen, onToggleSize,
-    disabled, onUndo, onRedo, onDone, onPin, onOcr, onQr, onCancel} = props;
+    disabled, onUndo, onRedo, onDone, onPin, onUpload, onOcr, onQr, onCancel} = props;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsHidden = useRef(false);
   useEffect(() => {
@@ -1985,6 +2001,7 @@ export function Toolbar(props: ToolbarProps) {
             <ToolButton icon="arrow.uturn.forward" title={t("Redo")} shortcut="Mod+Shift+Z" disabled={!canRedo} onClick={onRedo}/>
           </div>
           <div className="kiri-annotation-tool-group">
+            {/* AzuMeowSnap: upload sits beside Done; the OCR button is hidden in design-system.css. */}
             <ToolButton icon="text.viewfinder" title={t("Recognize Text")} disabled={disabled} onClick={onOcr}/>
             <ToolButton icon="qrcode" title={t("Recognize QR Codes")} disabled={disabled} onClick={onQr}/>
             {props.onScrollCapture && <ToolButton icon="arrows.up.down"
@@ -1994,6 +2011,7 @@ export function Toolbar(props: ToolbarProps) {
               active={canSetSize ? sizeControlsOpen : detailsOpen} expanded={canSetSize ? sizeControlsOpen : detailsOpen}
               onClick={() => canSetSize ? onToggleSize() : toggleDetails()}/>
             <ToolButton icon="pin" title={t("Pin Screenshot on Top")} disabled={disabled} onClick={onPin}/>
+            {onUpload && <ToolButton icon="square.and.arrow.up" title={t("Upload to azu-cat and copy link")} shortcut="Mod+U" disabled={disabled} onClick={onUpload}/>}
             <ToolButton icon="checkmark" title={t("Done — Copy to clipboard")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
           </div>
         </div>

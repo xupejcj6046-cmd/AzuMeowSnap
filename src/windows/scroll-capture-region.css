@@ -38,7 +38,7 @@
   max-width: 100%;
   padding: 6px 10px;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--kiri-card);
   color: var(--kiri-label);
   font: 500 11px/16px var(--kiri-font-ui);

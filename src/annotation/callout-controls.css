@@ -6,7 +6,7 @@
 .kiri-callout-number input[type=number]::-webkit-inner-spin-button,
 .kiri-callout-number input[type=number]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 .kiri-callout-styles { display:flex; gap:2px; margin-left:auto; }
-.kiri-callout-styles button { display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; background:transparent; color:#aaa; border:1px solid transparent; border-radius:5px; font:inherit; cursor:pointer; }
+.kiri-callout-styles button { display:flex; align-items:center; gap:6px; height:30px; padding:0 8px; background:transparent; color:#aaa; border:1px solid transparent; border-radius:4px; font:inherit; cursor:pointer; }
 .kiri-callout-styles button[aria-pressed=true] { background:#303030; border-color:#555; color:#fff; }
 .kiri-callout-style-button:hover { background:#333; color:#fff; }
 .kiri-callout-style-preview { width:18px; height:18px; box-sizing:border-box; border:1.5px solid currentColor; border-radius:50%; display:grid; place-items:center; font-size:10px; font-weight:600; }

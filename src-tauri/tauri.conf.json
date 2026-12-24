@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "kiri",
+  "productName": "AzuMeowSnap",
   "version": "1.7.3",
-  "identifier": "io.yuxino.kiri",
+  "identifier": "io.azutools.azumeowsnap",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "library",
-        "title": "kiri",
+        "title": "阿梓喵截",
         "width": 960,
         "height": 640,
         "minWidth": 820,
@@ -31,18 +31,12 @@
   },
   "bundle": {
     "active": true,
-    "resources": {
-      "target/ocr-runtime/models/PP-OCRv6_small_det.mnn": "ocr-runtime/PP-OCRv6_small_det.mnn",
-      "target/ocr-runtime/models/PP-OCRv6_small_rec.mnn": "ocr-runtime/PP-OCRv6_small_rec.mnn",
-      "target/ocr-runtime/models/ppocr_keys_v6_small.txt": "ocr-runtime/ppocr_keys_v6_small.txt",
-      "ocr/LICENSE": "ocr-runtime/LICENSE",
-      "ocr/NOTICE.txt": "ocr-runtime/NOTICE.txt"
-    },
-    "createUpdaterArtifacts": true,
+    "resources": {},
+    "createUpdaterArtifacts": false,
     "targets": "all",
     "category": "Utility",
-    "shortDescription": "A fast, local-first capture workspace",
-    "longDescription": "Capture screenshots, annotate, recognize text, record regions, and keep everything in a local library. No cloud required.",
+    "shortDescription": "阿梓喵截：截圖、標註、上傳 azu-cat.com",
+    "longDescription": "截圖、標註後一鍵上傳到 azu-cat.com，網址自動複製。分叉自 Kiri（MIT）。",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -69,11 +63,12 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMxQTIxQzZBODYwQzExRkYKUldUL0VReUdhaHlpTVhQWjNza1N4ajd3eXZTakNWUDdKSjBiUVhUU01aRitockpTMC9EZms4cjQK",
       "endpoints": [
-        "https://github.com/yuxino/kiri/releases/latest/download/latest.json"
+        "https://github.com/xupejcj6046-cmd/AzuMeowSnap/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
       }
     }
-  }
+  },
+  "mainBinaryName": "AzuMeowSnap"
 }

@@ -718,7 +718,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                     .into(),
                 ),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .inner_size(screen.width, screen.height)
             .position(screen.x, screen.y)
             .visible(false)
@@ -764,7 +764,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                     .into(),
                 ),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .inner_size(frame.width, frame.height)
             .position(frame.x, frame.y)
             .visible(false)

@@ -51,7 +51,7 @@
 .kiri-video-clip-fields {display:flex;align-items:center;gap:10px;}
 .kiri-video-clip-fields label {display:flex;align-items:center;gap:5px;}
 .kiri-video-clip-fields input {width:62px;}
-.kiri-video-clip-fields input,.kiri-video-quality select {color:var(--kiri-label);background:var(--kiri-group-fill);border:1px solid var(--kiri-surface-border);padding:5px;border-radius:5px;font:inherit;}
+.kiri-video-clip-fields input,.kiri-video-quality select {color:var(--kiri-label);background:var(--kiri-group-fill);border:1px solid var(--kiri-surface-border);padding:5px;border-radius:4px;font:inherit;}
 .kiri-video-quality {display:flex;align-items:center;gap:8px;font-size:11px;}
 .kiri-video-quality>span {color:var(--kiri-secondary-label);white-space:nowrap;}
 .kiri-video-export-status {display:flex;gap:8px;align-items:center;color:var(--kiri-secondary-label);font-size:11px;flex:1;line-height:1.45;}
@@ -101,7 +101,7 @@
 .kiri-video-annotation-inspector {display:grid;gap:12px;font-size:11px;}
 .kiri-video-annotation-inspector p {color:var(--kiri-secondary-label);line-height:1.6;margin:0;}
 .kiri-video-annotation-inspector label {display:grid;gap:5px;}
-.kiri-video-annotation-inspector input {color:var(--kiri-label);background:var(--kiri-group-fill);border:1px solid var(--kiri-surface-border);padding:6px;border-radius:5px;}
+.kiri-video-annotation-inspector input {color:var(--kiri-label);background:var(--kiri-group-fill);border:1px solid var(--kiri-surface-border);padding:6px;border-radius:4px;}
 
 .kiri-video-annotation-toolbar-host {flex:none;position:relative;min-height:44px;background:var(--kiri-card);border-bottom:1px solid var(--kiri-surface-border);}
 
@@ -220,7 +220,7 @@
 .kiri-video-effect-tool:hover:not(:disabled) {background:var(--kiri-group-fill);}.kiri-video-effect-tool:disabled,.kiri-video-layer-label:disabled {opacity:.4;cursor:default;}
 .kiri-video-effect-tool:focus-visible {outline:1px solid var(--kiri-label);outline-offset:-1px;}
 .kiri-video-timeline-detail:has(.kiri-video-track-help) {min-height:22px;margin-top:4px;}
-.kiri-video-close-dialog{max-width:400px;padding:24px;border:1px solid #444;border-radius:14px;background:#202020;color:#f5f5f5;}
+.kiri-video-close-dialog{max-width:400px;padding:24px;border:1px solid #444;border-radius:4px;background:#202020;color:#f5f5f5;}
 .kiri-video-close-dialog::backdrop{background:rgba(0,0,0,.48);}
 .kiri-video-close-dialog strong{font-size:17px;}
 .kiri-video-close-dialog p{font-size:13px;line-height:1.6;color:#c8c8c8;margin:12px 0 22px;}

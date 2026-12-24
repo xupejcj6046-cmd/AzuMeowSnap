@@ -1,38 +1,32 @@
-import { Channel, invoke, Resource } from "@tauri-apps/api/core";
-import { check as checkOfficial, type Update as OfficialUpdate } from "@tauri-apps/plugin-updater";
+// AzuMeowSnap: series update check. It only reports that a newer release
+// exists; the user downloads it from the Releases page (no in-app install).
+import { invoke } from "@tauri-apps/api/core";
 
 export type DownloadEvent =
   | { event: "Started"; data: { downloaded: number; contentLength?: number } }
   | { event: "Progress"; data: { chunkLength: number } }
   | { event: "Finished" };
 
-export class Update {
-  private downloadedBytes?: Resource;
-  constructor(private readonly update: OfficialUpdate) {}
-  get version() { return this.update.version; }
-  get currentVersion() { return this.update.currentVersion; }
-  get body() { return this.update.body; }
+type UpdateInfo = { currentVersion: string; latestVersion: string | null; hasUpdate: boolean };
 
-  async download(onEvent: (event: DownloadEvent) => void) {
-    const channel = new Channel<DownloadEvent>();
-    channel.onmessage = onEvent;
-    const rid = await invoke<number>("download_app_update", { rid: this.update.rid, onEvent: channel });
-    this.downloadedBytes = new Resource(rid);
+export class Update {
+  constructor(private readonly info: UpdateInfo) {}
+  get version() { return this.info.latestVersion ?? ""; }
+  get currentVersion() { return this.info.currentVersion; }
+  get body(): string | undefined { return undefined; }
+
+  async download(_onEvent: (event: DownloadEvent) => void) {
+    throw new Error("Download the update from the Releases page.");
   }
 
   async install() {
-    if (!this.downloadedBytes) throw new Error("Download and verify the update first.");
-    await invoke("install_app_update", { updateRid: this.update.rid, bytesRid: this.downloadedBytes.rid });
-    this.downloadedBytes = undefined;
+    throw new Error("Download the update from the Releases page.");
   }
 
-  async close() {
-    try { await this.downloadedBytes?.close(); }
-    finally { await this.update.close(); }
-  }
+  async close() {}
 }
 
-export async function check(options: { timeout: number }) {
-  const update = await checkOfficial(options);
-  return update ? new Update(update) : null;
+export async function check(_options: { timeout: number }) {
+  const info = await invoke<UpdateInfo>("azu_check_update");
+  return info.hasUpdate ? new Update(info) : null;
 }

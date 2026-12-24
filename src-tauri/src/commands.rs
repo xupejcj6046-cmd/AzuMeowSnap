@@ -721,7 +721,7 @@ pub fn open_editor(app: AppHandle, id: String, recognize_qr: Option<bool>) -> Re
                 label,
                 WebviewUrl::App(format!("index.html?window=editor&id={asset_id}{qr_query}{read_only_query}").into()),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .inner_size(880.0, 620.0)
             .min_inner_size(520.0, 420.0)
             .resizable(true)
@@ -2565,7 +2565,7 @@ fn create_overlay_window(
         label.clone(),
         WebviewUrl::App(format!("index.html?window=overlay&captureToken={capture_token}").into()),
     )
-    .title("kiri")
+    .title("阿梓喵截")
     .inner_size(screen_frame.width, screen_frame.height)
     .position(screen_frame.x, screen_frame.y)
     .decorations(false)
@@ -2877,6 +2877,13 @@ pub fn confirm_capture(
         Some(value) if value == "true" => true,
         Some(_) => return Err("The capture pin action is invalid.".into()),
     };
+    // AzuMeowSnap: upload the saved capture to azu-cat.com afterwards.
+    let azu_upload = match request.headers().get("x-azu-upload") {
+        None => false,
+        Some(value) if value == "false" => false,
+        Some(value) if value == "true" => true,
+        Some(_) => return Err("The capture upload action is invalid.".into()),
+    };
     let annotation_token = request
         .headers()
         .get("x-kiri-annotation-token")
@@ -2977,6 +2984,7 @@ pub fn confirm_capture(
                 display.screen_frame, staged.selection, display.backing_scale, pixel_size,
             ));
     }
+    let upload_monitor = session_feedback.monitor.clone();
     *pending = Some(PendingCaptureCompletion {
         session,
         preview: session_feedback.preview,
@@ -2984,6 +2992,9 @@ pub fn confirm_capture(
         pin_on_top,
     });
     drop(pending);
+    if azu_upload {
+        crate::azu_upload::spawn_capture_upload(app.clone(), png.to_vec(), upload_monitor);
+    }
     // A native close during saving already delivered its Destroyed event.
     // Only reconcile that gone owner here; a live caller must still receive
     // its IPC response before the renderer closes it (WebView2).
@@ -4307,7 +4318,7 @@ fn create_countdown_window(
         label.clone(),
         WebviewUrl::App(format!("index.html?window=countdown&session={session_id}").into()),
     )
-    .title("kiri")
+    .title("阿梓喵截")
     // Cover the whole display so the countdown badge is centered on the
     // SCREEN, not on the selected region (the user's expectation).
     .inner_size(screen_frame.width, screen_frame.height)
@@ -4569,7 +4580,7 @@ fn create_control_panel(
         "control-panel".to_string(),
         WebviewUrl::App(format!("index.html?window=control-panel&session={session_id}").into()),
     )
-    .title("kiri")
+    .title("阿梓喵截")
     .inner_size(frame.width, frame.height)
     .position(frame.x, frame.y)
     .visible(false)
@@ -4737,7 +4748,7 @@ fn create_recording_region(app: &AppHandle, configuration: &RecordingConfigurati
     let frame = recording_region_frame(configuration);
     let window = WebviewWindowBuilder::new(app, "recording-region",
         WebviewUrl::App("index.html?window=recording-region".into()))
-        .title("kiri").inner_size(frame.width, frame.height).position(frame.x, frame.y)
+        .title("阿梓喵截").inner_size(frame.width, frame.height).position(frame.x, frame.y)
         .visible(false).focused(false).focusable(false).decorations(false)
         .transparent(true).always_on_top(true).skip_taskbar(true).shadow(false).build()
         .map_err(|error| error.to_string())?;
@@ -4767,7 +4778,7 @@ fn create_ripple_window(
         "ripple".to_string(),
         WebviewUrl::App("index.html?window=ripple".into()),
     )
-    .title("kiri")
+    .title("阿梓喵截")
     .inner_size(region.width, region.height)
     .position(frame.x + region.x, frame.y + region.y)
     .decorations(false)
@@ -4808,7 +4819,7 @@ fn create_keys_window(
         "keys".to_string(),
         WebviewUrl::App("index.html?window=keys".into()),
     )
-    .title("kiri")
+    .title("阿梓喵截")
     .inner_size(region.width, region.height)
     .position(frame.x + region.x, frame.y + region.y)
     .decorations(false)

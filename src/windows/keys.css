@@ -17,7 +17,7 @@
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: rgba(20, 22, 26, 0.82);
   color: #fff;
   font: 600 16px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -50,7 +50,7 @@
     bottom: clamp(2px, 6vh, 12px);
     max-width: calc(100% - 8px);
     padding: 3px 7px;
-    border-radius: 8px;
+    border-radius: 4px;
     font-size: clamp(10px, min(5vw, 22vh), 14px);
     white-space: normal;
     overflow-wrap: anywhere;

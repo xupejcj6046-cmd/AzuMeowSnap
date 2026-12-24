@@ -347,6 +347,14 @@ export const api = {
     invoke<AssetDto[]>("list_assets", { query, showingTrash }),
   getAsset: (id: string) => invoke<AssetDto>("get_asset", { id }),
   getLibraryStatus: () => invoke<LibraryStatusDto>("get_library_status"),
+  azuGetUploadSettings: () => invoke<AzuUploadSettingsDto>("azu_get_upload_settings"),
+  azuSaveUploadKey: (key: string) => invoke<AzuUploadSettingsDto>("azu_save_upload_key", { key }),
+  azuRemoveUploadKey: () => invoke<AzuUploadSettingsDto>("azu_remove_upload_key"),
+  azuSetUploadOptions: (hold: string, copy: AzuCopyKind) =>
+    invoke<AzuUploadSettingsDto>("azu_set_upload_options", { hold, copy }),
+  azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
+  azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),
+  azuResetRegistration: () => invoke<AzuRegistrationStatusDto>("azu_reset_registration"),
   getStartupSettings: () => invoke<StartupSettingsDto>("get_startup_settings"),
   setStartupEnabled: (enabled: boolean) => invoke<StartupSettingsDto>("set_startup_enabled", { enabled }),
   openSystemStartupSettings: () => invoke<void>("open_system_startup_settings"),
@@ -434,6 +442,7 @@ export const api = {
       document: AnnotationDocumentV1;
     },
     pinOnTop = false,
+    upload = false,
   ) => {
     const token = await invoke<string>("prepare_capture_annotation", {
       request: {
@@ -445,6 +454,7 @@ export const api = {
       headers: {
         "x-kiri-annotation-token": token,
         "x-kiri-pin-on-top": String(pinOnTop),
+        "x-azu-upload": String(upload),
       },
     });
   },
@@ -627,4 +637,21 @@ export function mediaUrl(id: string, video = false): string {
 
 export function onPortalShortcutsChanged(handler: (status: PortalShortcutsDto) => void): Promise<UnlistenFn> {
   return listen<PortalShortcutsDto>("portal-shortcuts-changed", (event) => handler(event.payload));
+}
+
+// AzuMeowSnap: azu-cat upload and one-click registration.
+export type AzuCopyKind = "url" | "bbcode" | "page";
+export interface AzuUploadSettingsDto {
+  configured: boolean;
+  keyPrefix: string | null;
+  hold: string;
+  copy: AzuCopyKind;
+  holds: string[];
+}
+export interface AzuRegistrationStatusDto {
+  startupEnabled: boolean;
+  printScreenCaptures: boolean;
+  snippingValue: number | null;
+  backupSaved: boolean;
+  message: string | null;
 }

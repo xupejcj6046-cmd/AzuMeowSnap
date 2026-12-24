@@ -8,7 +8,7 @@
   position: relative;
   overflow: hidden;
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--kiri-card);
   color: var(--kiri-label);
   font: 12px var(--kiri-font-ui);
@@ -131,7 +131,7 @@
   min-height: 30px;
   padding: 4px 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 11px;
   line-height: 14px;
   color: var(--kiri-secondary-label);
@@ -159,7 +159,7 @@
   min-height: 30px;
   padding: 4px 7px;
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 11px;
   line-height: 14px;
   color: var(--kiri-label);
@@ -189,7 +189,7 @@
   min-height: 30px;
   flex: 1;
   padding: 4px 7px;
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: 11px;
   line-height: 14px;
 }
@@ -217,7 +217,7 @@
 .kiri-scroll-capture--compact {
   padding: 5px 8px;
   gap: 3px;
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .kiri-scroll-capture--compact .kiri-scroll-capture__status {

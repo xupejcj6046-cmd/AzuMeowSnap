@@ -67,6 +67,16 @@ pub fn open_system_startup_settings(window: WebviewWindow) -> Result<(), String>
     report(native::open_settings(), OPEN_ERROR)
 }
 
+/// AzuMeowSnap one-click registration: read and change the login entry
+/// without the Settings-window check.
+pub(crate) fn azu_startup_enabled() -> Result<bool, String> {
+    native::get().map(|dto| dto.enabled)
+}
+
+pub(crate) fn azu_set_startup(enabled: bool) -> Result<bool, String> {
+    native::set(enabled).map(|dto| dto.enabled)
+}
+
 pub fn has_autostart_arg(args: &[String]) -> bool {
     args.iter()
         .skip(1)
@@ -164,7 +174,7 @@ mod native {
     const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     const APPROVED: PCWSTR =
         w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
-    const VALUE: PCWSTR = w!("io.yuxino.kiri");
+    const VALUE: PCWSTR = w!("AzuMeowSnap");
 
     fn read(subkey: PCWSTR, expected: REG_VALUE_TYPE) -> Result<Option<Vec<u8>>, String> {
         let mut kind = REG_VALUE_TYPE::default();

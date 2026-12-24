@@ -11,6 +11,9 @@ mod diagnostics;
 mod support_info;
 mod dock_settings;
 mod startup_settings;
+mod azu_registration;
+mod azu_upload;
+mod azu_update_check;
 mod gif;
 mod video_export;
 mod video_export_failure;
@@ -273,6 +276,14 @@ pub fn run() {
             startup_settings::get_startup_settings,
             startup_settings::set_startup_enabled,
             startup_settings::open_system_startup_settings,
+            azu_upload::azu_get_upload_settings,
+            azu_upload::azu_save_upload_key,
+            azu_upload::azu_remove_upload_key,
+            azu_upload::azu_set_upload_options,
+            azu_registration::azu_registration_status,
+            azu_registration::azu_register,
+            azu_registration::azu_reset_registration,
+            azu_update_check::azu_check_update,
             windows_elevation::get_elevation_status,
             windows_elevation::relaunch_as_administrator,
             dock_settings::get_dock_visibility,
@@ -449,7 +460,7 @@ fn show_library_window_inner(app: &tauri::AppHandle, reason: &str) -> Result<(),
                 "library",
                 tauri::WebviewUrl::App("index.html?window=library".into()),
             )
-            .title("kiri")
+            .title("阿梓喵截")
             .inner_size(960.0, 640.0)
             .min_inner_size(820.0, 540.0)
             .center()
@@ -1089,8 +1100,10 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
     use shortcut_settings::ShortcutAction;
     match action {
         ShortcutAction::Capture => schedule_capture_start(app, source),
-        ShortcutAction::Record => schedule_capture_mode(app, source, state::CaptureMode::Record),
-        ShortcutAction::Ocr => schedule_capture_mode(app, source, state::CaptureMode::Ocr),
+        // AzuMeowSnap hides Record and OCR: hotkeys and --record/--ocr do nothing.
+        ShortcutAction::Record | ShortcutAction::Ocr => {
+            log::info!("[shortcut] {action:?} is hidden in AzuMeowSnap ({source})");
+        }
         ShortcutAction::RecordingPauseResume | ShortcutAction::RecordingStop => {
             let epoch = app.state::<shortcut_settings::ShortcutBindings>().recording_epoch();
             let app = app.clone();

@@ -1123,7 +1123,7 @@ export function LibraryWindow() {
       <aside className="library-sidebar">
         <div className="library-sidebar__brand">
           <img src={brandIcon} alt="" />
-          <strong>kiri</strong>
+          <strong>阿梓喵截</strong>
         </div>
       <SegmentedPicker
         options={[

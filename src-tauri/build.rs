@@ -42,6 +42,13 @@ fn main() {
 
     println!("cargo:rerun-if-changed=ocr/runtime.mjs");
     println!("cargo:rerun-if-changed=ocr/kiri-ocr.rs");
+    // AzuMeowSnap hides the OCR entry points and does not download the
+    // third-party OCR helper unless a build explicitly opts in.
+    println!("cargo:rerun-if-env-changed=AZUSNAP_WITH_OCR");
+    if std::env::var_os("AZUSNAP_WITH_OCR").is_none() {
+        tauri_build::build();
+        return;
+    }
     let target = std::env::var("TARGET").expect("missing Cargo target");
     let prepared = std::process::Command::new("node")
         .args(["ocr/runtime.mjs", "--prepare", &target])

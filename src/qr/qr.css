@@ -1,5 +1,5 @@
 .qr-results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); gap: 24px; align-items: start; }
-.qr-image-scroll { max-height: calc(100vh - 220px); overflow: auto; border: 1px solid var(--kiri-surface-border); background: var(--kiri-group-fill); border-radius: 8px; }
+.qr-image-scroll { max-height: calc(100vh - 220px); overflow: auto; border: 1px solid var(--kiri-surface-border); background: var(--kiri-group-fill); border-radius: 4px; }
 .qr-image-stage { position: relative; }
 .qr-image-stage img { display: block; width: 100%; height: auto; }
 .qr-targets { position: absolute; inset: 0; pointer-events: none; }
@@ -22,7 +22,7 @@
 /* Saved QR details use the same metadata/action line as Text History. */
 .qr-details--saved .qr-details__body { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: start; gap: 20px; }
 .qr-details__content { min-width: 0; }
-.qr-favorite-image { display: block; width: 160px; max-width: 100%; max-height: 240px; box-sizing: border-box; padding: 12px; object-fit: contain; background: var(--kiri-canvas); border: 1px solid var(--kiri-surface-border); border-radius: 8px; }
+.qr-favorite-image { display: block; width: 160px; max-width: 100%; max-height: 240px; box-sizing: border-box; padding: 12px; object-fit: contain; background: var(--kiri-canvas); border: 1px solid var(--kiri-surface-border); border-radius: 4px; }
 .qr-details--saved .qr-content { padding: 0 0 12px; max-height: none; }
 .qr-details--saved .qr-host { margin: 0; }
 @container (max-width: 400px) {
@@ -31,12 +31,12 @@
 
 .qr-overlay, .qr-results-inline { position: absolute; inset: 0; pointer-events: none; }
 .qr-overlay { z-index: 20; }
-.qr-overlay-status { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100% - 32px); padding: 8px 8px 8px 14px; border: 1px solid var(--kiri-surface-border); border-radius: 10px; background: var(--kiri-elevated); color: var(--kiri-label); font-size: 12px; line-height: 1.5; pointer-events: auto; z-index: 2; }
+.qr-overlay-status { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100% - 32px); padding: 8px 8px 8px 14px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-elevated); color: var(--kiri-label); font-size: 12px; line-height: 1.5; pointer-events: auto; z-index: 2; }
 .qr-overlay-status > svg, .qr-overlay-status > button { flex: none; }
 .qr-overlay-status > span { min-width: 0; overflow-wrap: anywhere; }
 .qr-overlay-status .kiri-button { min-height: 28px; padding: 4px 8px; font-size: 11px; }
 .qr-inline-source { position: absolute; }
-.qr-inline-panel { position: absolute; box-sizing: border-box; padding: 18px; border: 1px solid var(--kiri-surface-border); border-radius: 12px; background: var(--kiri-elevated); color: var(--kiri-label); overflow: auto; pointer-events: auto; z-index: 1; }
+.qr-inline-panel { position: absolute; box-sizing: border-box; padding: 18px; border: 1px solid var(--kiri-surface-border); border-radius: 4px; background: var(--kiri-elevated); color: var(--kiri-label); overflow: auto; pointer-events: auto; z-index: 1; }
 .qr-inline-panel:focus { outline: none; }
 .qr-inline-panel .qr-content-type { display: block; padding-right: 26px; line-height: 24px; }
 .qr-inline-close { position: absolute; right: 10px; top: 10px; }

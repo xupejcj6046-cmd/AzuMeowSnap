@@ -17,6 +17,7 @@ function settingsHarness(api, hasUpdate = false) {
       "./DockVisibilityRow": { DockVisibilityRow: "dock-row" },
       "./GifQualityRow": { GifQualityRow: "gif-quality-row" },
       "./StartupSettingsRow": { StartupSettingsRow: "startup-row" },
+      "./AzuUploadSettings": { AzuUploadSettings: "azu-upload-settings" },
       "./SupportLinks": { SupportLinks: "support-links" },
       "./ReleaseNotes": { ReleaseNotes: "release-notes" },
       "./OcrSettingsSection": { OcrSettingsSection: "ocr-settings", ScreenshotOcrSetting: "screenshot-ocr-setting" },

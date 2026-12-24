@@ -44,6 +44,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Upload,
   Video,
   X,
 } from "lucide-react";
@@ -97,7 +98,8 @@ export type IconName =
   | "photo.on.rectangle" // open in library
   | "play.rectangle" // open video
   | "tag" // library: tag
-  | "eye"; // library: view
+  | "eye" // library: view
+  | "square.and.arrow.up"; // AzuMeowSnap: upload to azu-cat
 
 const ICONS: Record<IconName, React.ComponentType<Record<string, unknown>>> = {
   cursorarrow: MousePointer2,
@@ -149,6 +151,7 @@ const ICONS: Record<IconName, React.ComponentType<Record<string, unknown>>> = {
   "play.rectangle": PlaySquare,
   tag: Tag,
   eye: Eye,
+  "square.and.arrow.up": Upload,
 };
 
 export function KiriIcon(props: {

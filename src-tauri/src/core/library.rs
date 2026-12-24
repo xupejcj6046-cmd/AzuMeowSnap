@@ -232,9 +232,9 @@ impl AssetLibrary {
     }
 
     /// Mirrors `AssetLibrary.defaultRootURL()`: `~/Library/Application
-    /// Support/kiri` on macOS, `%APPDATA%/kiri` on Windows.
+    /// Support/AzuMeowSnap` on macOS, `%APPDATA%/AzuMeowSnap` on Windows.
     pub fn default_root_url() -> Option<PathBuf> {
-        dirs::data_dir().map(|dir| dir.join("kiri"))
+        dirs::data_dir().map(|dir| dir.join("AzuMeowSnap"))
     }
 
     /// Revalidates the on-disk library boundary after startup. Custom-library

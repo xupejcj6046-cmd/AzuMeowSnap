@@ -8,7 +8,7 @@
   pointer-events: none;
   user-select: none;
   border: 1px solid var(--kiri-surface-border);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--kiri-card);
   color: var(--kiri-label);
   font: 12px/1.4 var(--kiri-font-ui);

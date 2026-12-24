@@ -488,6 +488,10 @@ pub fn retry(app: &AppHandle, action: ShortcutAction) -> Result<(), String> {
 }
 pub fn register_all(app: &AppHandle) {
     for action in ShortcutAction::ALL {
+        // AzuMeowSnap hides Record and OCR, so their hotkeys are not claimed at startup.
+        if matches!(action, ShortcutAction::Record | ShortcutAction::Ocr) {
+            continue;
+        }
         if let Err(error) = retry(app, action) {
             log::warn!("[shortcut] {action:?} registration failed: {error}");
         }
