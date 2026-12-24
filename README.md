@@ -52,6 +52,10 @@
 - 一鍵登記／還原在實際帳戶上測過開機啟動；Print Screen 因為被 ShareX 佔著，只測到「被佔用時自動退回」。
 - 只在 Windows 上編譯和使用過；macOS、Linux 沒測。目前仍是測試版。
 
+## 發版打包
+
+編好以後執行 `scripts\azu-package-windows.ps1`。它會先檢查這是阿梓版、版本跟 `tauri.conf.json` 寫的一樣、程式沒有比原始碼舊、exe 裡沒有建置電腦的路徑，都過了才把 `AzuMeowSnap.exe` 和 `SHA256SUMS.txt` 放進發版資料夾。原版的 `package-windows-portable.ps1` 是上游 CI 用的（`kiri.exe` 加文字辨識引擎），阿梓版不用。
+
 ## 授權
 
 跟原版一樣是 MIT 授權（見 [LICENSE](LICENSE)），原作者著作權 © 2026 yuxino。
