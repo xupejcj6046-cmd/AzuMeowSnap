@@ -93,7 +93,7 @@ fn key_prefix(key: &str) -> String {
     key.chars().take(8).collect()
 }
 
-fn is_valid_hold(hold: &str) -> bool {
+pub(crate) fn is_valid_hold(hold: &str) -> bool {
     HOLDS.contains(&hold)
 }
 
@@ -129,7 +129,7 @@ fn load_options_strict(app: &AppHandle) -> Result<UploadOptions, String> {
         .ok_or_else(|| BROKEN.to_string())
 }
 
-fn save_options(app: &AppHandle, options: &UploadOptions) -> Result<(), String> {
+pub(crate) fn save_options(app: &AppHandle, options: &UploadOptions) -> Result<(), String> {
     let path = options_path(app)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|_| "無法建立設定資料夾。".to_string())?;

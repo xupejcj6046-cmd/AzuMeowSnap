@@ -56,6 +56,15 @@ const strings = [
   ["Restore Previous Setup", "一鍵還原", "一键还原"],
   ["Upload key saved to Windows Credential Manager.", "上傳金鑰已存進 Windows 認證管理員。", "上传密钥已存入 Windows 凭据管理器。"],
   ["Upload key removed from this computer.", "已從這台電腦刪除上傳金鑰。", "已从这台电脑删除上传密钥。"],
+  ["Export and import settings", "設定匯出匯入", "设置导出导入"],
+  ["Settings file", "設定檔", "设置文件"],
+  ["Language, shortcuts, annotation styles and upload options. The upload key is never included.",
+    "語言、快捷鍵、標註樣式和上傳選項。上傳金鑰不會放進設定檔。",
+    "语言、快捷键、标注样式和上传选项。上传密钥不会放进设置文件。"],
+  ["Export Settings…", "匯出設定…", "导出设置…"],
+  ["Import Settings…", "匯入設定…", "导入设置…"],
+  ["Settings before the last import", "上次匯入前的設定", "上次导入前的设置"],
+  ["Restore Settings Before Import", "還原匯入前的設定", "还原导入前的设置"],
 ];
 
 const rename = { en: "AzuMeowSnap", "zh-Hant": "阿梓喵截", "zh-Hans": "阿梓喵截" };

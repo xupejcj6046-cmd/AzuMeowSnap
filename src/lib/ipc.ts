@@ -355,6 +355,10 @@ export const api = {
   azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
   azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),
   azuResetRegistration: () => invoke<AzuRegistrationStatusDto>("azu_reset_registration"),
+  azuSettingsTransferStatus: () => invoke<AzuSettingsTransferDto>("azu_settings_transfer_status"),
+  azuExportSettings: () => invoke<AzuSettingsTransferDto>("azu_export_settings"),
+  azuImportSettings: () => invoke<AzuSettingsTransferDto>("azu_import_settings"),
+  azuRestoreSettingsBackup: () => invoke<AzuSettingsTransferDto>("azu_restore_settings_backup"),
   getStartupSettings: () => invoke<StartupSettingsDto>("get_startup_settings"),
   setStartupEnabled: (enabled: boolean) => invoke<StartupSettingsDto>("set_startup_enabled", { enabled }),
   openSystemStartupSettings: () => invoke<void>("open_system_startup_settings"),
@@ -647,6 +651,11 @@ export interface AzuUploadSettingsDto {
   hold: string;
   copy: AzuCopyKind;
   holds: string[];
+}
+/** Settings export / import. The upload key is never part of the file. */
+export interface AzuSettingsTransferDto {
+  backupSavedAt: string | null;
+  message: string | null;
 }
 export interface AzuRegistrationStatusDto {
   startupEnabled: boolean;

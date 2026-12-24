@@ -964,5 +964,12 @@
   "Set Up Now": "一鍵登記",
   "Restore Previous Setup": "一鍵還原",
   "Upload key saved to Windows Credential Manager.": "上傳金鑰已存進 Windows 認證管理員。",
-  "Upload key removed from this computer.": "已從這台電腦刪除上傳金鑰。"
+  "Upload key removed from this computer.": "已從這台電腦刪除上傳金鑰。",
+  "Export and import settings": "設定匯出匯入",
+  "Settings file": "設定檔",
+  "Language, shortcuts, annotation styles and upload options. The upload key is never included.": "語言、快捷鍵、標註樣式和上傳選項。上傳金鑰不會放進設定檔。",
+  "Export Settings…": "匯出設定…",
+  "Import Settings…": "匯入設定…",
+  "Settings before the last import": "上次匯入前的設定",
+  "Restore Settings Before Import": "還原匯入前的設定"
 }

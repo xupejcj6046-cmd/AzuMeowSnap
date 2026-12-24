@@ -14,6 +14,7 @@ mod startup_settings;
 mod azu_registration;
 mod azu_upload;
 mod azu_update_check;
+mod azu_settings_transfer;
 mod gif;
 mod video_export;
 mod video_export_failure;
@@ -284,6 +285,10 @@ pub fn run() {
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
             azu_update_check::azu_check_update,
+            azu_settings_transfer::azu_settings_transfer_status,
+            azu_settings_transfer::azu_export_settings,
+            azu_settings_transfer::azu_import_settings,
+            azu_settings_transfer::azu_restore_settings_backup,
             windows_elevation::get_elevation_status,
             windows_elevation::relaunch_as_administrator,
             dock_settings::get_dock_visibility,

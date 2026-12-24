@@ -964,5 +964,12 @@
   "Set Up Now": "Set Up Now",
   "Restore Previous Setup": "Restore Previous Setup",
   "Upload key saved to Windows Credential Manager.": "Upload key saved to Windows Credential Manager.",
-  "Upload key removed from this computer.": "Upload key removed from this computer."
+  "Upload key removed from this computer.": "Upload key removed from this computer.",
+  "Export and import settings": "Export and import settings",
+  "Settings file": "Settings file",
+  "Language, shortcuts, annotation styles and upload options. The upload key is never included.": "Language, shortcuts, annotation styles and upload options. The upload key is never included.",
+  "Export Settings…": "Export Settings…",
+  "Import Settings…": "Import Settings…",
+  "Settings before the last import": "Settings before the last import",
+  "Restore Settings Before Import": "Restore Settings Before Import"
 }

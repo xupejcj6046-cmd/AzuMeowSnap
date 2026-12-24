@@ -1,0 +1,489 @@
+//! AzuMeowSnap settings export / import (series rule).
+//!
+//! The file holds the interface language, the visible global shortcuts, the
+//! annotation styling and the upload options. It never holds the azu-cat
+//! upload key: that stays in Windows Credential Manager only. Machine-bound
+//! settings (library folder, login startup, registration backup) are left out.
+//!
+//! Import checks the whole file before changing anything; fields missing from
+//! older files take their defaults. The current settings are saved to
+//! `settings-before-import.json` first, and can be put back from there.
+
+use crate::azu_upload::{self, CopyKind};
+use crate::core::annotation::AnnotationAppearance;
+use crate::shortcut_settings::{self, ShortcutAction};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+pub const FORMAT: &str = "AzuMeowSnap-settings";
+pub const VERSION: u64 = 1;
+const BACKUP_FILE: &str = "settings-before-import.json";
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+/// Shortcuts the settings page shows. Record and OCR are hidden in AzuMeowSnap.
+const SHORTCUTS: [(ShortcutAction, &str); 2] =
+    [(ShortcutAction::Capture, "capture"), (ShortcutAction::Library, "library")];
+
+/// Everything an export carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    pub language: String,
+    /// `None`: the shortcut is turned off.
+    pub capture_shortcut: Option<String>,
+    pub library_shortcut: Option<String>,
+    pub annotation: AnnotationAppearance,
+    pub upload_hold: String,
+    pub upload_copy: CopyKind,
+}
+
+impl Default for Snapshot {
+    fn default() -> Self {
+        let upload = azu_upload::UploadOptions::default();
+        Self {
+            language: "zh-Hant".into(),
+            capture_shortcut: Some(ShortcutAction::Capture.default_binding().to_string()),
+            library_shortcut: Some(ShortcutAction::Library.default_binding().to_string()),
+            annotation: AnnotationAppearance::default(),
+            upload_hold: upload.hold,
+            upload_copy: upload.copy,
+        }
+    }
+}
+
+impl Snapshot {
+    fn shortcut(&self, action: ShortcutAction) -> Option<&str> {
+        match action {
+            ShortcutAction::Capture => self.capture_shortcut.as_deref(),
+            ShortcutAction::Library => self.library_shortcut.as_deref(),
+            _ => None,
+        }
+    }
+
+    fn shortcut_mut(&mut self, action: ShortcutAction) -> &mut Option<String> {
+        match action {
+            ShortcutAction::Library => &mut self.library_shortcut,
+            _ => &mut self.capture_shortcut,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileOut<'a> {
+    format: &'static str,
+    version: u64,
+    app_version: String,
+    exported_at: String,
+    settings: SettingsOut<'a>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsOut<'a> {
+    language: &'a str,
+    shortcuts: Map<String, Value>,
+    annotation_appearance: &'a AnnotationAppearance,
+    upload: UploadOut<'a>,
+}
+
+#[derive(Serialize)]
+struct UploadOut<'a> {
+    hold: &'a str,
+    copy: CopyKind,
+}
+
+/// The JSON written to disk. The upload key is not part of `Snapshot`, so it
+/// cannot end up here.
+pub fn to_json(snapshot: &Snapshot) -> Result<Vec<u8>, String> {
+    let shortcuts = SHORTCUTS
+        .iter()
+        .map(|(action, name)| {
+            let value = snapshot.shortcut(*action).map_or(Value::Null, |key| Value::String(key.into()));
+            ((*name).to_string(), value)
+        })
+        .collect();
+    let file = FileOut {
+        format: FORMAT,
+        version: VERSION,
+        app_version: crate::azu_update_check::current_version(),
+        exported_at: chrono::Local::now().to_rfc3339(),
+        settings: SettingsOut {
+            language: &snapshot.language,
+            shortcuts,
+            annotation_appearance: &snapshot.annotation,
+            upload: UploadOut { hold: &snapshot.upload_hold, copy: snapshot.upload_copy },
+        },
+    };
+    serde_json::to_vec_pretty(&file).map_err(|_| "無法產生設定檔。".to_string())
+}
+
+/// Checks the whole file. Any problem rejects it, so nothing is half-applied.
+pub fn parse(bytes: &[u8]) -> Result<Snapshot, String> {
+    const NOT_OURS: &str = "這不是阿梓喵截的設定檔（可能是別的程式的檔案），沒有匯入。";
+    let root: Value = serde_json::from_slice(bytes)
+        .map_err(|_| "設定檔壞掉了（不是正確的 JSON），沒有匯入。".to_string())?;
+    let root = root.as_object().ok_or(NOT_OURS)?;
+    if root.get("format").and_then(Value::as_str) != Some(FORMAT) {
+        return Err(NOT_OURS.into());
+    }
+    let version = root
+        .get("version")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "設定檔缺少版本號，沒有匯入。".to_string())?;
+    if version == 0 {
+        return Err("設定檔的版本號不對，沒有匯入。".into());
+    }
+    if version > VERSION {
+        return Err("這個設定檔是用比較新的阿梓喵截匯出的，請先更新阿梓喵截再匯入。".into());
+    }
+    let empty = Map::new();
+    let settings = match root.get("settings") {
+        None => &empty,
+        Some(value) => value.as_object().ok_or("設定檔的內容格式不對，沒有匯入。")?,
+    };
+
+    let mut snapshot = Snapshot::default();
+    if let Some(value) = settings.get("language") {
+        let language = value.as_str().filter(|code| crate::core::locale::is_language(code));
+        snapshot.language = language.ok_or("設定檔裡的「語言」不對，沒有匯入。")?.to_string();
+    }
+    if let Some(value) = settings.get("shortcuts") {
+        let shortcuts = value.as_object().ok_or("設定檔裡的「快捷鍵」格式不對，沒有匯入。")?;
+        for (action, name) in SHORTCUTS {
+            let Some(value) = shortcuts.get(name) else { continue };
+            let slot = snapshot.shortcut_mut(action);
+            *slot = match value {
+                Value::Null => None,
+                Value::String(key) => {
+                    let parsed = shortcut_settings::parse(key)
+                        .map_err(|_| format!("設定檔裡的快捷鍵「{key}」看不懂，沒有匯入。"))?;
+                    Some(parsed.to_string())
+                }
+                _ => return Err("設定檔裡的「快捷鍵」格式不對，沒有匯入。".into()),
+            };
+        }
+        if snapshot.capture_shortcut.is_some() && snapshot.capture_shortcut == snapshot.library_shortcut {
+            return Err("設定檔裡「截圖」和「開啟素材庫」用了同一個快捷鍵，沒有匯入。".into());
+        }
+    }
+    if let Some(value) = settings.get("annotationAppearance") {
+        // Missing fields take defaults; unknown fields or wrong types are refused.
+        let appearance: AnnotationAppearance = serde_json::from_value(value.clone())
+            .map_err(|_| "設定檔裡的「標註樣式」格式不對，沒有匯入。".to_string())?;
+        snapshot.annotation = appearance.normalized();
+    }
+    if let Some(value) = settings.get("upload") {
+        let upload = value.as_object().ok_or("設定檔裡的「上傳」格式不對，沒有匯入。")?;
+        if let Some(hold) = upload.get("hold") {
+            let hold = hold.as_str().filter(|hold| azu_upload::is_valid_hold(hold));
+            snapshot.upload_hold = hold.ok_or("設定檔裡的「保存時間」不對，沒有匯入。")?.to_string();
+        }
+        if let Some(copy) = upload.get("copy") {
+            snapshot.upload_copy = serde_json::from_value(copy.clone())
+                .map_err(|_| "設定檔裡的「上傳後複製」不對，沒有匯入。".to_string())?;
+        }
+    }
+    Ok(snapshot)
+}
+
+fn current(app: &AppHandle) -> Snapshot {
+    let upload = azu_upload::load_options(app);
+    let annotation = *app
+        .state::<crate::state::AppState>()
+        .saved_annotation_appearance
+        .lock()
+        .unwrap();
+    Snapshot {
+        language: crate::state::load_language(app),
+        capture_shortcut: shortcut_settings::current(app, ShortcutAction::Capture).map(|key| key.to_string()),
+        library_shortcut: shortcut_settings::current(app, ShortcutAction::Library).map(|key| key.to_string()),
+        annotation,
+        upload_hold: upload.hold,
+        upload_copy: upload.copy,
+    }
+}
+
+/// Applies a checked snapshot. Returns what could not be applied.
+fn apply(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> {
+    let mut problems = Vec::new();
+
+    if crate::state::save_language(app, &snapshot.language).is_ok() {
+        let _ = app.emit("language-changed", &snapshot.language);
+        let _ = crate::refresh_tray_menu(app, &snapshot.language);
+    } else {
+        problems.push("語言沒有存成功。".to_string());
+    }
+
+    {
+        let state = app.state::<crate::state::AppState>();
+        let mut saved = state.saved_annotation_appearance.lock().unwrap();
+        if crate::state::save_annotation_appearance(app, &snapshot.annotation).is_ok() {
+            *saved = snapshot.annotation;
+            let _ = app.emit("annotation-appearance-changed", snapshot.annotation);
+        } else {
+            problems.push("標註樣式沒有存成功。".to_string());
+        }
+    }
+
+    let upload = azu_upload::UploadOptions { hold: snapshot.upload_hold.clone(), copy: snapshot.upload_copy };
+    if azu_upload::save_options(app, &upload).is_err() {
+        problems.push("上傳設定沒有存成功。".to_string());
+    }
+
+    // Turn shortcuts off before assigning new ones, so swapping two keys
+    // between actions does not collide with the old binding.
+    let wanted: Vec<_> = SHORTCUTS
+        .iter()
+        .map(|(action, name)| (*action, *name, snapshot.shortcut(*action).map(str::to_string)))
+        .filter(|(action, _, key)| {
+            shortcut_settings::current(app, *action).map(|current| current.to_string()) != *key
+        })
+        .collect();
+    for (action, _, _) in &wanted {
+        let _ = shortcut_settings::replace(app, *action, None);
+    }
+    for (action, name, key) in wanted {
+        if let Err(error) = shortcut_settings::replace(app, action, key.as_deref()) {
+            log::warn!("[settings-transfer] shortcut {name} failed: {error}");
+            let label = if name == "capture" { "截圖" } else { "開啟素材庫" };
+            problems.push(format!("「{label}」快捷鍵沒有設定成功（可能被別的程式佔用），請到「快捷鍵」分頁重新設定。"));
+        }
+    }
+    problems
+}
+
+fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir().map_err(|_| "找不到設定資料夾。".to_string())
+}
+
+fn read_limited(path: &Path) -> Result<Vec<u8>, String> {
+    let size = std::fs::metadata(path).map_err(|_| "讀不到設定檔。".to_string())?.len();
+    if size > MAX_FILE_BYTES {
+        return Err("這個檔案太大，不是阿梓喵截的設定檔，沒有匯入。".into());
+    }
+    std::fs::read(path).map_err(|_| "讀不到設定檔。".to_string())
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|_| "無法建立資料夾。".to_string())?;
+    }
+    // Write next to the target, then move it into place, so a failed write
+    // never leaves a half-written file behind.
+    let staging = path.with_extension("json.tmp");
+    std::fs::write(&staging, bytes).map_err(|_| "無法寫入設定檔。".to_string())?;
+    std::fs::rename(&staging, path).map_err(|_| {
+        let _ = std::fs::remove_file(&staging);
+        "無法寫入設定檔。".to_string()
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TransferStatusDto {
+    /// When the last pre-import backup was saved, if there is one.
+    pub backup_saved_at: Option<String>,
+    pub message: Option<String>,
+}
+
+fn status(app: &AppHandle, message: Option<String>) -> Result<TransferStatusDto, String> {
+    let path = config_dir(app)?.join(BACKUP_FILE);
+    let backup_saved_at = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|value| value.get("exportedAt").and_then(Value::as_str).map(str::to_string));
+    Ok(TransferStatusDto { backup_saved_at, message })
+}
+
+fn settings_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() != "library" {
+        return Err("設定匯出匯入只能在設定頁操作。".into());
+    }
+    Ok(())
+}
+
+const KEY_NOTICE: &str = "上傳金鑰不會放進設定檔：換新電腦的話，請到「上傳」分頁重新貼上金鑰（這台電腦原本的金鑰不受影響）。";
+
+#[tauri::command]
+pub fn azu_settings_transfer_status(window: WebviewWindow) -> Result<TransferStatusDto, String> {
+    settings_window(&window)?;
+    status(window.app_handle(), None)
+}
+
+#[tauri::command]
+pub async fn azu_export_settings(window: WebviewWindow) -> Result<TransferStatusDto, String> {
+    use tauri_plugin_dialog::DialogExt;
+    settings_window(&window)?;
+    let app = window.app_handle().clone();
+    let dialog_app = app.clone();
+    let destination = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app
+            .dialog()
+            .file()
+            .set_file_name("阿梓喵截設定.json")
+            .add_filter("JSON", &["json"])
+            .blocking_save_file()
+            .and_then(|path| path.into_path().ok())
+    })
+    .await
+    .map_err(|_| "打不開存檔視窗。".to_string())?;
+    let Some(destination) = destination else {
+        return status(&app, None);
+    };
+    write_file(&destination, &to_json(&current(&app))?)?;
+    status(&app, Some(format!("已匯出設定。\n{KEY_NOTICE}")))
+}
+
+#[tauri::command]
+pub async fn azu_import_settings(window: WebviewWindow) -> Result<TransferStatusDto, String> {
+    use tauri_plugin_dialog::DialogExt;
+    settings_window(&window)?;
+    let app = window.app_handle().clone();
+    let dialog_app = app.clone();
+    let source = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_file()
+            .and_then(|path| path.into_path().ok())
+    })
+    .await
+    .map_err(|_| "打不開選檔視窗。".to_string())?;
+    let Some(source) = source else {
+        return status(&app, None);
+    };
+    let snapshot = parse(&read_limited(&source)?)?;
+    // Back up first; without a backup nothing is changed.
+    write_file(&config_dir(&app)?.join(BACKUP_FILE), &to_json(&current(&app))?)
+        .map_err(|_| "匯入前備份目前的設定失敗，沒有匯入。".to_string())?;
+    let problems = apply(&app, &snapshot);
+    let message = if problems.is_empty() {
+        format!("已匯入設定，原本的設定已備份，可以按「還原匯入前的設定」改回來。\n{KEY_NOTICE}")
+    } else {
+        format!("已匯入部分設定：\n{}\n原本的設定已備份，可以按「還原匯入前的設定」改回來。", problems.join("\n"))
+    };
+    status(&app, Some(message))
+}
+
+#[tauri::command]
+pub fn azu_restore_settings_backup(window: WebviewWindow) -> Result<TransferStatusDto, String> {
+    settings_window(&window)?;
+    let app = window.app_handle();
+    let path = config_dir(app)?.join(BACKUP_FILE);
+    if !path.is_file() {
+        return Err("沒有匯入前的備份。".into());
+    }
+    let snapshot = parse(&read_limited(&path)?).map_err(|_| "匯入前的備份檔壞了，沒有還原。".to_string())?;
+    let problems = apply(app, &snapshot);
+    let message = if problems.is_empty() {
+        "已還原成匯入前的設定。".to_string()
+    } else {
+        format!("只還原了部分設定：\n{}", problems.join("\n"))
+    };
+    status(app, Some(message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        snapshot.language = "ja".into();
+        snapshot.capture_shortcut = Some("PrintScreen".into());
+        snapshot.library_shortcut = None;
+        snapshot.annotation.pen_width = 7;
+        snapshot.upload_hold = "30d".into();
+        snapshot.upload_copy = CopyKind::Bbcode;
+        snapshot
+    }
+
+    #[test]
+    fn export_round_trips_and_never_contains_the_upload_key() {
+        let snapshot = sample();
+        let bytes = to_json(&snapshot).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert_eq!(parse(&bytes).unwrap(), snapshot);
+        assert!(text.contains("\"format\": \"AzuMeowSnap-settings\""), "{text}");
+        assert!(text.contains("\"version\": 1"));
+        let lower = text.to_ascii_lowercase();
+        for secret in ["azk_", "key\"", "token", "password", "credential"] {
+            assert!(!lower.contains(secret), "{secret} must not be exported: {text}");
+        }
+    }
+
+    #[test]
+    fn broken_or_foreign_files_are_refused_in_chinese() {
+        let cases: [(&[u8], &str); 8] = [
+            (b"", "壞掉"),
+            (b"\xff\xfe garbage", "壞掉"),
+            (b"[1,2,3]", "不是阿梓喵截"),
+            (br#"{"format":"AzuMeow-settings","version":1}"#, "不是阿梓喵截"),
+            (br#"{"name":"some other app","settings":{}}"#, "不是阿梓喵截"),
+            (br#"{"format":"AzuMeowSnap-settings"}"#, "版本號"),
+            (br#"{"format":"AzuMeowSnap-settings","version":"1"}"#, "版本號"),
+            (br#"{"format":"AzuMeowSnap-settings","version":2}"#, "比較新"),
+        ];
+        for (bytes, expected) in cases {
+            let error = parse(bytes).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_bad_field_rejects_the_whole_file() {
+        let base = |settings: &str| format!(r#"{{"format":"AzuMeowSnap-settings","version":1,"settings":{settings}}}"#);
+        for (settings, expected) in [
+            (r#"{"language":"klingon"}"#, "語言"),
+            (r#"{"language":5}"#, "語言"),
+            (r#"{"shortcuts":{"capture":"not a key ++"}}"#, "看不懂"),
+            (r#"{"shortcuts":{"capture":42}}"#, "快捷鍵"),
+            (r#"{"shortcuts":{"capture":"PrintScreen","library":"PrintScreen"}}"#, "同一個"),
+            (r#"{"annotationAppearance":{"penWidth":"thick"}}"#, "標註樣式"),
+            (r#"{"annotationAppearance":{"unknownField":1}}"#, "標註樣式"),
+            (r#"{"upload":{"hold":"forever"}}"#, "保存時間"),
+            (r#"{"upload":{"copy":"markdown"}}"#, "上傳後複製"),
+            (r#"[]"#, "內容格式"),
+        ] {
+            let error = parse(base(settings).as_bytes()).unwrap_err();
+            assert!(error.contains(expected), "{settings}: {error}");
+        }
+    }
+
+    #[test]
+    fn older_files_fill_missing_fields_with_defaults() {
+        let only_language = br#"{"format":"AzuMeowSnap-settings","version":1,"settings":{"language":"en"}}"#;
+        let snapshot = parse(only_language).unwrap();
+        assert_eq!(snapshot.language, "en");
+        let defaults = Snapshot::default();
+        assert_eq!(snapshot.capture_shortcut, defaults.capture_shortcut);
+        assert_eq!(snapshot.annotation, defaults.annotation);
+        assert_eq!(snapshot.upload_hold, "keep");
+        assert_eq!(snapshot.upload_copy, CopyKind::Url);
+
+        let partial = br#"{"format":"AzuMeowSnap-settings","version":1,"settings":{"annotationAppearance":{"penWidth":99},"upload":{"hold":"7d"}}}"#;
+        let snapshot = parse(partial).unwrap();
+        assert_eq!(snapshot.annotation.pen_width, 24, "values are clamped like saved preferences");
+        assert_eq!(snapshot.annotation.shape_width, defaults.annotation.shape_width);
+        assert_eq!(snapshot.upload_hold, "7d");
+        assert_eq!(snapshot.upload_copy, CopyKind::Url);
+
+        let no_settings = br#"{"format":"AzuMeowSnap-settings","version":1}"#;
+        assert_eq!(parse(no_settings).unwrap(), defaults);
+    }
+
+    #[test]
+    fn staged_writes_replace_the_file_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("settings.json");
+        write_file(&path, b"first").unwrap();
+        write_file(&path, b"second").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"second");
+        assert!(!path.with_extension("json.tmp").exists());
+        let big = dir.path().join("big.json");
+        std::fs::write(&big, vec![b' '; (MAX_FILE_BYTES + 1) as usize]).unwrap();
+        assert!(read_limited(&big).unwrap_err().contains("太大"));
+    }
+}
