@@ -996,5 +996,6 @@
   "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "程序出错时，是否把一份简短的错误信息发给作者。不会发送文件名和图片。",
   "Download Update": "下载更新",
   "The update to v%@ didn't start, so the previous version was restored.": "新版 v%@ 没能正常启动，已经换回原来的版本。",
-  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "这个文件夹无法自动更新（可能是只读、没有写入权限，或程序改过文件名），请到 Releases 页面下载新版。"
+  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "这个文件夹无法自动更新（可能是只读、没有写入权限，或程序改过文件名），请到 Releases 页面下载新版。",
+  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "请先关闭编辑和查看窗口，并完成截图或录屏，再安装更新。"
 }

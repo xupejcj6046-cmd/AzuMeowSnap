@@ -996,5 +996,6 @@
   "Whether to send the author a short note when the program fails. File names and pictures are never sent.": "程式出錯時，要不要傳一份簡短的錯誤資料給作者。不會傳檔名和圖片。",
   "Download Update": "下載更新",
   "The update to v%@ didn't start, so the previous version was restored.": "新版 v%@ 沒有順利開啟，已經換回原本的版本。",
-  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "這個資料夾不能自動更新（可能是唯讀、沒有寫入權限，或程式改過檔名），請到 Releases 頁面下載新版。"
+  "Kiri can't update itself in this folder. Download the new version from the Releases page.": "這個資料夾不能自動更新（可能是唯讀、沒有寫入權限，或程式改過檔名），請到 Releases 頁面下載新版。",
+  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "請先關閉編輯和檢視視窗，並完成截圖或錄影，再安裝更新。"
 }

@@ -28,9 +28,19 @@ export class ManualUpdateError extends Error {
   }
 }
 
+/** An editor, a viewer, a capture or a recording may hold unsaved work: finish those first. */
+export class UnsavedWorkError extends Error {
+  constructor() {
+    super("Finish the open editor, viewer, capture or recording first.");
+    this.name = "UnsavedWorkError";
+  }
+}
+
 /** An error code from the native side, or the error itself. */
 function nativeError(error: unknown): Error {
-  return error === "manual" ? new ManualUpdateError() : new Error(String(error));
+  if (error === "manual") return new ManualUpdateError();
+  if (error === "editor") return new UnsavedWorkError();
+  return new Error(String(error));
 }
 
 export class Update {

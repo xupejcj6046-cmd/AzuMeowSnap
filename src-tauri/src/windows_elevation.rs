@@ -485,7 +485,7 @@ mod native {
     // -----------------------------------------------------------------------
 
     /// Quitting mid-session would discard work the user cannot get back.
-    fn session_active(app: &tauri::AppHandle) -> bool {
+    pub(crate) fn session_active(app: &tauri::AppHandle) -> bool {
         let state = app.state::<crate::state::AppState>();
         if state.capture_schedule.is_active() || state.capture_start.is_active() {
             return true;
@@ -629,6 +629,8 @@ mod native {
 
 #[cfg(windows)]
 pub use native::{is_elevated, relaunch, run_relaunch_helper, start_foreground_watch};
+#[cfg(windows)]
+pub(crate) use native::session_active;
 
 #[cfg(test)]
 mod tests {

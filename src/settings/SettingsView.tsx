@@ -295,6 +295,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
       relaunch: "Couldn't restart Kiri. Try again.",
       open: "Couldn't open the update page. Try again.",
       manual: "Kiri can't update itself in this folder. Download the new version from the Releases page.",
+      unsaved: "Close the editor and viewer windows and finish any capture or recording, then install the update.",
     };
     status = t(errors[updateState.action]);
     if (updateState.action === "download" && updateState.downloaded) {
@@ -315,7 +316,9 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
     if (updateState.kind === "readyToRestart") return void restartUpdatedApp();
     if (updateState.kind === "error") {
       if (updateState.action === "download") return void downloadUpdate();
-      if (updateState.action === "install") return void installUpdate();
+      // The failed install used the download up: check and download again.
+      if (updateState.action === "install") return void checkForUpdates();
+      if (updateState.action === "unsaved") return void installUpdate();
       if (updateState.action === "relaunch") return void restartUpdatedApp();
       if (updateState.action === "open" || updateState.action === "manual") return void openRecoveryPage();
     }

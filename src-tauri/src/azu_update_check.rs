@@ -223,7 +223,23 @@ mod one_click {
         Ok(())
     }
 
+    /// Windows that may hold work that is not saved yet: the image editor and the
+    /// viewer (video projects). `app.exit` does not ask them before closing.
+    pub(crate) fn has_unsaved_work_window(labels: impl IntoIterator<Item = String>) -> bool {
+        labels.into_iter().any(|label| label.starts_with("editor-") || label.starts_with("viewer-"))
+    }
+
     pub fn install(app: &tauri::AppHandle) -> Result<(), String> {
+        use tauri::Manager;
+        // Quitting now would drop an edit, a capture or a recording that is not
+        // saved: ask to finish those first. The download stays ready.
+        if has_unsaved_work_window(app.webview_windows().into_keys())
+            || crate::windows_elevation::session_active(app)
+        {
+            return Err("editor".into());
+        }
+        // Taken: a failed install cannot be tried again with the same download
+        // (the front end checks again instead).
         let ready = READY.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or("download")?;
         log::info!("[update] installing {}", ready.version());
         ready.install_and_restart().map_err(|error| {
@@ -256,7 +272,8 @@ pub fn startup() {
 }
 
 #[tauri::command]
-pub async fn azu_check_update() -> Result<UpdateInfoDto, String> {
+pub async fn azu_check_update(webview: tauri::Webview) -> Result<UpdateInfoDto, String> {
+    library_only(&webview)?;
     #[cfg(windows)]
     {
         one_click::check().await
@@ -278,7 +295,8 @@ pub async fn azu_update_download(webview: tauri::Webview, on_event: tauri::ipc::
 }
 #[cfg(not(windows))]
 #[tauri::command]
-pub async fn azu_update_download() -> Result<(), String> {
+pub async fn azu_update_download(webview: tauri::Webview) -> Result<(), String> {
+    library_only(&webview)?;
     Err("manual".into())
 }
 
@@ -292,37 +310,44 @@ pub fn azu_update_install(webview: tauri::Webview) -> Result<(), String> {
 }
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn azu_update_install() -> Result<(), String> {
+pub fn azu_update_install(webview: tauri::Webview) -> Result<(), String> {
+    library_only(&webview)?;
     Err("manual".into())
 }
 
 #[tauri::command]
-pub fn azu_update_cancel() {
+pub fn azu_update_cancel(webview: tauri::Webview) -> Result<(), String> {
+    library_only(&webview)?;
     #[cfg(windows)]
     one_click::cancel();
+    Ok(())
 }
 
 /// The library window is up: this version started fine, the backup of the
 /// previous one can go.
 #[tauri::command]
-pub fn azu_update_confirm() {
+pub fn azu_update_confirm(webview: tauri::Webview) -> Result<(), String> {
+    library_only(&webview)?;
     #[cfg(windows)]
     one_click::confirm();
+    Ok(())
 }
 
 /// Once: the update to `version` did not start and the previous version is back.
 #[cfg(windows)]
 #[tauri::command]
-pub fn azu_update_notice() -> Option<one_click::RolledBackDto> {
-    one_click::notice()
+pub fn azu_update_notice(webview: tauri::Webview) -> Result<Option<one_click::RolledBackDto>, String> {
+    library_only(&webview)?;
+    Ok(one_click::notice())
 }
 #[cfg(not(windows))]
 #[tauri::command]
-pub fn azu_update_notice() -> Option<()> {
-    None
+pub fn azu_update_notice(webview: tauri::Webview) -> Result<Option<()>, String> {
+    library_only(&webview)?;
+    Ok(None)
 }
 
-#[cfg(windows)]
+/// Every update command: only the library window shows the update section.
 fn library_only(webview: &tauri::Webview) -> Result<(), String> {
     if webview.label() == "library" {
         Ok(())
@@ -352,6 +377,33 @@ async fn announce() -> Result<UpdateInfoDto, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn installing_waits_for_editors_and_viewers_to_close() {
+        let labels = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert!(!one_click::has_unsaved_work_window(labels(&["library", "toast", "overlay"])));
+        assert!(one_click::has_unsaved_work_window(labels(&["library", "editor-0a1b"])));
+        assert!(one_click::has_unsaved_work_window(labels(&["viewer-42", "library"])));
+        // the check runs before the download is taken, so it can be retried
+        let source = include_str!("azu_update_check.rs");
+        let install = &source[source.find("pub fn install(app").unwrap()..];
+        assert!(install.find("has_unsaved_work_window").unwrap() < install.find(".take()").unwrap());
+        assert!(install.find("session_active").unwrap() < install.find(".take()").unwrap());
+    }
+
+    #[test]
+    fn every_update_command_is_for_the_library_window_only() {
+        let source = include_str!("azu_update_check.rs");
+        let mut commands = 0;
+        for (at, _) in source.match_indices("#[tauri::command]") {
+            let body = &source[at..];
+            let body = &body[..body.find("\n}").unwrap()];
+            commands += 1;
+            assert!(body.contains("library_only(&webview)?"), "{}", body.lines().nth(1).unwrap_or_default());
+        }
+        assert!(commands >= 6, "{commands}");
+    }
 
     #[test]
     fn the_version_constant_matches_the_fork_build() {

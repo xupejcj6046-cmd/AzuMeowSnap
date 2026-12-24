@@ -131,14 +131,17 @@ pub fn run() {
             }));
         })
         .setup(|app| {
+            // One-click update: finish or undo an interrupted update. Here, after
+            // the single-instance hand-over, so a second launch is not counted
+            // as a start of the new version; before the error reports, so that
+            // quitting to restart the previous version is not taken for a crash
+            // (the previous version waits for this process to end, so the
+            // single-instance lock is free by then).
+            azu_update_check::startup();
             // Error reports: run marker, panic hook and next-start question.
             // Here (not first in run()) so that a second launch handed over by
             // the single-instance plugin is not taken for an abnormal exit.
             azu_report_glue::init();
-            // One-click update: finish or undo an interrupted update. Here, after
-            // the single-instance hand-over, so a second launch is not counted
-            // as a start of the new version.
-            azu_update_check::startup();
             log::info!("[app] setup beginning");
             let dock_visible = dock_settings::load(app.handle());
             app.manage(dock_settings::DockSettings::new(dock_visible));

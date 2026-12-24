@@ -16,7 +16,7 @@ type UpdateDetails = {
 };
 
 /** `manual`: this folder cannot update itself; the Releases page is the way. */
-type UpdateAction = "check" | "download" | "install" | "relaunch" | "open" | "manual";
+type UpdateAction = "check" | "download" | "install" | "relaunch" | "open" | "manual" | "unsaved";
 
 type UpdateState =
   | { kind: "idle" }
@@ -42,6 +42,10 @@ function updateDetails(update: Update): UpdateDetails {
 
 function isManual(error: unknown) {
   return error instanceof Error && error.name === "ManualUpdateError";
+}
+
+function isUnsaved(error: unknown) {
+  return error instanceof Error && error.name === "UnsavedWorkError";
 }
 
 export function useAppUpdater() {
@@ -191,7 +195,9 @@ export function useAppUpdater() {
       await update.install();
       if (!isWindows) setUpdateState({ kind: "readyToRestart", ...details });
     } catch (error) {
-      setUpdateState({ kind: "error", action: isManual(error) ? "manual" : "install", details });
+      // "unsaved": the download is still ready, install again once the windows are closed.
+      // Any other failure used the download up: retrying checks again.
+      setUpdateState({ kind: "error", action: isManual(error) ? "manual" : isUnsaved(error) ? "unsaved" : "install", details });
     } finally {
       finishOperation();
     }
