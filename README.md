@@ -6,7 +6,7 @@
 
 這是 [yuxino/Kiri](https://github.com/yuxino/kiri) 的非官方分支，以 Kiri v1.7.3 之後的 `main`（commit `cf85305`）為底，加上繁體中文預設介面和「截圖、標註、一鍵上傳到梓喵圖床」。跟原作者沒有關係，問題請回報在這個倉庫，不要找原作者。
 
-**下載**：目前還沒有發布下載檔。第一版會放在本倉庫的 [Releases](../../releases)，檔名 `AzuMeowSnap.exe`（Windows 64 位元）。
+**下載**：目前還沒有發布下載檔。第一版會放在本倉庫的 [Releases](https://github.com/xupejcj6046-cmd/AzuMeowSnap/releases)，檔名 `AzuMeowSnap.exe`（Windows 64 位元）。
 
 ## 改了什麼
 
