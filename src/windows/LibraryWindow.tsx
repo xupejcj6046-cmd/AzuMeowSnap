@@ -278,6 +278,22 @@ export function LibraryWindow() {
     setNotice({ id: `local-${++localNoticeSeq.current}`, title, symbol });
   }, []);
 
+  // AzuMeowSnap: the Screenshot button and "Save a Copy" (new-user test 12/25).
+  const startCapture = useCallback(async () => {
+    try { await api.azuStartCapture(); }
+    catch { setError({ message: t("Couldn't start the screenshot. Try the shortcut instead."), recovery: null }); }
+  }, []);
+  const saveCopy = useCallback(async (id: string) => {
+    try {
+      const result = await api.exportSelectedAssets([id]);
+      if (!result) return;
+      if (result.exported > 0) showLocalNotice(t("Saved a copy in the folder you chose"));
+      else setError({ message: t("Couldn't save a copy there. Try another folder."), recovery: null });
+    } catch {
+      setError({ message: t("Couldn't save a copy there. Try another folder."), recovery: null });
+    }
+  }, [showLocalNotice]);
+
   useEffect(() => {
     if (!notice) return;
     const timeout = setTimeout(() => setNotice(null),
@@ -940,6 +956,12 @@ export function LibraryWindow() {
             ).catch(() => {}),
           )}
         />
+        {!showingTrash && asset.ocrText == null && <MenuRow
+          icon="folder"
+          label={t("Save a Copy to a Folder…")}
+          disabled={assetAvailability[asset.id] !== undefined && assetAvailability[asset.id] !== "ready"}
+          onClick={run(() => void saveCopy(asset.id))}
+        />}
         <MenuRow
           icon="folder"
           label={t("Show in Folder")}
@@ -1225,6 +1247,7 @@ export function LibraryWindow() {
           </div>
 
           <div className="library-control-panel__actions">
+            {destination==="captures"&&!showingTrash&&<button type="button" className="kiri-button kiri-button--primary" title={t("Drag over the part of the screen you want")} onClick={()=>void startCapture()}><KiriIcon name="camera.viewfinder" size={15}/>{t("Take a Screenshot")}</button>}
             {destination === "captures" && libraryStatus?.availability === "ready" && <>
               <button type="button" className="kiri-button kiri-button--secondary"
                 aria-pressed={selectionMode || selectionIds.length > 0}
@@ -1377,6 +1400,7 @@ export function LibraryWindow() {
         <EmptyState
           isTrashEmpty={isEmpty && showingTrash}
           shortcutStatus={shortcutStatus}
+          onCapture={() => void startCapture()}
         />
       ) : isFilterEmpty ? (
         <div
@@ -2877,8 +2901,9 @@ function SegmentedPicker(props: {
 function EmptyState(props: {
   isTrashEmpty: boolean;
   shortcutStatus: ShortcutStatusDto | null;
+  onCapture: () => void;
 }) {
-  const { isTrashEmpty, shortcutStatus } = props;
+  const { isTrashEmpty, shortcutStatus, onCapture } = props;
   const title = isTrashEmpty
     ? t("Trash is empty")
     : t("Ready for your first capture");
@@ -2886,7 +2911,7 @@ function EmptyState(props: {
     ? t("Captures you delete stay recoverable here.")
     : null;
   const guidance = !isTrashEmpty
-    ? t("Choose Screenshot or Record, then select the region you need.")
+    ? t("Press Take a Screenshot, then drag over the part of the screen you want.")
     : null;
   const shortcutLabel = getAvailableShortcutLabel(shortcutStatus);
   const hint = !isTrashEmpty && shortcutLabel
@@ -2930,6 +2955,12 @@ function EmptyState(props: {
         <div style={{ fontSize: 12.5, color: "var(--kiri-secondary-label)", maxWidth: 320 }}>
           {guidance}
         </div>
+      )}
+      {!isTrashEmpty && (
+        <button type="button" className="kiri-button kiri-button--primary" style={{ marginTop: 6, fontSize: 14, padding: "8px 18px" }} onClick={onCapture}>
+          <KiriIcon name="camera.viewfinder" size={17} />
+          {t("Take a Screenshot")}
+        </button>
       )}
       {hint && (
         <div

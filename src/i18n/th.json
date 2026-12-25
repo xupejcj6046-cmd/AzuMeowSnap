@@ -12,10 +12,8 @@
   "Trash is empty": "ถังขยะว่างเปล่า",
   "Captures you delete stay recoverable here.": "รายการจับภาพที่คุณลบจะเก็บไว้กู้คืนได้ที่นี่",
   "Ready for your first capture": "พร้อมสำหรับการจับภาพแรกของคุณ",
-  "Choose Screenshot or Record, then select the region you need.": "เลือกภาพหน้าจอหรือบันทึกหน้าจอ จากนั้นเลือกพื้นที่ที่ต้องการ",
   "or press  %@": "หรือกด  %@",
   "Mode": "โหมด",
-  "Screenshot or Record": "ภาพหน้าจอหรือบันทึกหน้าจอ",
   "Select": "เลือก",
   "Finish": "เสร็จสิ้น",
   "%d capture": "%d รายการจับภาพ",
@@ -980,7 +978,6 @@
   "Report a problem": "Report a problem",
   "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.",
   "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.",
-  "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.": "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.",
   "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.": "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.",
   "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.": "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.",
   "Everything you capture stays here in the Library. You can see this guide again in Settings → General.": "Everything you capture stays here in the Library. You can see this guide again in Settings → General.",
@@ -997,5 +994,13 @@
   "Download Update": "Download Update",
   "The update to v%@ didn't start, so the previous version was restored.": "The update to v%@ didn't start, so the previous version was restored.",
   "Kiri can't update itself in this folder. Download the new version from the Releases page.": "AzuMeowSnap can't update itself in this folder. Download the new version from the Releases page.",
-  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "Close the editor and viewer windows and finish any capture or recording, then install the update."
+  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "Close the editor and viewer windows and finish any capture or recording, then install the update.",
+  "Take a Screenshot": "Take a Screenshot",
+  "Drag over the part of the screen you want": "Drag over the part of the screen you want",
+  "Press Take a Screenshot, then drag over the part of the screen you want.": "Press Take a Screenshot, then drag over the part of the screen you want.",
+  "Couldn't start the screenshot. Try the shortcut instead.": "Couldn't start the screenshot. Try the shortcut instead.",
+  "Save a Copy to a Folder…": "Save a Copy to a Folder…",
+  "Saved a copy in the folder you chose": "Saved a copy in the folder you chose",
+  "Couldn't save a copy there. Try another folder.": "Couldn't save a copy there. Try another folder.",
+  "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, press Set Up Now in Settings → Upload.": "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, press Set Up Now in Settings → Upload."
 }

@@ -294,6 +294,7 @@ pub fn run() {
             azu_upload::azu_save_upload_key,
             azu_upload::azu_remove_upload_key,
             azu_upload::azu_set_upload_options,
+            azu_start_capture,
             azu_registration::azu_registration_status,
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
@@ -894,6 +895,17 @@ fn set_tray_tooltip(app: &tauri::AppHandle, text: &str) {
     if let Some(tray) = app.tray_by_id(MAIN_TRAY_ID) {
         let _ = tray.set_tooltip(Some(text));
     }
+}
+
+/// AzuMeowSnap: the library's own "Screenshot" button, the same as the tray item.
+#[tauri::command]
+fn azu_start_capture(window: tauri::WebviewWindow, app: tauri::AppHandle) -> Result<(), String> {
+    if window.label() != "library" {
+        return Err("Only the library can start a capture.".into());
+    }
+    cancel_delayed_capture(&app);
+    schedule_capture_start(&app, "library-button");
+    Ok(())
 }
 
 /// Any newer capture request (immediate or delayed) cancels a waiting one.

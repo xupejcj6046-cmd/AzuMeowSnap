@@ -12,10 +12,8 @@
   "Trash is empty": "回收站是空的",
   "Captures you delete stay recoverable here.": "删除的截图与录屏会暂存在这里，仍可恢复。",
   "Ready for your first capture": "开始第一次截图或录屏",
-  "Choose Screenshot or Record, then select the region you need.": "选择截图或录屏，再框选你需要的区域。",
   "or press  %@": "或按  %@",
   "Mode": "模式",
-  "Screenshot or Record": "截图或录屏",
   "Select": "选择",
   "Finish": "完成",
   "%d capture": "%d 项内容",
@@ -980,7 +978,6 @@
   "Report a problem": "回报问题",
   "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "打开 GitHub 新问题页，程序、版本和最后一个错误会先填好。要附完整记录的话，请自己先看过再粘贴。",
   "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "这个选项只保存在当前 Windows 账户，不会跟着设置导出。改成“不要发送”时，还没发出的报告也会一起清掉。",
-  "Press the Print Screen key (it may say PrtSc), then drag over the part you want. If nothing happens, press Set Up Now in Settings → Upload so the key opens AzuMeowSnap.": "按键盘上的 Print Screen 键（可能写作 PrtSc），再拖出要截的区域。没反应的话，到“设置”→“上传”点“一键登记”，让这个键改用喵截。",
   "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.": "旁边会出现一排小按钮，可以在图上画线、打字。点对勾就复制好了，到聊天窗口按 Ctrl+V 粘贴。",
   "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.": "想把截图变成链接发给别人：到 azu-cat 的“我的文件”生成上传密钥，粘贴到“设置”→“上传”。拿到链接的人都能看到这张图。",
   "Everything you capture stays here in the Library. You can see this guide again in Settings → General.": "截过的图都保存在这里的“素材库”。这份说明可以在“设置”→“通用”里再看一次。",
@@ -997,5 +994,13 @@
   "Download Update": "下载更新",
   "The update to v%@ didn't start, so the previous version was restored.": "新版 v%@ 没能正常启动，已经换回原来的版本。",
   "Kiri can't update itself in this folder. Download the new version from the Releases page.": "这个文件夹无法自动更新（可能是只读、没有写入权限，或程序改过文件名），请到 Releases 页面下载新版。",
-  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "请先关闭编辑和查看窗口，并完成截图或录屏，再安装更新。"
+  "Close the editor and viewer windows and finish any capture or recording, then install the update.": "请先关闭编辑和查看窗口，并完成截图或录屏，再安装更新。",
+  "Take a Screenshot": "截图",
+  "Drag over the part of the screen you want": "按下后，拖出要截的范围",
+  "Press Take a Screenshot, then drag over the part of the screen you want.": "按“截图”，再拖出要截的范围。",
+  "Couldn't start the screenshot. Try the shortcut instead.": "无法开始截图，请改按快捷键试试。",
+  "Save a Copy to a Folder…": "另存一份到文件夹…",
+  "Saved a copy in the folder you chose": "已另存一份到你选的文件夹",
+  "Couldn't save a copy there. Try another folder.": "无法存到那里，请换一个文件夹试试。",
+  "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, press Set Up Now in Settings → Upload.": "按这个窗口上方的“截图”，或按截图快捷键（在“设置”→“快捷键”看得到），再拖出要截的范围。想改用键盘上的 Print Screen 键，到“设置”→“上传”按“一键登记”。"
 }
