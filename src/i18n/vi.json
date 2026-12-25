@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
   "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
   "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
-  "Captured from": "Captured from"
+  "Captured from": "Captured from",
+  "Countdown Capture": "Đếm ngược rồi chụp",
+  "Capture After %@ Seconds": "Chụp sau %@ giây",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Dùng để chụp những thứ biến mất khi bấm, như menu chuột phải hay chú thích chỉ hiện khi rê chuột.",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Bấm vào đây rồi mở menu. Đếm ngược xong, màn hình đứng yên để bạn khoanh vùng cần chụp."
 }

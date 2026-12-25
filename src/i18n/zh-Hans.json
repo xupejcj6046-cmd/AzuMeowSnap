@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "导出失败，一个文件都没有导出。",
   "Uploaded, BBCode Copied": "已上传，巴哈代码已复制",
   "Uploaded, File Page Link Copied": "已上传，azu-cat 文件页链接已复制",
-  "Captured from": "截自"
+  "Captured from": "截自",
+  "Countdown Capture": "倒数再截图",
+  "Capture After %@ Seconds": "倒数 %@ 秒再截图",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "用来截一点就会消失的东西，比如右键菜单、鼠标移上去才出现的提示框。",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "点了以后先去把菜单打开，倒数完画面会定住，再框选你要的地方。"
 }

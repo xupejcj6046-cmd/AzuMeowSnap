@@ -878,20 +878,81 @@ const CAPTURE_DELAYS: [u64; 3] = [3, 5, 10];
 static DELAYED_CAPTURE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const TRAY_TOOLTIP: &str = "阿梓喵截";
 
-/// Submenu title; English for languages without a translation of their own.
+/// Submenu title. Every tray text below must match the UI dictionaries
+/// (src/i18n/*.json); scripts/i18n.test.mjs checks it.
 fn delayed_capture_menu_label(language: &str) -> &'static str {
     match language {
-        "zh-Hant" => "延遲截圖",
-        "zh-Hans" | "zh-CN" => "延迟截图",
-        _ => "Delayed Capture",
+        "zh-Hans" | "zh-CN" => "倒数再截图",
+        "zh-Hant" => "倒數再截圖",
+        "ja" => "カウントダウンして撮る",
+        "de" => "Mit Countdown aufnehmen",
+        "ko" => "카운트다운 후 캡처",
+        "fr" => "Capture avec compte à rebours",
+        "ru" => "Захват с отсчётом",
+        "es" => "Captura con cuenta atrás",
+        "pt-BR" => "Captura com contagem regressiva",
+        "it" => "Cattura con conto alla rovescia",
+        "th" => "นับถอยหลังแล้วจับภาพ",
+        "vi" => "Đếm ngược rồi chụp",
+        "id" => "Tangkap dengan hitung mundur",
+        "tr" => "Geri sayımla yakala",
+        "pl" => "Przechwyć z odliczaniem",
+        "nl" => "Vastleggen na aftellen",
+        "uk" => "Захоплення з відліком",
+        _ => "Countdown Capture",
+    }
+}
+
+/// `%@` is the number of seconds.
+fn delayed_capture_item_template(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" | "zh-CN" => "倒数 %@ 秒再截图",
+        "zh-Hant" => "倒數 %@ 秒再截圖",
+        "ja" => "%@ 秒後にキャプチャ",
+        "de" => "Nach %@ Sekunden aufnehmen",
+        "ko" => "%@초 후 캡처",
+        "fr" => "Capturer dans %@ secondes",
+        "ru" => "Захват через %@ с",
+        "es" => "Capturar en %@ segundos",
+        "pt-BR" => "Capturar em %@ segundos",
+        "it" => "Cattura tra %@ secondi",
+        "th" => "จับภาพใน %@ วินาที",
+        "vi" => "Chụp sau %@ giây",
+        "id" => "Tangkap dalam %@ detik",
+        "tr" => "%@ saniye sonra yakala",
+        "pl" => "Przechwyć za %@ s",
+        "nl" => "Vastleggen over %@ seconden",
+        "uk" => "Захопити через %@ с",
+        _ => "Capture After %@ Seconds",
     }
 }
 
 fn delayed_capture_item_label(language: &str, seconds: u64) -> String {
+    delayed_capture_item_template(language).replace("%@", &seconds.to_string())
+}
+
+/// What a delayed capture is for, shown grayed at the top of the submenu: a
+/// tray menu has no room for an ⓘ, and this is where people choose it.
+fn delayed_capture_help(language: &str) -> (&'static str, &'static str) {
     match language {
-        "zh-Hant" => format!("{seconds} 秒後截圖"),
-        "zh-Hans" | "zh-CN" => format!("{seconds} 秒后截图"),
-        _ => format!("Capture in {seconds} Seconds"),
+        "zh-Hans" | "zh-CN" => ("用来截一点就会消失的东西，比如右键菜单、鼠标移上去才出现的提示框。", "点了以后先去把菜单打开，倒数完画面会定住，再框选你要的地方。"),
+        "zh-Hant" => ("拿來截一按就會不見的東西，例如右鍵選單、滑鼠移上去才出現的說明框。", "按下後先去把選單打開，倒數完畫面會停住，再框你要的地方。"),
+        "ja" => ("右クリックメニューや、マウスを乗せたときだけ出る説明など、クリックすると消えるものを撮るときに使います。", "押したらメニューを開いてください。カウントダウンが終わると画面が止まるので、撮りたい所を囲みます。"),
+        "de" => ("Für alles, was beim Klicken verschwindet, z. B. Kontextmenüs oder Hinweise, die nur beim Darüberzeigen erscheinen.", "Hier klicken, dann das Menü öffnen. Nach dem Countdown hält der Bildschirm an und Sie ziehen einen Rahmen um den gewünschten Bereich."),
+        "ko" => ("오른쪽 클릭 메뉴나 마우스를 올려야 나오는 설명처럼, 누르면 사라지는 것을 찍을 때 씁니다.", "누른 다음 메뉴를 열어 두세요. 카운트다운이 끝나면 화면이 멈추고, 원하는 곳을 드래그하면 됩니다."),
+        "fr" => ("Pour ce qui disparaît au clic, comme les menus du clic droit ou les infobulles qui n’apparaissent qu’au survol.", "Cliquez ici, puis ouvrez le menu. À la fin du compte à rebours, l’écran se fige et vous encadrez la zone voulue."),
+        "ru" => ("Для того, что исчезает от щелчка: меню правой кнопки, подсказки, которые видны только при наведении мыши.", "Нажмите, затем откройте меню. Когда отсчёт закончится, экран замрёт, и вы выделите нужную область."),
+        "es" => ("Para lo que desaparece al hacer clic, como los menús del botón derecho o los avisos que solo salen al pasar el ratón.", "Pulsa aquí y abre el menú. Al terminar la cuenta atrás, la pantalla se congela y eliges la zona que quieras."),
+        "pt-BR" => ("Para o que some ao clicar, como menus do botão direito ou dicas que só aparecem ao passar o mouse.", "Clique aqui e abra o menu. Quando a contagem terminar, a tela congela e você seleciona a área que quer."),
+        "it" => ("Per ciò che sparisce con un clic, come i menu del tasto destro o i suggerimenti che compaiono solo passando il mouse.", "Premi qui, poi apri il menu. Alla fine del conto alla rovescia lo schermo si ferma e selezioni la zona che vuoi."),
+        "th" => ("ใช้จับสิ่งที่หายไปเมื่อคลิก เช่น เมนูคลิกขวา หรือคำอธิบายที่ขึ้นเฉพาะตอนชี้เมาส์", "กดแล้วไปเปิดเมนูไว้ พอนับถอยหลังจบ หน้าจอจะหยุดนิ่ง แล้วลากเลือกส่วนที่ต้องการ"),
+        "vi" => ("Dùng để chụp những thứ biến mất khi bấm, như menu chuột phải hay chú thích chỉ hiện khi rê chuột.", "Bấm vào đây rồi mở menu. Đếm ngược xong, màn hình đứng yên để bạn khoanh vùng cần chụp."),
+        "id" => ("Untuk hal yang hilang saat diklik, seperti menu klik kanan atau keterangan yang hanya muncul saat kursor diarahkan.", "Klik ini, lalu buka menunya. Setelah hitung mundur selesai, layar berhenti dan Anda memilih bagian yang diinginkan."),
+        "tr" => ("Sağ tık menüleri ya da fareyle üzerine gelince çıkan ipuçları gibi tıklayınca kaybolan şeyler için.", "Buna bastıktan sonra menüyü açın. Geri sayım bitince ekran durur ve istediğiniz alanı seçersiniz."),
+        "pl" => ("Do rzeczy, które znikają po kliknięciu, np. menu prawego przycisku albo podpowiedzi widoczne tylko po najechaniu myszą.", "Kliknij, a potem otwórz menu. Po odliczaniu ekran się zatrzyma i zaznaczysz potrzebny obszar."),
+        "nl" => ("Voor dingen die verdwijnen als je klikt, zoals rechtermuisknopmenu’s of tips die alleen verschijnen als je ergens naar wijst.", "Klik hierop en open dan het menu. Na het aftellen staat het scherm stil en sleep je over wat je wilt."),
+        "uk" => ("Для того, що зникає від клацання: меню правої кнопки, підказки, які видно лише під час наведення миші.", "Натисніть, потім відкрийте меню. Коли відлік закінчиться, екран застигне, і ви виділите потрібну область."),
+        _ => ("For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.", "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want."),
     }
 }
 
@@ -980,7 +1041,15 @@ fn build_tray_menu(
             MenuItem::with_id(app, format!("capture-delay-{seconds}"), delayed_capture_item_label(language, *seconds), true, None::<&str>)
         })
         .collect::<tauri::Result<Vec<_>>>()?;
-    let delay_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = delays.iter().map(|item| item as _).collect();
+    let (help_use, help_how) = delayed_capture_help(language);
+    let help = [
+        MenuItem::with_id(app, "capture-delay-help-1", help_use, false, None::<&str>)?,
+        MenuItem::with_id(app, "capture-delay-help-2", help_how, false, None::<&str>)?,
+    ];
+    let separator = tauri::menu::PredefinedMenuItem::separator(app)?;
+    let mut delay_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = help.iter().map(|item| item as _).collect();
+    delay_refs.push(&separator);
+    delay_refs.extend(delays.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>));
     let delayed = Submenu::with_id_and_items(app, "delayed-capture", delayed_capture_menu_label(language), true, &delay_refs)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open_library, &capture, &delayed, &quit])?;
@@ -1483,7 +1552,7 @@ mod tests {
     }
 
     #[test]
-    fn delayed_capture_offers_three_five_and_ten_seconds_in_three_languages() {
+    fn delayed_capture_offers_three_five_and_ten_seconds_in_every_language() {
         assert_eq!(super::CAPTURE_DELAYS, [3, 5, 10]);
         for seconds in super::CAPTURE_DELAYS {
             assert_eq!(super::delayed_capture_seconds(&format!("capture-delay-{seconds}")), Some(seconds));
@@ -1491,13 +1560,26 @@ mod tests {
         for id in ["capture-delay-4", "capture-delay-", "capture-delay-x", "capture", "capture-delay-30"] {
             assert_eq!(super::delayed_capture_seconds(id), None, "{id}");
         }
-        assert_eq!(super::delayed_capture_menu_label("zh-Hant"), "延遲截圖");
-        assert_eq!(super::delayed_capture_menu_label("zh-Hans"), "延迟截图");
-        assert_eq!(super::delayed_capture_menu_label("en"), "Delayed Capture");
-        assert_eq!(super::delayed_capture_menu_label("ja"), "Delayed Capture", "other languages show English");
-        assert_eq!(super::delayed_capture_item_label("zh-Hant", 5), "5 秒後截圖");
-        assert_eq!(super::delayed_capture_item_label("zh-Hans", 10), "10 秒后截图");
-        assert_eq!(super::delayed_capture_item_label("de", 3), "Capture in 3 Seconds");
+        // 12/25 使用者決定：名稱照「倒數 3 秒再截圖」，說明舉例用途（右鍵選單、滑鼠移上去才出現的說明框）
+        assert_eq!(super::delayed_capture_menu_label("zh-Hant"), "倒數再截圖");
+        assert_eq!(super::delayed_capture_item_label("zh-Hant", 3), "倒數 3 秒再截圖");
+        assert_eq!(super::delayed_capture_item_label("zh-Hant", 10), "倒數 10 秒再截圖");
+        assert_eq!(super::delayed_capture_item_label("zh-Hans", 5), "倒数 5 秒再截图");
+        assert_eq!(super::delayed_capture_item_label("zh-CN", 5), "倒数 5 秒再截图");
+        assert_eq!(super::delayed_capture_item_label("en", 3), "Capture After 3 Seconds");
+        assert_eq!(super::delayed_capture_item_label("unknown", 5), "Capture After 5 Seconds");
+        let (use_for, how) = super::delayed_capture_help("zh-Hant");
+        assert!(use_for.contains("右鍵選單") && use_for.contains("滑鼠移上去才出現的說明框"), "{use_for}");
+        assert!(how.contains("先去把選單打開") && how.contains("畫面會停住"), "{how}");
+        for language in crate::core::locale::LANGUAGES {
+            let (use_for, how) = super::delayed_capture_help(language);
+            assert!(!use_for.is_empty() && !how.is_empty(), "{language}");
+            assert!(super::delayed_capture_item_template(language).contains("%@"), "{language}");
+            if language != "en" {
+                assert_ne!(super::delayed_capture_menu_label(language), "Countdown Capture", "{language}");
+                assert_ne!(use_for, super::delayed_capture_help("en").0, "{language}");
+            }
+        }
         assert_eq!(super::delayed_capture_tooltip("zh-Hant", 3), "阿梓喵截：3 秒後截圖");
         assert_eq!(super::delayed_capture_tooltip("en", 1), "AzuMeowSnap: capturing in 1 s");
     }

@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
   "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
   "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
-  "Captured from": "Captured from"
+  "Captured from": "Captured from",
+  "Countdown Capture": "Vastleggen na aftellen",
+  "Capture After %@ Seconds": "Vastleggen over %@ seconden",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Voor dingen die verdwijnen als je klikt, zoals rechtermuisknopmenu’s of tips die alleen verschijnen als je ergens naar wijst.",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Klik hierop en open dan het menu. Na het aftellen staat het scherm stil en sleep je over wat je wilt."
 }

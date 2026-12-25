@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
   "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
   "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
-  "Captured from": "Captured from"
+  "Captured from": "Captured from",
+  "Countdown Capture": "นับถอยหลังแล้วจับภาพ",
+  "Capture After %@ Seconds": "จับภาพใน %@ วินาที",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "ใช้จับสิ่งที่หายไปเมื่อคลิก เช่น เมนูคลิกขวา หรือคำอธิบายที่ขึ้นเฉพาะตอนชี้เมาส์",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "กดแล้วไปเปิดเมนูไว้ พอนับถอยหลังจบ หน้าจอจะหยุดนิ่ง แล้วลากเลือกส่วนที่ต้องการ"
 }

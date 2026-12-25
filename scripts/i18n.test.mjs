@@ -317,6 +317,39 @@ test("the Windows administrator tray item matches each complete UI dictionary", 
   assert.match(block, /_ => "Relaunch as Administrator",/);
 });
 
+test("the countdown capture tray texts match each complete UI dictionary", () => {
+  // 12/25 使用者決定：「倒數 3 秒再截圖」，灰字說明舉例用途，18 種語言都跟介面字典一樣
+  const libSource = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const block = name => {
+    const start = libSource.indexOf(`fn ${name}(`);
+    assert.ok(start > 0, `${name} must exist`);
+    return libSource.slice(start, libSource.indexOf("\n}\n", start));
+  };
+  const quoted = text => JSON.stringify(text);
+  const arm = language => language === "zh-Hans" ? '"zh-Hans" | "zh-CN"' : `"${language}"`;
+  const title = block("delayed_capture_menu_label"), item = block("delayed_capture_item_template"), help = block("delayed_capture_help");
+  const [titleKey, itemKey, useKey, howKey] = ["Countdown Capture", "Capture After %@ Seconds",
+    "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.",
+    "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want."];
+  assert.equal(dictionaries["zh-Hant"][titleKey], "倒數再截圖");
+  assert.equal(dictionaries["zh-Hant"][itemKey].replace("%@", "3"), "倒數 3 秒再截圖");
+  assert.match(dictionaries["zh-Hant"][useKey], /右鍵選單、滑鼠移上去才出現的說明框/);
+  assert.match(dictionaries["zh-Hant"][howKey], /先去把選單打開.*畫面會停住，再框你要的地方/);
+  for (const language of languages) {
+    const d = dictionaries[language];
+    for (const key of [titleKey, itemKey, useKey, howKey]) assert.ok(d[key], `${language}: ${key}`);
+    if (language === "en") {
+      assert.ok(title.includes(`_ => ${quoted(d[titleKey])},`) && item.includes(`_ => ${quoted(d[itemKey])},`));
+      assert.ok(help.includes(`_ => (${quoted(d[useKey])}, ${quoted(d[howKey])}),`), "help: en");
+      continue;
+    }
+    assert.ok(title.includes(`${arm(language)} => ${quoted(d[titleKey])},`), `tray title: ${language}`);
+    assert.ok(item.includes(`${arm(language)} => ${quoted(d[itemKey])},`), `tray item: ${language}`);
+    assert.ok(help.includes(`${arm(language)} => (${quoted(d[useKey])}, ${quoted(d[howKey])}),`), `tray help: ${language}`);
+    assert.notEqual(d[useKey], dictionaries.en[useKey], `${language} is translated`);
+  }
+});
+
 test("confirmation localizes the batch count while preserving caller-owned raw text", async () => {
   const locale = moduleAt("../src/i18n/index.ts");
   await locale.loadLanguage("fr");

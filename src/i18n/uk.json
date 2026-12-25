@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
   "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
   "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
-  "Captured from": "Captured from"
+  "Captured from": "Captured from",
+  "Countdown Capture": "Захоплення з відліком",
+  "Capture After %@ Seconds": "Захопити через %@ с",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Для того, що зникає від клацання: меню правої кнопки, підказки, які видно лише під час наведення миші.",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Натисніть, потім відкрийте меню. Коли відлік закінчиться, екран застигне, і ви виділите потрібну область."
 }

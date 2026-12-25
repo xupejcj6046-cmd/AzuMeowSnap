@@ -1020,5 +1020,9 @@
   "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
   "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
   "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
-  "Captured from": "Captured from"
+  "Captured from": "Captured from",
+  "Countdown Capture": "Mit Countdown aufnehmen",
+  "Capture After %@ Seconds": "Nach %@ Sekunden aufnehmen",
+  "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Für alles, was beim Klicken verschwindet, z. B. Kontextmenüs oder Hinweise, die nur beim Darüberzeigen erscheinen.",
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Hier klicken, dann das Menü öffnen. Nach dem Countdown hält der Bildschirm an und Sie ziehen einen Rahmen um den gewünschten Bereich."
 }
