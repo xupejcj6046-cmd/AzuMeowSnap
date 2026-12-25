@@ -207,6 +207,10 @@ mod one_click {
 
     pub async fn download(on_event: Channel<ProgressDto>) -> Result<(), String> {
         let update = FOUND.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or("check")?;
+        // A download kept from before (the library page was reloaded, or the
+        // user downloads again) holds the update lock for this process: let it
+        // go first, or this download would answer "busy" until Kiri restarts.
+        drop(READY.lock().unwrap_or_else(|e| e.into_inner()).take());
         CANCEL.store(false, Ordering::SeqCst);
         let ready = tauri::async_runtime::spawn_blocking(move || {
             azu_update::download(config(), &update, &CANCEL, &mut |downloaded, total| {
@@ -390,6 +394,27 @@ mod tests {
         let install = &source[source.find("pub fn install(app").unwrap()..];
         assert!(install.find("has_unsaved_work_window").unwrap() < install.find(".take()").unwrap());
         assert!(install.find("session_active").unwrap() < install.find(".take()").unwrap());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn downloading_again_lets_go_of_the_kept_download_first() {
+        // azu-update opens its lock file with no sharing: even this process
+        // cannot open it a second time while a kept download holds it.
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let open = || std::fs::OpenOptions::new().create(true).write(true).truncate(false)
+            .share_mode(0).open(folder.path().join("lock"));
+        let held = open().unwrap();
+        assert!(open().is_err(), "a kept download blocks the next one");
+        drop(held);
+        assert!(open().is_ok(), "once it is let go, downloading works again");
+        // so the kept download is let go before the new one starts
+        let source = include_str!("azu_update_check.rs");
+        let download = &source[source.find("pub async fn download(on_event").unwrap()..];
+        let download = &download[..download.find("\n    }\n").unwrap()];
+        assert!(download.find("READY.lock()").unwrap() < download.find("azu_update::download(").unwrap());
+        assert!(download[..download.find("azu_update::download(").unwrap()].contains(".take());"));
     }
 
     #[test]
