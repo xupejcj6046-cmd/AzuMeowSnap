@@ -45,7 +45,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 secrecy = "0.10"
 sha2 = "0.10"
 # Series error reports (MIT), pinned to a commit of the public repo.
-azu-report = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "1fdc5e00ecbcfe124f2771fded5654be23807ad6" }
+azu-report = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "138840c5e5623594710a5c569fadf80dcffdc7a4" }
 tempfile = "3"
 url = "2.5"
 percent-encoding = "2"
@@ -143,7 +143,7 @@ keyring = { version = "3.6.3", default-features = false, features = ["apple-nati
 
 [target.'cfg(windows)'.dependencies]
 # Series one-click update, pinned to the same azu-report commit as above.
-azu-update = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "1fdc5e00ecbcfe124f2771fded5654be23807ad6" }
+azu-update = { git = "https://github.com/xupejcj6046-cmd/azu-report", rev = "138840c5e5623594710a5c569fadf80dcffdc7a4" }
 xcap = { version = "0.9", default-features = false, features = ["image"] }
 # WebView2 RasterizationScale control for the capture overlay. The runtime
 # interface trait must come from the windows-core version webview2-com links.

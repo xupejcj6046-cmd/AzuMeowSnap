@@ -464,7 +464,7 @@ dependencies = [
 [[package]]
 name = "azu-report"
 version = "0.1.0"
-source = "git+https://github.com/xupejcj6046-cmd/azu-report?rev=1fdc5e00ecbcfe124f2771fded5654be23807ad6#1fdc5e00ecbcfe124f2771fded5654be23807ad6"
+source = "git+https://github.com/xupejcj6046-cmd/azu-report?rev=138840c5e5623594710a5c569fadf80dcffdc7a4#138840c5e5623594710a5c569fadf80dcffdc7a4"
 dependencies = [
  "regex",
  "serde",
@@ -476,7 +476,7 @@ dependencies = [
 [[package]]
 name = "azu-update"
 version = "0.1.0"
-source = "git+https://github.com/xupejcj6046-cmd/azu-report?rev=1fdc5e00ecbcfe124f2771fded5654be23807ad6#1fdc5e00ecbcfe124f2771fded5654be23807ad6"
+source = "git+https://github.com/xupejcj6046-cmd/azu-report?rev=138840c5e5623594710a5c569fadf80dcffdc7a4#138840c5e5623594710a5c569fadf80dcffdc7a4"
 dependencies = [
  "ed25519-dalek",
  "serde",
