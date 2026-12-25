@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Не удалось сохранить GIF: %@",
   "Library changed during GIF conversion.": "Библиотека изменилась во время преобразования в GIF.",
   "Only recordings with a known duration can be converted to GIF.": "В GIF можно преобразовать только записи с известной длительностью.",
-  "The screenshot changed after the editor opened.": "Снимок экрана изменился после открытия редактора."
+  "The screenshot changed after the editor opened.": "Снимок экрана изменился после открытия редактора.",
+  "Scrolling down automatically…": "Автоматическая прокрутка вниз…",
+  "Auto scroll": "Автопрокрутка",
+  "It stops and saves by itself at the end.": "В конце она остановится и сохранит снимок сама.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Чтобы остановиться здесь, выберите «Готово» или нажмите Enter. Если двинуть мышь, прокрутка станет ручной.",
+  "Move the mouse into the frame": "Наведите мышь на рамку",
+  "Scroll down slowly with the mouse wheel": "Медленно прокручивайте вниз колесом мыши",
+  "When you reach the end, choose Done or press Enter": "В конце выберите «Готово» или нажмите Enter",
+  "Stitched %d parts · %d px tall": "Склеено частей: %d · высота %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Прокрутка пока не обнаружена. Наведите мышь на рамку и медленно прокручивайте вниз.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Автопрокрутка остановлена: мышь сдвинулась. Прокручивайте вручную или снова включите автопрокрутку.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Это окно не откликнулось на автопрокрутку. Наведите мышь на прокручиваемую часть и прокручивайте вручную.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Автопрокрутка потеряла место. Прокрутите немного вверх, а затем медленно вниз вручную.",
+  "Enter to finish · Esc to cancel": "Enter — завершить · Esc — отменить"
 }

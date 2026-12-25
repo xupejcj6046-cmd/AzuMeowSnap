@@ -53,6 +53,64 @@
   color: #efaaa5;
 }
 
+/* 自動捲動停了、還沒捲到：提醒，不是錯誤 */
+.kiri-scroll-capture__status[data-notice]:not([data-error]) {
+  color: #f0cf8a;
+}
+
+.kiri-scroll-capture__auto {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kiri-scroll-capture__auto input {
+  margin: 0;
+  accent-color: var(--kiri-accent, #4c8dff);
+  cursor: inherit;
+}
+
+.kiri-scroll-capture__auto input:disabled,
+.kiri-scroll-capture__auto input:disabled + span {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.kiri-scroll-capture__guide {
+  flex: none;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--kiri-label);
+}
+
+.kiri-scroll-capture__guide p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kiri-scroll-capture__steps {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.kiri-scroll-capture__steps li {
+  overflow-wrap: anywhere;
+}
+
+.kiri-scroll-capture__progress {
+  display: block;
+  flex: none;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--kiri-label);
+}
+
 .kiri-scroll-capture__dimensions {
   flex: none;
   font-weight: 400;

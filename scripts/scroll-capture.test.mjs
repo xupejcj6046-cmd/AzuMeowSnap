@@ -30,6 +30,7 @@ function panel(t, options = {}) {
   const requests = [];
   const finishes = [];
   const cancellations = [];
+  const autoChanges = [];
   const positions = [], nativeReads = [];
   let nativePosition = { x: -400, y: 100 }, nativeScale = 2, scaleChanged, scaleDisposals = 0;
   const native = {
@@ -73,6 +74,10 @@ function panel(t, options = {}) {
     cancelScrollCapture: sessionId => {
       cancellations.push(sessionId);
       return options.cancel ? options.cancel() : Promise.resolve();
+    },
+    setScrollCaptureAuto: (sessionId, on) => {
+      autoChanges.push({ sessionId, on });
+      return options.setAuto ? options.setAuto(on) : Promise.resolve(on);
     },
   }, source, {
     strictEffects: options.strictEffects,
@@ -135,7 +140,7 @@ function panel(t, options = {}) {
     if (first) { timers.delete(first[0]); first[1](); }
     return ready();
   };
-  return { component, render, node, timers, requests, finishes, cancellations, viewport,
+  return { component, render, node, timers, requests, finishes, cancellations, autoChanges, viewport,
     positions, nativeReads, dragTarget, captured, releases, images, imageElements,
     scale(value) { nativeScale = value; scaleChanged?.(); },
     scaleDisposals: () => scaleDisposals,
@@ -422,6 +427,89 @@ test("a recovered live source replaces a prior reconnect error with its current 
   assert.ok(nodes(h.node("kiri-scroll-capture__status")).includes("Scroll up or down"));
 });
 
+
+// 12/25：使用者第一次用就卡住（沒預覽、不知道要捲、按完成只存一格）。
+const steps = ["Move the mouse into the frame", "Scroll down slowly with the mouse wheel",
+  "When you reach the end, choose Done or press Enter"];
+const autoHint = ["It stops and saves by itself at the end.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand."];
+const text = node => nodes(node).filter(item => typeof item === "string");
+
+test("scrolling by hand lists the three steps and how much has been stitched", async t => {
+  const h = panel(t);
+  await h.ready();
+  await h.update({ segments: 0, height: 240 });
+  assert.deepEqual(text(h.node("kiri-scroll-capture__steps")), steps);
+  assert.deepEqual(text(h.node("kiri-scroll-capture__progress")), ["Stitched %d parts · %d px tall"]);
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes("Scroll up or down"));
+  assert.equal(h.node("kiri-scroll-capture__auto"), undefined, "no switch where auto scroll is unsupported");
+  // Done stays clickable: the reason comes back from the capture itself.
+  assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false);
+});
+
+test("Done before any scrolling explains what to do instead of saving one frame", async t => {
+  const refusal = "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.";
+  const h = panel(t, { finish: () => Promise.reject(new Error(refusal)) });
+  await h.ready();
+  await h.update({ segments: 0 });
+  h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
+  await h.ready();
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false }]);
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes(refusal));
+  assert.equal(h.node("kiri-scroll-capture__status").props["data-error"], true);
+  assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false, "can try again");
+});
+
+test("automatic scrolling says it stops by itself and the switch hands it back", async t => {
+  const h = panel(t);
+  await h.ready();
+  await h.update({ autoSupported: true, autoScroll: true, segments: 2, height: 1600 });
+  const toggle = nodes(h.node("kiri-scroll-capture__auto")).find(node => node?.type === "input");
+  assert.equal(toggle.props.role, "switch");
+  assert.equal(toggle.props.checked, true);
+  assert.deepEqual(text(h.node("kiri-scroll-capture__auto-hint")), [autoHint[0], " ", autoHint[1]]);
+  assert.equal(h.node("kiri-scroll-capture__steps"), undefined);
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes("Scrolling down automatically…"));
+  toggle.props.onChange({ currentTarget: { checked: false } });
+  await h.ready();
+  assert.deepEqual(h.autoChanges, [{ sessionId: "scroll-1", on: false }]);
+  assert.deepEqual(text(h.node("kiri-scroll-capture__steps")), steps, "shows the steps at once");
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes("Scroll up or down"));
+  // The capture's own state wins on the next read.
+  await h.update({ autoSupported: true, autoScroll: true });
+  assert.equal(nodes(h.node("kiri-scroll-capture__auto")).find(node => node?.type === "input").props.checked, true);
+});
+
+test("a paused auto scroll shows its reason as a notice until an error replaces it", async t => {
+  const moved = "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.";
+  const h = panel(t, { finish: () => Promise.reject(new Error("Could not save scrolling capture. Try again.")) });
+  await h.ready();
+  await h.update({ autoSupported: true, autoScroll: false, notice: moved });
+  const status = h.node("kiri-scroll-capture__status");
+  assert.ok(text(status).includes(moved));
+  assert.equal(status.props["data-notice"], true);
+  assert.equal(status.props["data-error"], undefined);
+  assert.deepEqual(text(h.node("kiri-scroll-capture__steps")), steps);
+  h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
+  await h.ready();
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes("Could not save scrolling capture. Try again."));
+  assert.equal(h.node("kiri-scroll-capture__status").props["data-notice"], undefined);
+});
+
+test("the guide and switch step aside while saving and in compact controls", async t => {
+  const h = panel(t);
+  await h.ready();
+  await h.update({ autoSupported: true, autoScroll: true, phase: "saving" });
+  assert.equal(h.node("kiri-scroll-capture__guide"), undefined);
+  assert.equal(nodes(h.node("kiri-scroll-capture__auto")).find(node => node?.type === "input").props.disabled, true);
+  const compact = panel(t, { compact: true });
+  await compact.ready();
+  await compact.update({ autoSupported: true, autoScroll: true });
+  assert.equal(compact.node("kiri-scroll-capture__guide"), undefined);
+  assert.equal(compact.node("kiri-scroll-capture__auto"), undefined);
+  assert.equal(compact.node("kiri-scroll-capture__progress"), undefined);
+  assert.ok(text(compact.node("kiri-scroll-capture__status")).includes("Scrolling down automatically…"));
+});
 
 test("one live preview fits the image width without mode or zoom controls", async t => {
   const h = panel(t);

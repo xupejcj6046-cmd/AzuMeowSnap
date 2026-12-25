@@ -108,7 +108,7 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     use tauri_plugin_global_shortcut::ShortcutState;
-                    if scroll_capture::handle_escape(app, shortcut, event.state()) { return; }
+                    if scroll_capture::handle_shortcut(app, shortcut, event.state()) { return; }
                     let Some(bindings) = app.try_state::<shortcut_settings::ShortcutBindings>() else { return; };
                     if event.state() == ShortcutState::Released {
                         bindings.release(shortcut);
@@ -307,6 +307,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scroll_capture::start_scroll_capture,
             scroll_capture::scroll_capture_status,
+            scroll_capture::set_scroll_capture_auto,
             scroll_capture::move_scroll_capture_panel,
             scroll_capture::finish_scroll_capture,
             scroll_capture::cancel_scroll_capture,

@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "GIF kon niet worden opgeslagen: %@",
   "Library changed during GIF conversion.": "De bibliotheek is gewijzigd tijdens de GIF-conversie.",
   "Only recordings with a known duration can be converted to GIF.": "Alleen opnamen met een bekende duur kunnen naar GIF worden geconverteerd.",
-  "The screenshot changed after the editor opened.": "De schermafbeelding is gewijzigd nadat de editor werd geopend."
+  "The screenshot changed after the editor opened.": "De schermafbeelding is gewijzigd nadat de editor werd geopend.",
+  "Scrolling down automatically…": "Automatisch omlaag scrollen…",
+  "Auto scroll": "Automatisch scrollen",
+  "It stops and saves by itself at the end.": "Aan het einde stopt het vanzelf en wordt het opgeslagen.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Om hier te stoppen kies je ‘Gereed’ of druk je op Enter. Als je de muis beweegt, scrol je zelf verder.",
+  "Move the mouse into the frame": "Beweeg de muis naar binnen het kader",
+  "Scroll down slowly with the mouse wheel": "Scrol langzaam omlaag met het muiswiel",
+  "When you reach the end, choose Done or press Enter": "Kies aan het einde ‘Gereed’ of druk op Enter",
+  "Stitched %d parts · %d px tall": "Samengevoegd: %d · Hoogte: %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Nog geen scrollen gezien. Beweeg de muis naar binnen het kader en scrol langzaam omlaag.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatisch scrollen is gestopt omdat de muis bewoog. Scrol zelf of zet het weer aan.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Dit venster reageerde niet op automatisch scrollen. Zet de muis op het deel dat scrolt en scrol zelf.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatisch scrollen is de weg kwijt. Scrol een stukje terug omhoog en daarna zelf langzaam omlaag.",
+  "Enter to finish · Esc to cancel": "Enter om te voltooien · Esc om te annuleren"
 }

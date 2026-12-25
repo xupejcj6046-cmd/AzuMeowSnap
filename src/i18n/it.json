@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Impossibile salvare la GIF: %@",
   "Library changed during GIF conversion.": "La libreria è cambiata durante la conversione in GIF.",
   "Only recordings with a known duration can be converted to GIF.": "Solo le registrazioni di durata nota possono essere convertite in GIF.",
-  "The screenshot changed after the editor opened.": "Lo screenshot è cambiato dopo l'apertura dell'editor."
+  "The screenshot changed after the editor opened.": "Lo screenshot è cambiato dopo l'apertura dell'editor.",
+  "Scrolling down automatically…": "Scorrimento automatico verso il basso…",
+  "Auto scroll": "Scorrimento automatico",
+  "It stops and saves by itself at the end.": "Alla fine si ferma e salva da solo.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Per fermarti qui, scegli “Fine” o premi Invio. Se muovi il mouse passi allo scorrimento manuale.",
+  "Move the mouse into the frame": "Porta il mouse dentro la cornice",
+  "Scroll down slowly with the mouse wheel": "Scorri lentamente verso il basso con la rotellina",
+  "When you reach the end, choose Done or press Enter": "Arrivato alla fine, scegli “Fine” o premi Invio",
+  "Stitched %d parts · %d px tall": "Parti unite: %d · Altezza: %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Nessuno scorrimento rilevato. Porta il mouse dentro la cornice e scorri lentamente verso il basso.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Lo scorrimento automatico si è fermato perché il mouse si è mosso. Scorri a mano o riattivalo.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Questa finestra non ha risposto allo scorrimento automatico. Porta il mouse sulla parte che scorre e scorri a mano.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Lo scorrimento automatico ha perso il punto. Torna su un po’, poi scorri lentamente in basso a mano.",
+  "Enter to finish · Esc to cancel": "Invio per finire · Esc per annullare"
 }

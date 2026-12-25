@@ -64,6 +64,13 @@ export interface ScrollCaptureStatusDto {
   contentOrigin: number;
   canSavePartial: boolean;
   message?: string | null;
+  /** 真的接上新內容的段數；0 表示只看過框選那一格。 */
+  segments?: number;
+  /** 這一次是不是由喵截自己往下捲。 */
+  autoScroll?: boolean;
+  autoSupported?: boolean;
+  /** 要讓使用者知道的事（自動捲動停了、還沒捲到等）。 */
+  notice?: string | null;
 }
 
 export interface OcrRecognitionDto {
@@ -478,6 +485,9 @@ export const api = {
     invoke<void>("finish_scroll_capture", { sessionId, allowPartial, pinOnTop }),
   cancelScrollCapture: (sessionId: string) =>
     invoke<void>("cancel_scroll_capture", { sessionId }),
+  /** 面板上的「自動捲動」開關；也會記成下一次的預設。 */
+  setScrollCaptureAuto: (sessionId: string, on: boolean) =>
+    invoke<boolean>("set_scroll_capture_auto", { sessionId, on }),
   confirmCapture: async (
     png: Uint8Array,
     annotation: {

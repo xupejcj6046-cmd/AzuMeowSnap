@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type ScrollCaptureStatusDto } from "../lib/ipc";
-import { t } from "../i18n";
+import { fmt, t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
 import { isTextComposition } from "../annotation/text-composition.js";
 import { useScrollCaptureDrag } from "./useScrollCaptureDrag";
@@ -24,9 +24,9 @@ function samePreview(left: DetailPreview | undefined, right: DetailPreview): boo
     left.width === right.width && left.height === right.height && left.displayScale === right.displayScale;
 }
 
-function phaseMessage(phase: ScrollCaptureStatusDto["phase"] | undefined): string {
+function phaseMessage(phase: ScrollCaptureStatusDto["phase"] | undefined, auto = false): string {
   switch (phase) {
-    case "capturing": return "Scroll up or down";
+    case "capturing": return auto ? "Scrolling down automatically…" : "Scroll up or down";
     case "reconnecting": return "Return to captured content to continue.";
     case "finishing": return "Finishing capture…";
     case "saving": return "Saving…";
@@ -45,6 +45,7 @@ function actionError(error: unknown, fallback: string): string {
     "Stop scrolling briefly, then choose Done.",
     "No scrolling content has been captured yet.",
     "Save the captured area first, then pin it from the completion preview.",
+    "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.",
   ]) if (message.includes(known)) return known;
   return fallback;
 }
@@ -55,6 +56,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
   const [pollFailed, setPollFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [action, setAction] = useState<"finish" | "pin" | "cancel" | null>(null);
+  const [autoPending, setAutoPending] = useState(false);
   const [previewFollowRevision, refreshPreview] = useState(0);
   const actionRef = useRef<"finish" | "pin" | "cancel" | null>(null);
   const actionGeneration = useRef(0);
@@ -295,6 +297,21 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     }
   }, [sessionId]);
 
+  // 自動捲動開關：切換後馬上顯示，下一次讀狀態再以喵截那邊為準。
+  const toggleAuto = useCallback(async (on: boolean) => {
+    if (!sessionId || settled.current) return;
+    setAutoPending(true);
+    setStatus(previous => previous && { ...previous, autoScroll: on, notice: null });
+    try {
+      const applied = await api.setScrollCaptureAuto(sessionId, on);
+      if (mounted.current) setStatus(previous => previous && { ...previous, autoScroll: applied });
+    } catch {
+      // The next status read restores the real state.
+    } finally {
+      if (mounted.current) setAutoPending(false);
+    }
+  }, [sessionId]);
+
   const busy = action !== null || status?.phase === "finishing" || status?.phase === "saving";
   const canCancel = !settled.current && action !== "cancel" && status?.phase !== "saving";
   const partial = !!status?.canSavePartial &&
@@ -302,8 +319,14 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
   const canFinish = !busy && !!status && status.width > 0 && status.height > 0 &&
     (status.phase === "capturing" || status.phase === "limit" || status.phase === "failed" || partial);
   const canPin = canFinish && !partial;
+  const autoOn = !!status?.autoSupported && !!status.autoScroll;
+  const notice = error || pollFailed ? null : status?.notice || null;
   const message = error ?? (pollFailed ? "Could not update scrolling capture. Try again." :
-    status?.message || phaseMessage(status?.phase));
+    notice || status?.message || phaseMessage(status?.phase, autoOn));
+  // 第一次用也看得懂：手動時列出三個步驟，自動時說它會自己停、怎麼中途停下。
+  const guiding = !!status && (status.phase === "starting" || status.phase === "capturing" ||
+    status.phase === "reconnecting");
+  const segments = Math.max(0, Math.trunc(status?.segments ?? 0));
 
   return (
     <section className={`kiri-dark kiri-scroll-capture${compact ? " kiri-scroll-capture--compact" : ""}`}
@@ -353,9 +376,30 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
             <span>{t("Preparing preview…")}</span>
           </div>}
       </div>}
+      {!compact && status?.autoSupported && <label className="kiri-scroll-capture__auto">
+        <input type="checkbox" role="switch" checked={autoOn}
+          disabled={busy || autoPending || settled.current}
+          aria-checked={autoOn}
+          onChange={event => void toggleAuto(event.currentTarget.checked)} />
+        <span>{t("Auto scroll")}</span>
+      </label>}
+      {!compact && guiding && <div className="kiri-scroll-capture__guide">
+        {autoOn ? <p className="kiri-scroll-capture__auto-hint">
+            {t("It stops and saves by itself at the end.")}{" "}
+            {t("To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.")}
+          </p> :
+          <ol className="kiri-scroll-capture__steps">
+            <li>{t("Move the mouse into the frame")}</li>
+            <li>{t("Scroll down slowly with the mouse wheel")}</li>
+            <li>{t("When you reach the end, choose Done or press Enter")}</li>
+          </ol>}
+      </div>}
+      {!compact && status && status.width > 0 && <output className="kiri-scroll-capture__progress"
+        aria-live="polite">{fmt("Stitched %d parts · %d px tall", segments, status.height)}</output>}
       <div className="kiri-scroll-capture__status" role="status" aria-live="polite"
         {...(compact ? drag : {})}
         data-error={!!error || pollFailed || status?.phase === "failed" || undefined}
+        data-notice={!!notice || undefined}
         title={t(message)}>{t(message)}</div>
       <footer className="kiri-scroll-capture__actions">
         <button type="button" className="kiri-scroll-capture__cancel"

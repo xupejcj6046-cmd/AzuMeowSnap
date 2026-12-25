@@ -855,7 +855,7 @@
   "Media key shortcuts require Accessibility access. Enable it for Kiri in System Settings.": "媒体键快捷键需要辅助功能权限。请在系统设置中为阿梓喵截开启。",
   "Scrolling Screenshot": "滚动截图",
   "Scroll up or down": "上下滚动即可",
-  "Return to captured content to continue.": "滚回已截取的内容即可继续。",
+  "Return to captured content to continue.": "和已拼好的内容接不上（可能滚得太快）。请往回滚一点，再慢慢向下滚动。",
   "Finishing capture…": "正在完成截图…",
   "Could not finish scrolling capture. Try again.": "无法完成滚动截图，请重试。",
   "Capture limit reached.": "已达到截图长度上限。",
@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "无法保存 GIF：%@",
   "Library changed during GIF conversion.": "转换 GIF 时素材库发生了变化。",
   "Only recordings with a known duration can be converted to GIF.": "只有时长已知的录屏才能转换为 GIF。",
-  "The screenshot changed after the editor opened.": "编辑器打开后，这张截图发生了变化。"
+  "The screenshot changed after the editor opened.": "编辑器打开后，这张截图发生了变化。",
+  "Scrolling down automatically…": "正在自动向下滚动…",
+  "Auto scroll": "自动滚动",
+  "It stops and saves by itself at the end.": "滚到底会自动停下并保存。",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "想停在这里就按“完成”或 Enter；移动鼠标会改为手动滚动。",
+  "Move the mouse into the frame": "把鼠标移到框内",
+  "Scroll down slowly with the mouse wheel": "用滚轮慢慢向下滚动",
+  "When you reach the end, choose Done or press Enter": "滚完按“完成”或 Enter",
+  "Stitched %d parts · %d px tall": "已拼接 %d 段 · 长度 %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "还没有检测到滚动。请把鼠标移到框内，用滚轮慢慢向下滚动。",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "你移动了鼠标，自动滚动已暂停。可以手动滚动，或重新打开“自动滚动”。",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "这个窗口没有响应，自动滚动滚不动。请把鼠标移到可以滚动的地方，手动用滚轮滚动。",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "自动滚动对不上画面。请往回滚一点，再手动慢慢向下滚动。",
+  "Enter to finish · Esc to cancel": "Enter 完成 · Esc 取消"
 }

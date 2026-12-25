@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "บันทึก GIF ไม่ได้: %@",
   "Library changed during GIF conversion.": "คลังมีการเปลี่ยนแปลงระหว่างแปลงเป็น GIF",
   "Only recordings with a known duration can be converted to GIF.": "แปลงเป็น GIF ได้เฉพาะการบันทึกที่ทราบความยาว",
-  "The screenshot changed after the editor opened.": "ภาพหน้าจอเปลี่ยนไปหลังจากเปิดตัวแก้ไข"
+  "The screenshot changed after the editor opened.": "ภาพหน้าจอเปลี่ยนไปหลังจากเปิดตัวแก้ไข",
+  "Scrolling down automatically…": "กำลังเลื่อนลงอัตโนมัติ…",
+  "Auto scroll": "เลื่อนอัตโนมัติ",
+  "It stops and saves by itself at the end.": "เมื่อถึงท้ายสุดจะหยุดและบันทึกให้เอง",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "หากต้องการหยุดตรงนี้ ให้เลือก “เสร็จสิ้น” หรือกด Enter การขยับเมาส์จะเปลี่ยนเป็นเลื่อนเอง",
+  "Move the mouse into the frame": "เลื่อนเมาส์เข้าไปในกรอบ",
+  "Scroll down slowly with the mouse wheel": "ค่อยๆ เลื่อนลงด้วยล้อเมาส์",
+  "When you reach the end, choose Done or press Enter": "เมื่อถึงท้ายสุด ให้เลือก “เสร็จสิ้น” หรือกด Enter",
+  "Stitched %d parts · %d px tall": "ต่อแล้ว %d ส่วน · สูง %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "ยังไม่พบการเลื่อน เลื่อนเมาส์เข้าไปในกรอบแล้วค่อยๆ เลื่อนลง",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "การเลื่อนอัตโนมัติหยุดแล้วเพราะเมาส์ขยับ เลื่อนเอง หรือเปิดการเลื่อนอัตโนมัติอีกครั้ง",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "หน้าต่างนี้ไม่ตอบสนองต่อการเลื่อนอัตโนมัติ วางเมาส์บนส่วนที่เลื่อนได้แล้วเลื่อนเอง",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "การเลื่อนอัตโนมัติหาตำแหน่งไม่เจอ เลื่อนขึ้นเล็กน้อย แล้วค่อยๆ เลื่อนลงเอง",
+  "Enter to finish · Esc to cancel": "Enter เพื่อเสร็จสิ้น · Esc เพื่อยกเลิก"
 }

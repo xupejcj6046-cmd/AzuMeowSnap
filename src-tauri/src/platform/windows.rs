@@ -44,6 +44,55 @@ pub fn activate_application(pid: u32) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// 自動捲動（捲動截圖）：只在使用者選的框裡送滾輪
+// ---------------------------------------------------------------------------
+
+/// Virtual-desktop physical pixels, as `SetCursorPos` and `SendInput` use them.
+pub(crate) fn cursor_position() -> Option<(i32, i32)> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut point = POINT { x: 0, y: 0 };
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    Some((point.x, point.y))
+}
+
+pub(crate) fn set_cursor_position(x: i32, y: i32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
+    unsafe { SetCursorPos(x, y) }.is_ok()
+}
+
+/// One wheel notch per input, so applications that handle a single
+/// `WHEEL_DELTA` per message scroll as far as those that sum the deltas.
+/// Positive notches move the content toward its end (wheel down).
+pub(crate) fn send_mouse_wheel(notches: i32) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_WHEEL, MOUSEINPUT,
+    };
+    const WHEEL_DELTA: i32 = 120;
+    if notches == 0 {
+        return true;
+    }
+    let delta = if notches > 0 { -WHEEL_DELTA } else { WHEEL_DELTA };
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                // mouseData carries a signed delta in an unsigned field.
+                mouseData: delta as u32,
+                dwFlags: MOUSEEVENTF_WHEEL,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let inputs = vec![input; notches.unsigned_abs().min(40) as usize];
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    sent as usize == inputs.len()
+}
+
 pub fn show_window_without_activation(app: &tauri::AppHandle, label: &str) {
     let Some(window) = app.get_webview_window(label) else {
         return;

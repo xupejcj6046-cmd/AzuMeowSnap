@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Nie udało się zapisać GIF-a: %@",
   "Library changed during GIF conversion.": "Biblioteka zmieniła się podczas konwersji do GIF.",
   "Only recordings with a known duration can be converted to GIF.": "Na GIF można przekonwertować tylko nagrania o znanej długości.",
-  "The screenshot changed after the editor opened.": "Zrzut ekranu zmienił się po otwarciu edytora."
+  "The screenshot changed after the editor opened.": "Zrzut ekranu zmienił się po otwarciu edytora.",
+  "Scrolling down automatically…": "Automatyczne przewijanie w dół…",
+  "Auto scroll": "Automatyczne przewijanie",
+  "It stops and saves by itself at the end.": "Na końcu samo się zatrzyma i zapisze.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Aby zatrzymać tutaj, wybierz „Gotowe” lub naciśnij Enter. Poruszenie myszą przełącza na przewijanie ręczne.",
+  "Move the mouse into the frame": "Przesuń mysz do ramki",
+  "Scroll down slowly with the mouse wheel": "Powoli przewijaj w dół kółkiem myszy",
+  "When you reach the end, choose Done or press Enter": "Na końcu wybierz „Gotowe” lub naciśnij Enter",
+  "Stitched %d parts · %d px tall": "Połączono fragmenty: %d · wysokość %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Nie wykryto jeszcze przewijania. Przesuń mysz do ramki i powoli przewijaj w dół.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatyczne przewijanie zatrzymało się, bo mysz się poruszyła. Przewijaj ręcznie albo włącz je ponownie.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "To okno nie zareagowało na automatyczne przewijanie. Ustaw mysz nad przewijaną częścią i przewijaj ręcznie.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatyczne przewijanie zgubiło miejsce. Przewiń trochę w górę, a potem powoli w dół ręcznie.",
+  "Enter to finish · Esc to cancel": "Enter – zakończ · Esc – anuluj"
 }

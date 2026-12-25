@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Không thể lưu GIF: %@",
   "Library changed during GIF conversion.": "Thư viện đã thay đổi trong lúc chuyển sang GIF.",
   "Only recordings with a known duration can be converted to GIF.": "Chỉ có thể chuyển sang GIF các bản ghi có thời lượng xác định.",
-  "The screenshot changed after the editor opened.": "Ảnh chụp màn hình đã thay đổi sau khi mở trình chỉnh sửa."
+  "The screenshot changed after the editor opened.": "Ảnh chụp màn hình đã thay đổi sau khi mở trình chỉnh sửa.",
+  "Scrolling down automatically…": "Đang tự cuộn xuống…",
+  "Auto scroll": "Tự cuộn",
+  "It stops and saves by itself at the end.": "Đến cuối sẽ tự dừng và lưu.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Muốn dừng ở đây, chọn “Xong” hoặc nhấn Enter. Di chuyển chuột sẽ chuyển sang tự cuộn bằng tay.",
+  "Move the mouse into the frame": "Đưa chuột vào trong khung",
+  "Scroll down slowly with the mouse wheel": "Cuộn xuống chậm bằng con lăn chuột",
+  "When you reach the end, choose Done or press Enter": "Đến cuối thì chọn “Xong” hoặc nhấn Enter",
+  "Stitched %d parts · %d px tall": "Đã ghép %d đoạn · cao %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Chưa phát hiện thao tác cuộn. Đưa chuột vào trong khung rồi cuộn xuống chậm.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Tự cuộn đã dừng vì chuột di chuyển. Hãy cuộn bằng tay hoặc bật lại Tự cuộn.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Cửa sổ này không phản hồi khi tự cuộn. Đặt chuột lên phần có thể cuộn rồi cuộn bằng tay.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Tự cuộn bị mất vị trí. Cuộn lên một chút, rồi cuộn xuống chậm bằng tay.",
+  "Enter to finish · Esc to cancel": "Enter để xong · Esc để hủy"
 }

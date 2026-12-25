@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "GIF konnte nicht gespeichert werden: %@",
   "Library changed during GIF conversion.": "Die Bibliothek wurde während der GIF-Umwandlung geändert.",
   "Only recordings with a known duration can be converted to GIF.": "Nur Aufnahmen mit bekannter Dauer können in GIF umgewandelt werden.",
-  "The screenshot changed after the editor opened.": "Der Screenshot wurde geändert, nachdem der Editor geöffnet wurde."
+  "The screenshot changed after the editor opened.": "Der Screenshot wurde geändert, nachdem der Editor geöffnet wurde.",
+  "Scrolling down automatically…": "Scrollt automatisch nach unten…",
+  "Auto scroll": "Automatisch scrollen",
+  "It stops and saves by itself at the end.": "Am Ende hält es von selbst an und speichert.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Zum Anhalten „Fertig“ wählen oder Enter drücken. Wenn Sie die Maus bewegen, scrollen Sie selbst weiter.",
+  "Move the mouse into the frame": "Maus in den Rahmen bewegen",
+  "Scroll down slowly with the mouse wheel": "Langsam mit dem Mausrad nach unten scrollen",
+  "When you reach the end, choose Done or press Enter": "Am Ende „Fertig“ wählen oder Enter drücken",
+  "Stitched %d parts · %d px tall": "Zusammengesetzt: %d · Höhe: %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Noch kein Scrollen erkannt. Bewegen Sie die Maus in den Rahmen und scrollen Sie langsam nach unten.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatisches Scrollen wurde angehalten, weil sich die Maus bewegt hat. Scrollen Sie selbst oder schalten Sie es wieder ein.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Dieses Fenster hat nicht auf automatisches Scrollen reagiert. Halten Sie die Maus über den scrollbaren Bereich und scrollen Sie selbst.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatisches Scrollen hat den Anschluss verloren. Scrollen Sie ein Stück nach oben und dann langsam selbst nach unten.",
+  "Enter to finish · Esc to cancel": "Enter zum Beenden · Esc zum Abbrechen"
 }

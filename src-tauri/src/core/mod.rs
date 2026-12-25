@@ -1,4 +1,5 @@
 pub mod annotation;
+pub mod auto_scroll;
 pub mod asset;
 pub mod geometry;
 pub mod gif_quality;

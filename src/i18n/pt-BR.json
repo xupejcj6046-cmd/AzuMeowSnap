@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Não foi possível salvar o GIF: %@",
   "Library changed during GIF conversion.": "A biblioteca mudou durante a conversão para GIF.",
   "Only recordings with a known duration can be converted to GIF.": "Só gravações com duração conhecida podem ser convertidas em GIF.",
-  "The screenshot changed after the editor opened.": "A captura de tela mudou depois que o editor foi aberto."
+  "The screenshot changed after the editor opened.": "A captura de tela mudou depois que o editor foi aberto.",
+  "Scrolling down automatically…": "Rolando para baixo automaticamente…",
+  "Auto scroll": "Rolagem automática",
+  "It stops and saves by itself at the end.": "No fim, para e salva sozinho.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Para parar aqui, escolha “Concluir” ou pressione Enter. Mover o mouse passa para a rolagem manual.",
+  "Move the mouse into the frame": "Mova o mouse para dentro do quadro",
+  "Scroll down slowly with the mouse wheel": "Role devagar para baixo com a roda do mouse",
+  "When you reach the end, choose Done or press Enter": "Ao chegar ao fim, escolha “Concluir” ou pressione Enter",
+  "Stitched %d parts · %d px tall": "Partes unidas: %d · Altura: %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Nenhuma rolagem detectada ainda. Mova o mouse para dentro do quadro e role devagar para baixo.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "A rolagem automática parou porque o mouse se moveu. Role manualmente ou ative-a de novo.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Esta janela não respondeu à rolagem automática. Coloque o mouse sobre a parte que rola e role manualmente.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "A rolagem automática perdeu a posição. Role um pouco para cima e depois desça devagar manualmente.",
+  "Enter to finish · Esc to cancel": "Enter para concluir · Esc para cancelar"
 }

@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Impossible d’enregistrer le GIF : %@",
   "Library changed during GIF conversion.": "La bibliothèque a changé pendant la conversion en GIF.",
   "Only recordings with a known duration can be converted to GIF.": "Seuls les enregistrements dont la durée est connue peuvent être convertis en GIF.",
-  "The screenshot changed after the editor opened.": "La capture d’écran a changé après l’ouverture de l’éditeur."
+  "The screenshot changed after the editor opened.": "La capture d’écran a changé après l’ouverture de l’éditeur.",
+  "Scrolling down automatically…": "Défilement automatique vers le bas…",
+  "Auto scroll": "Défilement automatique",
+  "It stops and saves by itself at the end.": "Il s’arrête et enregistre tout seul à la fin.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Pour vous arrêter ici, choisissez « Terminé » ou appuyez sur Entrée. Bouger la souris passe en défilement manuel.",
+  "Move the mouse into the frame": "Placez la souris dans le cadre",
+  "Scroll down slowly with the mouse wheel": "Faites défiler lentement vers le bas avec la molette",
+  "When you reach the end, choose Done or press Enter": "Arrivé à la fin, choisissez « Terminé » ou appuyez sur Entrée",
+  "Stitched %d parts · %d px tall": "Parties assemblées : %d · Hauteur : %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Aucun défilement détecté pour l’instant. Placez la souris dans le cadre et faites défiler lentement vers le bas.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Le défilement automatique s’est arrêté car la souris a bougé. Faites défiler à la main ou réactivez-le.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Cette fenêtre n’a pas réagi au défilement automatique. Placez la souris sur la partie qui défile et faites défiler à la main.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Le défilement automatique a perdu sa position. Remontez un peu, puis redescendez lentement à la main.",
+  "Enter to finish · Esc to cancel": "Entrée pour terminer · Échap pour annuler"
 }

@@ -855,7 +855,7 @@
   "Media key shortcuts require Accessibility access. Enable it for Kiri in System Settings.": "Media key shortcuts require Accessibility access. Enable it for AzuMeowSnap in System Settings.",
   "Scrolling Screenshot": "Scrolling Screenshot",
   "Scroll up or down": "Scroll up or down",
-  "Return to captured content to continue.": "Return to captured content to continue.",
+  "Return to captured content to continue.": "Can't match this view to what was captured (you may have scrolled too fast). Scroll back up a little, then scroll down slowly.",
   "Finishing capture…": "Finishing capture…",
   "Could not finish scrolling capture. Try again.": "Could not finish scrolling capture. Try again.",
   "Capture limit reached.": "Capture limit reached.",
@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Could not save GIF: %@",
   "Library changed during GIF conversion.": "Library changed during GIF conversion.",
   "Only recordings with a known duration can be converted to GIF.": "Only recordings with a known duration can be converted to GIF.",
-  "The screenshot changed after the editor opened.": "The screenshot changed after the editor opened."
+  "The screenshot changed after the editor opened.": "The screenshot changed after the editor opened.",
+  "Scrolling down automatically…": "Scrolling down automatically…",
+  "Auto scroll": "Auto scroll",
+  "It stops and saves by itself at the end.": "It stops and saves by itself at the end.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.",
+  "Move the mouse into the frame": "Move the mouse into the frame",
+  "Scroll down slowly with the mouse wheel": "Scroll down slowly with the mouse wheel",
+  "When you reach the end, choose Done or press Enter": "When you reach the end, choose Done or press Enter",
+  "Stitched %d parts · %d px tall": "Parts stitched: %d · Height: %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "This window didn't respond to auto scroll. Put the mouse over the part that scrolls and scroll by hand.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.",
+  "Enter to finish · Esc to cancel": "Enter to finish · Esc to cancel"
 }

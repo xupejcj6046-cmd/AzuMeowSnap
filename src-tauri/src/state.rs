@@ -1389,6 +1389,42 @@ pub(crate) fn save_preference_at(
     Ok(())
 }
 
+/// 捲動截圖預設由喵截自己往下捲（12/25 接手 ShareX 的用法）。
+pub fn scroll_auto_path(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("azu-scroll-auto.json")
+}
+
+/// Only a saved `false` turns automatic scrolling off; a missing or
+/// unreadable file keeps the default.
+pub fn load_scroll_auto(app: &AppHandle) -> bool {
+    parse_scroll_auto(std::fs::read(scroll_auto_path(app)).ok().as_deref())
+}
+
+pub(crate) fn parse_scroll_auto(data: Option<&[u8]>) -> bool {
+    data.and_then(|data| serde_json::from_slice::<bool>(data).ok()).unwrap_or(true)
+}
+
+pub fn save_scroll_auto(app: &AppHandle, on: bool) -> std::io::Result<()> {
+    save_preference_at(&scroll_auto_path(app), &on)
+}
+
+#[cfg(test)]
+mod scroll_auto_tests {
+    #[test]
+    fn automatic_scrolling_stays_on_unless_false_was_saved() {
+        use super::parse_scroll_auto as parse;
+        assert!(parse(None), "no file yet: automatic, like ShareX");
+        assert!(parse(Some(b"true")));
+        assert!(!parse(Some(b"false")));
+        for broken in [&b""[..], b"0", b"\"false\"", b"null", b"{}", b"\xff"] {
+            assert!(parse(Some(broken)), "{broken:?}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod screenshot_cursor_tests {
     #[test]

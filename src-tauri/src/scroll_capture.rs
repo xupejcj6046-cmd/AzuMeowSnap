@@ -1,7 +1,7 @@
 //! Session ownership for continuous, user-driven scrolling screenshots.
 //! Raw frames, stitching and PNG previews run independently of the UI thread.
 use std::io::Cursor;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,6 +14,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutSt
 use crate::capture::scroll::{self, ScrollSource};
 use crate::capture::scroll_frames::ScrollFrame;
 use crate::commands::RectDto;
+use crate::core::auto_scroll::{self, AutoScroll};
 use crate::core::geometry::Rect;
 use crate::core::scroll_document::{ScrollDocument, ScrollUpdate};
 use crate::platform::{self, TransientWindowRole};
@@ -26,6 +27,29 @@ const SAVE_FAILED: &str = "Could not save scrolling capture. Try again.";
 const INACTIVE: &str = "This scrolling capture is no longer active.";
 const SOURCE_FAILED: &str = "Scrolling capture stopped. Save the captured area or cancel.";
 const PIN_PARTIAL: &str = "Save the captured area first, then pin it from the completion preview.";
+// 12/25：沒捲到就按完成，不再默默存一張只有框選那一格的圖。
+const NOT_SCROLLED: &str =
+    "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.";
+const AUTO_MOUSE_MOVED: &str =
+    "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.";
+const AUTO_NO_MOTION: &str =
+    "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.";
+const AUTO_LOST: &str =
+    "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.";
+const FINISHING: &str = "Scrolling capture is already finishing.";
+const KEEP_STILL: &str = "Stop scrolling briefly, then choose Done.";
+const NOTHING_CAPTURED: &str = "No scrolling content has been captured yet.";
+
+/// Done pressed with Enter has no panel request to report to: show the
+/// reason in the panel instead. Only fixed, translated sentences are shown.
+fn notice_for(message: &str) -> Option<&'static str> {
+    [
+        NOT_SCROLLED, RECONNECT, SAVE_FAILED, SOURCE_FAILED, FINISHING, KEEP_STILL,
+        NOTHING_CAPTURED,
+    ]
+    .into_iter()
+    .find(|known| message.contains(known))
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StartupStage {
@@ -190,9 +214,33 @@ struct Session {
     panel_showable: AtomicBool,
     closing: AtomicBool,
     cleanup_complete: AtomicBool,
+    /// 自動捲動：這個平台做得到才會是 true。
+    auto_supported: bool,
+    /// 目前這一次要不要自動捲；使用者動滑鼠會先關掉，不改存下來的偏好。
+    auto: AtomicBool,
+    /// 每次切換加一，讓捲動的那條線從頭開始（重新放游標、重新計算步數）。
+    auto_generation: AtomicU64,
 }
 
 impl Session {
+    fn set_auto(&self, on: bool) {
+        let on = on && self.auto_supported;
+        self.auto.store(on, Ordering::Release);
+        self.auto_generation.fetch_add(1, Ordering::AcqRel);
+        let mut status = self.status.lock().unwrap();
+        status.auto_scroll = on;
+        status.notice = None;
+    }
+
+    /// 自動捲動停下來，交給使用者自己捲，並在面板上說原因。
+    fn pause_auto(&self, notice: &'static str) {
+        self.auto.store(false, Ordering::Release);
+        self.auto_generation.fetch_add(1, Ordering::AcqRel);
+        let mut status = self.status.lock().unwrap();
+        status.auto_scroll = false;
+        status.notice = Some(notice);
+    }
+
     #[cfg(any(windows, test))]
     fn prepare_windows_region_guide(
         &self,
@@ -291,7 +339,7 @@ impl Requests {
             return Err(INACTIVE.into());
         }
         if self.saving || self.finishing {
-            return Err("Scrolling capture is already finishing.".into());
+            return Err(FINISHING.into());
         }
         if request.allow_partial && request.destination == CompletionDestination::Pin {
             return Err(PIN_PARTIAL.into());
@@ -322,6 +370,12 @@ pub struct ScrollStatus {
     content_origin: i64,
     can_save_partial: bool,
     message: Option<&'static str>,
+    /// 真的接上去的段數（往上或往下長出新內容的次數）。
+    segments: u32,
+    auto_scroll: bool,
+    auto_supported: bool,
+    /// 要使用者知道的事（自動捲動停了、還沒捲到等），接上新內容就清掉。
+    notice: Option<&'static str>,
 }
 /// One atomic native-pixel preview: its image and document coordinates must
 /// always move together, even when encoding lags behind the latest viewport.
@@ -352,6 +406,10 @@ impl ScrollStatus {
             content_origin: 0,
             can_save_partial: false,
             message: None,
+            segments: 0,
+            auto_scroll: false,
+            auto_supported: false,
+            notice: None,
         }
     }
 }
@@ -407,8 +465,11 @@ pub(crate) fn show_if_active(app: &AppHandle) -> bool {
     true
 }
 
-pub(crate) fn handle_escape(app: &AppHandle, shortcut: &Shortcut, event: ShortcutState) -> bool {
-    if *shortcut != Shortcut::new(None, Code::Escape) {
+/// Esc cancels and Enter finishes while a scrolling capture owns them.
+pub(crate) fn handle_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutState) -> bool {
+    let escape = *shortcut == Shortcut::new(None, Code::Escape);
+    let enter = *shortcut == Shortcut::new(None, Code::Enter);
+    if !escape && !enter {
         return false;
     }
     let Some(state) = app.try_state::<AppState>() else {
@@ -419,7 +480,20 @@ pub(crate) fn handle_escape(app: &AppHandle, shortcut: &Shortcut, event: Shortcu
         return false;
     };
     if event == ShortcutState::Pressed {
-        let _ = session.requests.lock().unwrap().cancel();
+        if escape {
+            let _ = session.requests.lock().unwrap().cancel();
+        } else if !session.closing.load(Ordering::Acquire) {
+            std::mem::drop(tauri::async_runtime::spawn(async move {
+                if let Err(error) =
+                    finish_session(Arc::clone(&session), false, CompletionDestination::Preview).await
+                {
+                    log::info!("[scroll] Enter did not finish: {error}");
+                    if let Some(notice) = notice_for(&error) {
+                        session.status.lock().unwrap().notice = Some(notice);
+                    }
+                }
+            }));
+        }
     }
     true
 }
@@ -457,6 +531,23 @@ pub fn scroll_capture_status(
     let session = owner(&window, &app, session_id)?;
     let result = session.status.lock().unwrap().clone();
     Ok(result)
+}
+
+/// The panel's 自動捲動 switch. It also becomes the next capture's default.
+#[tauri::command]
+pub fn set_scroll_capture_auto(
+    window: WebviewWindow,
+    app: AppHandle,
+    session_id: uuid::Uuid,
+    on: bool,
+) -> Result<bool, String> {
+    let session = owner(&window, &app, session_id)?;
+    session.set_auto(on);
+    if let Err(error) = crate::state::save_scroll_auto(&app, on) {
+        log::warn!("[scroll] could not remember automatic scrolling: {error}");
+    }
+    log::info!("[scroll] automatic scrolling {}", if on { "on" } else { "off" });
+    Ok(session.auto.load(Ordering::Acquire))
 }
 /// Physical coordinates submitted to the native window after clamping.
 /// Native position writes can apply after the command returns; only the
@@ -600,6 +691,11 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
     if !supported() {
         return Err("Scrolling capture is unavailable in this desktop session.".into());
     }
+    // Read monitors before taking the capture locks: the query may wait for
+    // the main thread, which must never wait on those locks in turn.
+    let monitors = app.available_monitors().unwrap_or_default();
+    let auto_supported = cfg!(windows);
+    let auto_on = auto_supported && crate::state::load_scroll_auto(&app);
     let (capture, frame, compact, control) = {
         let state = app.state::<AppState>();
         let _transition = state.library_transition.lock().unwrap();
@@ -621,8 +717,14 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         let pixels =
             scroll::pixel_region(&session.display, selection).map_err(|error| error.to_string())?;
         ScrollDocument::new(pixels.width, pixels.height).map_err(|error| error.to_string())?;
-        let (frame, compact) = panel_frame(
+        let work = local_work_area(
+            &monitors,
             session.display.screen_frame,
+            session.display.backing_scale,
+        );
+        let (frame, compact) = panel_frame_in(
+            session.display.screen_frame,
+            work,
             selection,
             cfg!(any(target_os = "macos", windows)),
         )
@@ -631,10 +733,22 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         })?;
         let screen = session.display.screen_frame;
         let session_id = uuid::Uuid::new_v4();
+        log::info!(
+            "[scroll] start selection={}x{} panel={}x{} at {},{} compact={compact} auto={auto_on}",
+            selection.width,
+            selection.height,
+            frame.width,
+            frame.height,
+            frame.x - screen.x,
+            frame.y - screen.y,
+        );
+        let mut status = ScrollStatus::new(session_id);
+        status.auto_scroll = auto_on;
+        status.auto_supported = auto_supported;
         let control = Arc::new(Session {
             id: session_id,
             requests: Mutex::new(Requests::default()),
-            status: Mutex::new(ScrollStatus::new(session_id)),
+            status: Mutex::new(status),
             window_labels: session
                 .overlay_labels
                 .iter()
@@ -645,6 +759,9 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
             panel_showable: AtomicBool::new(false),
             closing: AtomicBool::new(false),
             cleanup_complete: AtomicBool::new(false),
+            auto_supported,
+            auto: AtomicBool::new(auto_on),
+            auto_generation: AtomicU64::new(0),
             panel_geometry: PanelGeometry {
                 screen,
                 selection: Rect::new(
@@ -664,7 +781,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
     };
     crate::microphone::stop();
     crate::commands::invalidate_capture_resources(&app, &capture);
-    let mut owns_escape = false;
+    let mut owned = OwnedKeys::default();
     let setup = (|| -> Result<ScrollSource, StartupFailure> {
         if control.requests.lock().unwrap().cancelled {
             return Err(StartupFailure::cancelled());
@@ -674,7 +791,15 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
             app.global_shortcut()
                 .register(shortcut)
                 .map_err(|error| StartupFailure::new(StartupStage::EscapeRegistration, error))?;
-            owns_escape = true;
+            owned.escape = true;
+        }
+        // Enter is only a shortcut for Done: the button still works without it.
+        let enter = Shortcut::new(None, Code::Enter);
+        if !app.global_shortcut().is_registered(enter) {
+            match app.global_shortcut().register(enter) {
+                Ok(()) => owned.enter = true,
+                Err(error) => log::warn!("[scroll] could not register Enter for Done: {error}"),
+            }
         }
         // Resolve while the frozen overlay still holds the original stacking
         // order. Closing it or activating the pre-capture app can raise a
@@ -810,7 +935,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
     let source = match setup {
         Ok(source) => source,
         Err(error) => {
-            cleanup(&app, &control, &capture, owns_escape, None);
+            cleanup(&app, &control, &capture, owned, None);
             let cancelled = control.requests.lock().unwrap().cancelled;
             if let Some(message) = error.notice(cancelled) {
                 crate::state::emit_notice(&app, message.into(), "exclamationmark.triangle".into());
@@ -850,7 +975,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                 None
             }
         };
-        cleanup(&worker_app, &worker_control, &capture, owns_escape, preview);
+        cleanup(&worker_app, &worker_control, &capture, owned, preview);
     }));
     Ok(())
 }
@@ -865,6 +990,8 @@ struct Stitcher {
     last_captured_at: Option<Instant>,
     dropped: u64,
     detail_follows_top: bool,
+    /// 真的接上新內容的次數；0 表示只看過框選那一格。
+    segments: u32,
 }
 impl Stitcher {
     fn new(width: u32, height: u32) -> Result<Self, String> {
@@ -878,6 +1005,7 @@ impl Stitcher {
             last_captured_at: None,
             dropped: 0,
             detail_follows_top: true,
+            segments: 0,
         })
     }
     fn accept(&mut self, frame: ScrollFrame, session: &Session) -> Result<(), String> {
@@ -912,6 +1040,10 @@ impl Stitcher {
         self.limited = update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.
+        let grew = matches!(update, ScrollUpdate::Extended { top, bottom } if top > 0 || bottom > 0);
+        if grew {
+            self.segments += 1;
+        }
         match update {
             ScrollUpdate::Extended { top, bottom } if top > 0 || bottom > 0 => {
                 self.detail_follows_top = top > 0;
@@ -938,6 +1070,10 @@ impl Stitcher {
         (status.viewport_top, status.viewport_height) = self.document.viewport();
         status.frames = self.document.frame_count();
         status.revision = self.revision;
+        status.segments = self.segments;
+        if grew {
+            status.notice = None;
+        }
         if matches!(
             update,
             ScrollUpdate::Started | ScrollUpdate::Extended { .. } | ScrollUpdate::Reframed
@@ -983,6 +1119,240 @@ impl Stitcher {
     }
 }
 
+/// Turns 自動捲動 decisions into wheel input inside the selected frame.
+struct AutoDriver {
+    logic: AutoScroll,
+    generation: u64,
+    /// Where the cursor was when this run last sent the wheel. Any other
+    /// position means the user took the mouse back.
+    placed: Option<(i32, i32)>,
+    finishing: Option<mpsc::Receiver<Result<(), String>>>,
+}
+
+impl AutoDriver {
+    fn new() -> Self {
+        Self {
+            logic: AutoScroll::new(),
+            generation: u64::MAX,
+            placed: None,
+            finishing: None,
+        }
+    }
+
+    fn drive(&mut self, app: &AppHandle, session: &Session, stitcher: &Stitcher) {
+        if let Some(receive) = &self.finishing {
+            match receive.try_recv() {
+                Ok(Ok(())) | Err(mpsc::TryRecvError::Empty) => return,
+                Ok(Err(error)) => {
+                    self.finishing = None;
+                    log::info!("[scroll] automatic finish did not save: {error}");
+                    session.pause_auto(notice_for(&error).unwrap_or(AUTO_LOST));
+                    return;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.finishing = None;
+                    return;
+                }
+            }
+        }
+        let generation = session.auto_generation.load(Ordering::Acquire);
+        if generation != self.generation {
+            self.generation = generation;
+            self.logic = AutoScroll::new();
+            self.placed = None;
+        }
+        if !session.auto.load(Ordering::Acquire) {
+            return;
+        }
+        {
+            let requests = session.requests.lock().unwrap();
+            if requests.cancelled || requests.finishing || requests.saving {
+                return;
+            }
+        }
+        let origin = stitcher.document.origin();
+        let (_, height) = stitcher.document.dimensions();
+        let (viewport_top, viewport_height) = stitcher.document.viewport();
+        let observation = auto_scroll::Observation {
+            now: Instant::now(),
+            has_frame: stitcher.document.frame_count() > 0,
+            connected: stitcher.connected,
+            limited: stitcher.limited,
+            since_motion: stitcher.last_motion.elapsed(),
+            document_bottom: origin + i64::from(height),
+            viewport_top: origin + i64::from(viewport_top),
+            viewport_height,
+        };
+        match self.logic.next(observation) {
+            auto_scroll::Action::Wait => {}
+            auto_scroll::Action::Scroll(notches) => {
+                if !self.place_cursor(app, session) {
+                    return;
+                }
+                if !send_wheel(notches) {
+                    log::warn!("[scroll] Windows did not accept the wheel input");
+                    session.pause_auto(AUTO_NO_MOTION);
+                }
+            }
+            auto_scroll::Action::Finish => {
+                let (reply, receive) = mpsc::channel();
+                // At the length limit only the connected part can be saved,
+                // exactly like the panel's 儲存已擷取區域.
+                let accepted = session.requests.lock().unwrap().finish(FinishRequest {
+                    since: Instant::now(),
+                    allow_partial: stitcher.limited,
+                    destination: CompletionDestination::Preview,
+                    reply,
+                });
+                match accepted {
+                    Ok(()) => {
+                        session.status.lock().unwrap().phase = "finishing";
+                        self.finishing = Some(receive);
+                        log::info!(
+                            "[scroll] automatic scrolling reached the end after {} steps",
+                            self.logic.steps()
+                        );
+                    }
+                    Err(error) => log::info!("[scroll] automatic finish skipped: {error}"),
+                }
+            }
+            auto_scroll::Action::Pause(reason) => {
+                log::info!(
+                    "[scroll] automatic scrolling paused: {reason:?} after {} steps",
+                    self.logic.steps()
+                );
+                session.pause_auto(match reason {
+                    auto_scroll::Pause::NoMotion => AUTO_NO_MOTION,
+                    auto_scroll::Pause::Lost => AUTO_LOST,
+                });
+            }
+        }
+    }
+
+    /// The wheel goes to the window under the cursor. Put the cursor inside
+    /// the frame (never on the panel) once; afterwards, a moved cursor means
+    /// the user wants to scroll by hand.
+    #[cfg(windows)]
+    fn place_cursor(&mut self, app: &AppHandle, session: &Session) -> bool {
+        let Some(cursor) = platform::windows::cursor_position() else {
+            return false;
+        };
+        if let Some(placed) = self.placed {
+            // A hand resting on the mouse jitters a few pixels; only a real
+            // move means the user wants to take over.
+            if (cursor.0 - placed.0).abs() + (cursor.1 - placed.1).abs() > 30 {
+                log::info!("[scroll] automatic scrolling paused: the mouse moved");
+                session.pause_auto(AUTO_MOUSE_MOVED);
+                return false;
+            }
+            return true;
+        }
+        let geometry = session.panel_geometry;
+        let selection = physical_rect(geometry.selection, geometry.backing_scale);
+        let panel = app.get_webview_window(PANEL).and_then(|window| {
+            let position = window.outer_position().ok()?;
+            let size = window.outer_size().ok()?;
+            Some(PixelRect {
+                left: position.x,
+                top: position.y,
+                right: position.x.saturating_add(size.width as i32),
+                bottom: position.y.saturating_add(size.height as i32),
+            })
+        });
+        if !wheel_point_usable(selection, panel, cursor) {
+            let Some(point) = wheel_point(selection, panel) else {
+                session.pause_auto(AUTO_NO_MOTION);
+                return false;
+            };
+            platform::windows::set_cursor_position(point.0, point.1);
+        }
+        self.placed = platform::windows::cursor_position();
+        self.placed.is_some()
+    }
+
+    #[cfg(not(windows))]
+    fn place_cursor(&mut self, _app: &AppHandle, session: &Session) -> bool {
+        session.pause_auto(AUTO_NO_MOTION);
+        false
+    }
+}
+
+#[cfg(windows)]
+fn send_wheel(notches: i32) -> bool {
+    platform::windows::send_mouse_wheel(notches)
+}
+
+#[cfg(not(windows))]
+fn send_wheel(_notches: i32) -> bool {
+    false
+}
+
+/// Virtual-desktop physical pixels, right/bottom exclusive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PixelRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+impl PixelRect {
+    fn contains(self, (x, y): (i32, i32)) -> bool {
+        x >= self.left && x < self.right && y >= self.top && y < self.bottom
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn physical_rect(rect: Rect, scale: f64) -> PixelRect {
+    PixelRect {
+        left: (rect.x * scale).ceil() as i32,
+        top: (rect.y * scale).ceil() as i32,
+        right: ((rect.x + rect.width) * scale).floor() as i32,
+        bottom: ((rect.y + rect.height) * scale).floor() as i32,
+    }
+}
+
+/// Keep a margin from the frame and the panel so a hover outline or the
+/// panel's own scroll area never receives the wheel.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wheel_point_usable(selection: PixelRect, panel: Option<PixelRect>, point: (i32, i32)) -> bool {
+    const MARGIN: i32 = 8;
+    let inner = PixelRect {
+        left: selection.left + MARGIN,
+        top: selection.top + MARGIN,
+        right: selection.right - MARGIN,
+        bottom: selection.bottom - MARGIN,
+    };
+    inner.contains(point)
+        && !panel.is_some_and(|panel| {
+            PixelRect {
+                left: panel.left - MARGIN,
+                top: panel.top - MARGIN,
+                right: panel.right + MARGIN,
+                bottom: panel.bottom + MARGIN,
+            }
+            .contains(point)
+        })
+}
+
+/// The frame's centre, or the centre of the largest part beside the panel.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wheel_point(selection: PixelRect, panel: Option<PixelRect>) -> Option<(i32, i32)> {
+    let centre = |rect: PixelRect| ((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+    let mut candidates = vec![centre(selection)];
+    if let Some(panel) = panel {
+        candidates.extend([
+            centre(PixelRect { right: panel.left.min(selection.right), ..selection }),
+            centre(PixelRect { left: panel.right.max(selection.left), ..selection }),
+            centre(PixelRect { bottom: panel.top.min(selection.bottom), ..selection }),
+            centre(PixelRect { top: panel.bottom.max(selection.top), ..selection }),
+        ]);
+    }
+    candidates
+        .into_iter()
+        .find(|point| wheel_point_usable(selection, panel, *point))
+}
+
 fn run(
     app: &AppHandle,
     session: &Arc<Session>,
@@ -991,6 +1361,7 @@ fn run(
     source: &mut ScrollSource,
 ) -> Option<CompletedCapture> {
     let mut stitcher = Stitcher::new(source.width, source.height).ok()?;
+    let mut auto = AutoDriver::new();
     let preview = preview_worker(Arc::clone(session));
     let mut last_preview = Instant::now() - Duration::from_secs(1);
     let mut detail_key = None;
@@ -1097,6 +1468,9 @@ fn run(
             }
             last_preview = Instant::now();
         }
+        if !frozen {
+            auto.drive(app, session, &stitcher);
+        }
         let request = {
             let mut requests = session.requests.lock().unwrap();
             let ready = requests.finish.as_ref().is_some_and(|request| {
@@ -1127,7 +1501,23 @@ fn run(
             session.requests.lock().unwrap().finish_failed();
             let _ = request
                 .reply
-                .send(Err("Stop scrolling briefly, then choose Done.".into()));
+                .send(Err(KEEP_STILL.into()));
+            continue;
+        }
+        if !frozen && !request.allow_partial && stitcher.segments == 0 {
+            // Only the selected frame was seen. Saving it would look like a
+            // scrolling capture that silently did nothing.
+            log::info!(
+                "[scroll] Done refused: nothing stitched yet (frames={})",
+                stitcher.document.frame_count()
+            );
+            {
+                let mut status = session.status.lock().unwrap();
+                stitcher.set_phase(&mut status);
+                status.notice = Some(NOT_SCROLLED);
+            }
+            session.requests.lock().unwrap().finish_failed();
+            let _ = request.reply.send(Err(NOT_SCROLLED.into()));
             continue;
         }
         if !frozen {
@@ -1198,7 +1588,7 @@ fn run(
             session.requests.lock().unwrap().finish_failed();
             let _ = request
                 .reply
-                .send(Err("No scrolling content has been captured yet.".into()));
+                .send(Err(NOTHING_CAPTURED.into()));
             continue;
         };
         {
@@ -1211,6 +1601,14 @@ fn run(
         }
         session.status.lock().unwrap().phase = "saving";
         let size = image.dimensions();
+        log::info!(
+            "[scroll] saving {}x{} segments={} frames={} partial={}",
+            size.0,
+            size.1,
+            stitcher.segments,
+            stitcher.document.frame_count(),
+            request.allow_partial
+        );
         let result = encode(image)
             .and_then(|png| crate::commands::save_scroll_capture(app, capture, &png, size));
         match result {
@@ -1430,18 +1828,30 @@ fn completion_after_teardown(
     completed
 }
 
+/// Global keys this session registered itself and must give back.
+#[derive(Clone, Copy, Default)]
+struct OwnedKeys {
+    escape: bool,
+    enter: bool,
+}
+
 fn cleanup(
     app: &AppHandle,
     session: &Session,
     capture: &CaptureSession,
-    owns_escape: bool,
+    owned: OwnedKeys,
     completion: Option<CompletedCapture>,
 ) {
     session.closing.store(true, Ordering::Release);
-    if owns_escape {
+    if owned.escape {
         let _ = app
             .global_shortcut()
             .unregister(Shortcut::new(None, Code::Escape));
+    }
+    if owned.enter {
+        let _ = app
+            .global_shortcut()
+            .unregister(Shortcut::new(None, Code::Enter));
     }
     let labels = session.window_labels.clone();
     let monitor = ui(app, move |app| {
@@ -1668,15 +2078,98 @@ fn panel_position(
     .map(|(x, y)| (x as i32, y as i32))
 }
 
+/// The monitor's usable area (without the taskbar), in the selection's
+/// screen-relative coordinates. Unknown monitors use the whole screen.
+fn local_work_area(monitors: &[tauri::Monitor], screen: Rect, backing_scale: f64) -> Rect {
+    monitors
+        .iter()
+        .find(|monitor| {
+            let position = monitor.position();
+            let size = monitor.size();
+            crate::core::recording_controls::monitor_contains_screen(
+                screen,
+                backing_scale,
+                Rect::new(
+                    f64::from(position.x),
+                    f64::from(position.y),
+                    f64::from(size.width),
+                    f64::from(size.height),
+                ),
+                monitor.scale_factor(),
+            )
+        })
+        .map(|monitor| {
+            let area = monitor.work_area();
+            let scale = monitor.scale_factor().max(1.0);
+            work_in_screen(
+                screen,
+                Rect::new(
+                    f64::from(area.position.x) / scale,
+                    f64::from(area.position.y) / scale,
+                    f64::from(area.size.width) / scale,
+                    f64::from(area.size.height) / scale,
+                ),
+            )
+        })
+        .unwrap_or(Rect::new(0.0, 0.0, screen.width, screen.height))
+}
+
+/// Clip a global work area to the screen and make it screen-relative.
+fn work_in_screen(screen: Rect, work: Rect) -> Rect {
+    let full = Rect::new(0.0, 0.0, screen.width, screen.height);
+    // f64::max/min silently drop NaN, so reject unusable input first.
+    if ![work.x, work.y, work.width, work.height]
+        .into_iter()
+        .all(f64::is_finite)
+    {
+        return full;
+    }
+    let left = (work.x - screen.x).max(0.0);
+    let top = (work.y - screen.y).max(0.0);
+    let right = (work.x + work.width - screen.x).min(screen.width);
+    let bottom = (work.y + work.height - screen.y).min(screen.height);
+    if ![left, top, right, bottom].into_iter().all(f64::is_finite)
+        || right - left < 1.0
+        || bottom - top < 1.0
+    {
+        return full;
+    }
+    Rect::new(left, top, right - left, bottom - top)
+}
+
+#[cfg(test)]
+fn panel_frame(screen: Rect, selection: Rect, allow_inside: bool) -> Option<(Rect, bool)> {
+    panel_frame_in(
+        screen,
+        Rect::new(0.0, 0.0, screen.width, screen.height),
+        selection,
+        allow_inside,
+    )
+}
+
 /// Prefer a preview outside the selected content, then compact controls.
 /// Native window exclusion permits an inside fallback; X11 must leave room.
-fn panel_frame(screen: Rect, selection: Rect, allow_inside: bool) -> Option<(Rect, bool)> {
+/// Every panel stays inside the work area, so the taskbar never covers it.
+/// 12/25：選最大化視窗時（外面沒空間），框裡也放有預覽的面板，不再只給
+/// 右下角一條沒有預覽、還被工作列壓住的小控制列。
+fn panel_frame_in(
+    screen: Rect,
+    work: Rect,
+    selection: Rect,
+    allow_inside: bool,
+) -> Option<(Rect, bool)> {
     const GAP: f64 = 10.0;
-    for (width, height, compact) in [
+    const SIZES: [(f64, f64, bool); 3] = [
         (320.0, 400.0, false),
         (280.0, 360.0, false),
         (220.0, 76.0, true),
-    ] {
+    ];
+    let work = work_in_screen(
+        Rect::new(0.0, 0.0, screen.width, screen.height),
+        work,
+    );
+    let (work_right, work_bottom) = (work.x + work.width, work.y + work.height);
+    for (width, height, compact) in SIZES {
         let candidates = [
             (selection.x + selection.width + GAP, selection.y),
             (selection.x - width - GAP, selection.y),
@@ -1684,10 +2177,10 @@ fn panel_frame(screen: Rect, selection: Rect, allow_inside: bool) -> Option<(Rec
             (selection.x, selection.y - height - GAP),
         ];
         for (x, y) in candidates {
-            let x = x.clamp(0.0, (screen.width - width).max(0.0));
-            let y = y.clamp(0.0, (screen.height - height).max(0.0));
-            if width <= screen.width
-                && height <= screen.height
+            let x = x.clamp(work.x, (work_right - width).max(work.x));
+            let y = y.clamp(work.y, (work_bottom - height).max(work.y));
+            if width <= work.width
+                && height <= work.height
                 && (x + width + GAP <= selection.x
                     || x >= selection.x + selection.width + GAP
                     || y + height + GAP <= selection.y
@@ -1700,16 +2193,20 @@ fn panel_frame(screen: Rect, selection: Rect, allow_inside: bool) -> Option<(Rec
             }
         }
     }
-    if allow_inside && screen.width >= 240.0 && screen.height >= 96.0 {
-        return Some((
-            Rect::new(
-                screen.x + screen.width - 230.0,
-                screen.y + screen.height - 86.0,
-                220.0,
-                76.0,
-            ),
-            true,
-        ));
+    if allow_inside {
+        for (width, height, compact) in SIZES {
+            if width + GAP * 2.0 <= work.width && height + GAP * 2.0 <= work.height {
+                return Some((
+                    Rect::new(
+                        screen.x + work_right - width - GAP,
+                        screen.y + work_bottom - height - GAP,
+                        width,
+                        height,
+                    ),
+                    compact,
+                ));
+            }
+        }
     }
     None
 }
@@ -1851,6 +2348,9 @@ mod tests {
             panel_showable: AtomicBool::new(false),
             closing: AtomicBool::new(false),
             cleanup_complete: AtomicBool::new(false),
+            auto_supported: false,
+            auto: AtomicBool::new(false),
+            auto_generation: AtomicU64::new(0),
         })
     }
 
@@ -2183,21 +2683,126 @@ mod tests {
     }
     #[test]
     fn full_display_controls_require_exclusion_and_fit_the_display() {
-        for screen in [
-            Rect::new(-1400.0, -200.0, 1400.0, 900.0),
-            Rect::new(1920.0, 300.0, 240.0, 96.0),
+        // 12/25: a full-display selection keeps the preview panel when it
+        // fits; only a display too small for it falls back to compact controls.
+        for (screen, size, expect_compact) in [
+            (Rect::new(-1400.0, -200.0, 1400.0, 900.0), (320.0, 400.0), false),
+            (Rect::new(1920.0, 300.0, 240.0, 96.0), (220.0, 76.0), true),
         ] {
             let selection = Rect::new(0.0, 0.0, screen.width, screen.height);
             // X11 has no native control exclusion and must fail safely.
             assert!(panel_frame(screen, selection, false).is_none());
-            // SCK/WGC may use capture-excluded compact controls inside a
+            // SCK/WGC may use capture-excluded controls inside a
             // full-display selection, including at negative desktop origins.
             let (panel, compact) = panel_frame(screen, selection, true).unwrap();
-            assert!(compact);
+            assert_eq!(compact, expect_compact);
+            assert_eq!((panel.width, panel.height), size);
             assert!(panel.x >= screen.x && panel.y >= screen.y);
             assert!(panel.x + panel.width <= screen.x + screen.width);
             assert!(panel.y + panel.height <= screen.y + screen.height);
         }
+    }
+
+    #[test]
+    fn a_maximized_window_gets_the_preview_panel_above_the_taskbar() {
+        // 使用者 12/25 的情況：1920×1080 螢幕、工作列 48 px、選最大化的視窗。
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let work = Rect::new(0.0, 0.0, 1920.0, 1032.0);
+        let selection = Rect::new(0.0, 0.0, 1920.0, 1032.0);
+        let (panel, compact) = panel_frame_in(screen, work, selection, true).unwrap();
+        assert!(!compact, "the preview must be shown");
+        assert_eq!((panel.width, panel.height), (320.0, 400.0));
+        assert!(panel.y + panel.height <= 1032.0, "never under the taskbar: {panel:?}");
+        assert!(panel.x + panel.width <= 1920.0);
+        // A smaller frame still gets the panel outside it, inside the work area.
+        let (outside, compact) =
+            panel_frame_in(screen, work, Rect::new(400.0, 500.0, 800.0, 520.0), true).unwrap();
+        assert!(!compact);
+        assert_eq!(outside.x, 1210.0, "right of the frame");
+        assert!(outside.y + outside.height <= 1032.0, "{outside:?}");
+        // A taskbar on the left keeps the inside panel to its right.
+        let left_bar = Rect::new(60.0, 0.0, 1860.0, 1080.0);
+        let (panel, _) =
+            panel_frame_in(screen, left_bar, Rect::new(60.0, 0.0, 1860.0, 1080.0), true).unwrap();
+        assert!(panel.x >= 60.0);
+    }
+
+    #[test]
+    fn the_work_area_is_clipped_to_the_screen_or_ignored_when_unusable() {
+        let screen = Rect::new(-1920.0, 0.0, 1920.0, 1080.0);
+        assert_eq!(
+            work_in_screen(screen, Rect::new(-1920.0, 0.0, 1920.0, 1040.0)),
+            Rect::new(0.0, 0.0, 1920.0, 1040.0)
+        );
+        assert_eq!(
+            work_in_screen(screen, Rect::new(-2000.0, -50.0, 4000.0, 2000.0)),
+            Rect::new(0.0, 0.0, 1920.0, 1080.0)
+        );
+        for broken in [
+            Rect::new(0.0, 0.0, 1920.0, 1080.0),
+            Rect::new(-1920.0, 0.0, 0.0, 1080.0),
+            Rect::new(f64::NAN, 0.0, 10.0, 10.0),
+        ] {
+            assert_eq!(work_in_screen(screen, broken), Rect::new(0.0, 0.0, 1920.0, 1080.0));
+        }
+    }
+
+    #[test]
+    fn automatic_wheel_input_targets_the_frame_and_never_the_panel() {
+        let selection = PixelRect { left: 0, top: 0, right: 1920, bottom: 1032 };
+        assert_eq!(wheel_point(selection, None), Some((960, 516)));
+        // The panel sits over the centre: use the part of the frame beside it.
+        let panel = PixelRect { left: 800, top: 300, right: 1120, bottom: 700 };
+        let point = wheel_point(selection, Some(panel)).unwrap();
+        assert!(wheel_point_usable(selection, Some(panel), point));
+        assert!(!panel.contains(point));
+        assert_eq!(point, (400, 516));
+        // On the frame's edge or the panel, the cursor must be moved first.
+        assert!(!wheel_point_usable(selection, Some(panel), (2, 516)));
+        assert!(!wheel_point_usable(selection, Some(panel), (900, 500)));
+        assert!(!wheel_point_usable(selection, Some(panel), (1125, 500)), "panel margin");
+        assert!(wheel_point_usable(selection, Some(panel), (1500, 500)));
+        // A frame fully covered by the panel has no point for the wheel.
+        let tiny = PixelRect { left: 10, top: 10, right: 30, bottom: 30 };
+        assert_eq!(wheel_point(tiny, Some(PixelRect { left: 0, top: 0, right: 40, bottom: 40 })), None);
+        assert_eq!(
+            physical_rect(Rect::new(-960.0, 10.25, 100.0, 50.0), 1.5),
+            PixelRect { left: -1440, top: 16, right: -1290, bottom: 90 }
+        );
+    }
+
+    #[test]
+    fn enter_refusals_show_fixed_sentences_only() {
+        assert_eq!(notice_for(NOT_SCROLLED), Some(NOT_SCROLLED));
+        assert_eq!(notice_for(&format!("x {RECONNECT}")), Some(RECONNECT));
+        assert_eq!(notice_for(KEEP_STILL), Some(KEEP_STILL));
+        assert_eq!(notice_for("os error 5"), None);
+        assert_eq!(notice_for(INACTIVE), None, "a closed session has no panel to show it");
+    }
+
+    #[test]
+    fn panel_switch_and_pause_update_the_status_and_restart_the_scroller() {
+        let mut session = Arc::into_inner(lifecycle_session()).unwrap();
+        session.auto_supported = true;
+        session.set_auto(true);
+        assert!(session.auto.load(Ordering::Acquire));
+        assert!(session.status.lock().unwrap().auto_scroll);
+        let generation = session.auto_generation.load(Ordering::Acquire);
+        session.pause_auto(AUTO_MOUSE_MOVED);
+        assert!(!session.auto.load(Ordering::Acquire));
+        assert!(session.auto_generation.load(Ordering::Acquire) > generation);
+        {
+            let status = session.status.lock().unwrap();
+            assert!(!status.auto_scroll);
+            assert_eq!(status.notice, Some(AUTO_MOUSE_MOVED));
+        }
+        session.set_auto(true);
+        assert_eq!(session.status.lock().unwrap().notice, None, "turning it back on clears the reason");
+        // A platform without automatic scrolling can never turn it on.
+        session.auto_supported = false;
+        session.set_auto(true);
+        assert!(!session.auto.load(Ordering::Acquire));
+        assert!(!session.status.lock().unwrap().auto_scroll);
     }
 
     #[test]
@@ -2438,6 +3043,9 @@ mod tests {
             panel_showable: AtomicBool::new(false),
             closing: AtomicBool::new(false),
             cleanup_complete: AtomicBool::new(false),
+            auto_supported: false,
+            auto: AtomicBool::new(false),
+            auto_generation: AtomicU64::new(0),
         };
         let mut stitcher = Stitcher::new(32, 64).unwrap();
         assert!(!stitcher.first_frame_timed_out(Duration::from_secs(8)));
@@ -2483,6 +3091,9 @@ mod tests {
             panel_showable: AtomicBool::new(false),
             closing: AtomicBool::new(false),
             cleanup_complete: AtomicBool::new(false),
+            auto_supported: false,
+            auto: AtomicBool::new(false),
+            auto_generation: AtomicU64::new(0),
         };
         let page = RgbaImage::from_fn(192, 900, |x, y| {
             let mut value = (u64::from(y) + 1).wrapping_mul(0x9e37_79b9);
@@ -2519,7 +3130,10 @@ mod tests {
         };
         let mut stitcher = Stitcher::new(192, 240).unwrap();
         stitcher.accept(frame_at(300, 1), &session).unwrap();
+        assert_eq!(stitcher.segments, 0, "the first frame alone is not a scrolling capture");
         stitcher.accept(frame_at(420, 2), &session).unwrap();
+        assert_eq!(stitcher.segments, 1);
+        assert_eq!(session.status.lock().unwrap().segments, 1);
         assert_eq!(stitcher.revision, 2);
         assert!(!stitcher.detail_follows_top);
         stitcher.accept(frame_at(360, 3), &session).unwrap();
@@ -2543,14 +3157,18 @@ mod tests {
             .unwrap();
         assert!(!stitcher.connected);
         assert_eq!(stitcher.revision, 2);
+        assert_eq!(stitcher.segments, 1, "revisits and unmatched views add nothing");
         assert_eq!(stitcher.document.viewport(), accepted_viewport);
         assert_eq!(
             stitcher.document.preview_region(0, 0, 192, 360).unwrap(),
             accepted
         );
+        session.status.lock().unwrap().notice = Some(NOT_SCROLLED);
         stitcher.accept(frame_at(180, 5), &session).unwrap();
         assert!(stitcher.connected);
         assert_eq!(stitcher.revision, 3);
+        assert_eq!(stitcher.segments, 2, "growing upward is a segment too");
+        assert_eq!(session.status.lock().unwrap().notice, None, "new content clears the reason");
         assert_eq!(session.status.lock().unwrap().content_origin, -120);
         assert_eq!(
             stitcher.document.preview_region(0, 0, 192, 480).unwrap(),

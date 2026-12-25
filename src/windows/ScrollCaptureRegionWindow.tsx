@@ -50,7 +50,7 @@ export function ScrollCaptureRegionWindow(selection: Selection) {
       <div key={`border-${index}`} className="kiri-scroll-region__border" style={style} />)}
     {hintTop !== null && hintWidth > 0 && <div className="kiri-scroll-region__hint-slot"
       style={{ left: hintLeft, top: hintTop, width: hintWidth, height: 28 }}>
-      <span className="kiri-scroll-region__hint">{t("Scroll up or down")}</span>
+      <span className="kiri-scroll-region__hint">{t("Enter to finish · Esc to cancel")}</span>
     </div>}
   </div>;
 }

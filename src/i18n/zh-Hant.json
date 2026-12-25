@@ -855,7 +855,7 @@
   "Media key shortcuts require Accessibility access. Enable it for Kiri in System Settings.": "媒體鍵快速鍵需要輔助使用權限。請在系統設定中為阿梓喵截開啟。",
   "Scrolling Screenshot": "捲動截圖",
   "Scroll up or down": "上下捲動即可",
-  "Return to captured content to continue.": "捲回已擷取的內容即可繼續。",
+  "Return to captured content to continue.": "跟已拼好的內容接不起來（可能捲太快）。請往回捲一點，再慢慢往下捲。",
   "Finishing capture…": "正在完成截圖…",
   "Could not finish scrolling capture. Try again.": "無法完成捲動截圖，請重試。",
   "Capture limit reached.": "已達到截圖長度上限。",
@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "無法儲存 GIF：%@",
   "Library changed during GIF conversion.": "轉成 GIF 時素材庫有變動。",
   "Only recordings with a known duration can be converted to GIF.": "只有長度確定的錄影才能轉成 GIF。",
-  "The screenshot changed after the editor opened.": "編輯器開啟後，這張截圖有變動。"
+  "The screenshot changed after the editor opened.": "編輯器開啟後，這張截圖有變動。",
+  "Scrolling down automatically…": "正在自動往下捲…",
+  "Auto scroll": "自動捲動",
+  "It stops and saves by itself at the end.": "捲到底會自己停下來存好。",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "想停在這裡就按「完成」或 Enter；動到滑鼠會改成自己捲。",
+  "Move the mouse into the frame": "把滑鼠移到框裡",
+  "Scroll down slowly with the mouse wheel": "用滾輪慢慢往下捲",
+  "When you reach the end, choose Done or press Enter": "捲完按「完成」或 Enter",
+  "Stitched %d parts · %d px tall": "已拼接 %d 段／長度 %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "還沒偵測到捲動。請把滑鼠移到框裡，用滾輪慢慢往下捲。",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "你動了滑鼠，自動捲動先停了。可以自己捲，或再打開「自動捲動」。",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "這個視窗沒有反應，自動捲動捲不動。請把滑鼠移到會捲動的地方，自己用滾輪捲。",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "自動捲動接不上畫面。請往回捲一點，再自己慢慢往下捲。",
+  "Enter to finish · Esc to cancel": "Enter 完成・Esc 取消"
 }

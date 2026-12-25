@@ -1102,5 +1102,18 @@
   "Could not save GIF: %@": "Не вдалося зберегти GIF: %@",
   "Library changed during GIF conversion.": "Бібліотека змінилася під час перетворення на GIF.",
   "Only recordings with a known duration can be converted to GIF.": "На GIF можна перетворити лише записи з відомою тривалістю.",
-  "The screenshot changed after the editor opened.": "Знімок екрана змінився після відкриття редактора."
+  "The screenshot changed after the editor opened.": "Знімок екрана змінився після відкриття редактора.",
+  "Scrolling down automatically…": "Автоматичне прокручування вниз…",
+  "Auto scroll": "Автопрокручування",
+  "It stops and saves by itself at the end.": "Наприкінці воно зупиниться й збереже знімок саме.",
+  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.": "Щоб зупинитися тут, виберіть «Готово» або натисніть Enter. Якщо поворухнути мишею, прокручування стане ручним.",
+  "Move the mouse into the frame": "Наведіть мишу на рамку",
+  "Scroll down slowly with the mouse wheel": "Повільно прокручуйте вниз коліщатком миші",
+  "When you reach the end, choose Done or press Enter": "Наприкінці виберіть «Готово» або натисніть Enter",
+  "Stitched %d parts · %d px tall": "Склеєно частин: %d · висота %d px",
+  "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.": "Прокручування ще не виявлено. Наведіть мишу на рамку й повільно прокручуйте вниз.",
+  "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Автопрокручування зупинено: миша зрушила. Прокручуйте вручну або знову ввімкніть автопрокручування.",
+  "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Це вікно не відреагувало на автопрокручування. Наведіть мишу на частину, що прокручується, і прокручуйте вручну.",
+  "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Автопрокручування загубило місце. Прокрутіть трохи вгору, а потім повільно вниз вручну.",
+  "Enter to finish · Esc to cancel": "Enter — завершити · Esc — скасувати"
 }
