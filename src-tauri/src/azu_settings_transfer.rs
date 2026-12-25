@@ -283,7 +283,7 @@ fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<S
         let kept = before.as_deref().filter(|before| slots.replace(action, Some(*before)).is_ok());
         problems.push(match (key, kept) {
             (Some(key), Some(kept)) => format!(
-                "「{label}」要換成的 {} 可能被別的程式佔用，沒有換，保留原本的 {}。",
+                "{} 可能被別的程式佔用，「{label}」沒有換，還是用原本的 {}。",
                 key_label(&key),
                 key_label(kept)
             ),
@@ -491,7 +491,7 @@ mod tests {
         assert_eq!(slots.get(ShortcutAction::Capture), Some("control+shift+KeyA"));
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("「截圖」") && problems[0].contains("Print Screen"), "{problems:?}");
-        assert!(problems[0].contains("保留原本的"), "{problems:?}");
+        assert!(problems[0].contains("還是用原本的"), "{problems:?}");
     }
 
     #[test]
