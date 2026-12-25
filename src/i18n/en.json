@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.",
   "Take Over Keys": "Take Over Keys",
   "Done and Open Editor": "Done and Open Editor",
-  "Capture the whole screen": "Capture the whole screen"
+  "Capture the whole screen": "Capture the whole screen",
+  "Screen capture could not start: %@": "Screen capture could not start: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "A previous Windows screen capture is still waiting for the operating system. Restart AzuMeowSnap if capture remains unavailable.",
+  "Could not start the Windows capture worker: %@": "Could not start Windows screen capture: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows screen capture did not return a frame within %d seconds. Restart AzuMeowSnap if capture remains unavailable.",
+  "The Windows screen capture worker stopped unexpectedly.": "Windows screen capture stopped unexpectedly.",
+  "The Windows screen capture worker reported its first frame more than once.": "Windows screen capture reported its first frame more than once.",
+  "Invalid display width.": "Invalid display width.",
+  "Invalid display height.": "Invalid display height.",
+  "GetCursorPos failed: %@": "Could not read the mouse position: %@",
+  "Kiri's window could not be hidden before capture.": "AzuMeowSnap's window could not be hidden before capture.",
+  "The display index is too large.": "The display index is too large.",
+  "Could not save GIF: %@": "Could not save GIF: %@",
+  "Library changed during GIF conversion.": "Library changed during GIF conversion.",
+  "Only recordings with a known duration can be converted to GIF.": "Only recordings with a known duration can be converted to GIF.",
+  "The screenshot changed after the editor opened.": "The screenshot changed after the editor opened."
 }

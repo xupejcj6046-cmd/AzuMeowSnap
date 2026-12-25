@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Если ShareX ещё занимает клавишу, здесь это будет сказано; сначала отключите её в ShareX, затем нажмите снова.",
   "Take Over Keys": "Взять клавиши",
   "Done and Open Editor": "Готово и открыть редактор",
-  "Capture the whole screen": "Снимок всего экрана"
+  "Capture the whole screen": "Снимок всего экрана",
+  "Screen capture could not start: %@": "Не удалось начать снимок экрана: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Предыдущий снимок экрана Windows всё ещё ждёт ответа системы. Если снимки по-прежнему недоступны, перезапустите Kiri.",
+  "Could not start the Windows capture worker: %@": "Не удалось запустить снимок экрана Windows: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows не вернула изображение за %d с. Если снимки по-прежнему недоступны, перезапустите Kiri.",
+  "The Windows screen capture worker stopped unexpectedly.": "Снимок экрана Windows неожиданно прервался.",
+  "The Windows screen capture worker reported its first frame more than once.": "Снимок экрана Windows сообщил о первом кадре более одного раза.",
+  "Invalid display width.": "Недопустимая ширина экрана.",
+  "Invalid display height.": "Недопустимая высота экрана.",
+  "GetCursorPos failed: %@": "Не удалось получить положение указателя мыши: %@",
+  "Kiri's window could not be hidden before capture.": "Не удалось скрыть окно Kiri перед снимком.",
+  "The display index is too large.": "Слишком большой номер экрана.",
+  "Could not save GIF: %@": "Не удалось сохранить GIF: %@",
+  "Library changed during GIF conversion.": "Библиотека изменилась во время преобразования в GIF.",
+  "Only recordings with a known duration can be converted to GIF.": "В GIF можно преобразовать только записи с известной длительностью.",
+  "The screenshot changed after the editor opened.": "Снимок экрана изменился после открытия редактора."
 }

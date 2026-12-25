@@ -34,8 +34,23 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 // ---------------------------------------------------------------------------
 
 const FROZEN_NATIVE_FRAME_TIMEOUT: Duration = Duration::from_secs(8);
+/// 這次開啟後還沒拿到過畫面時多等一點：Windows 剛開機、剛喚醒或很忙時，
+/// 第一張畫面可能要十幾秒，不要讓使用者第一次按就失敗。
+const FROZEN_FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(30);
+/// 時間到了再多給一點寬限：整個程式被系統卡住時，等待的一方和截圖的一方會同時醒來，
+/// 畫面往往只晚幾毫秒到（12/25 實測：卡 19 秒，畫面比判定逾時晚 2 毫秒）。
+const FROZEN_LATE_FRAME_GRACE: Duration = Duration::from_secs(2);
 const FROZEN_POSTPROCESS_SLOW_WARNING: Duration = Duration::from_secs(30);
 static FROZEN_CAPTURE_WORKER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static FROZEN_CAPTURE_HAS_FRAME: AtomicBool = AtomicBool::new(false);
+
+fn frozen_native_frame_timeout(has_frame_before: bool) -> Duration {
+    if has_frame_before {
+        FROZEN_NATIVE_FRAME_TIMEOUT
+    } else {
+        FROZEN_FIRST_FRAME_TIMEOUT
+    }
+}
 
 enum FrozenCaptureMessage<T> {
     NativeFrameReady,
@@ -79,19 +94,38 @@ pub fn capture_active_display() -> Result<CapturedDisplay> {
         ));
     }
 
-    receive_frozen_capture(
+    let result = receive_frozen_capture(
         receiver,
-        FROZEN_NATIVE_FRAME_TIMEOUT,
+        frozen_native_frame_timeout(FROZEN_CAPTURE_HAS_FRAME.load(Ordering::Acquire)),
         FROZEN_POSTPROCESS_SLOW_WARNING,
-    )
+        FROZEN_LATE_FRAME_GRACE,
+    );
+    if result.is_ok() {
+        FROZEN_CAPTURE_HAS_FRAME.store(true, Ordering::Release);
+    }
+    result
 }
 
 fn receive_frozen_capture<T>(
     receiver: mpsc::Receiver<FrozenCaptureMessage<T>>,
     native_frame_timeout: Duration,
     postprocess_slow_warning: Duration,
+    late_frame_grace: Duration,
 ) -> Result<T> {
-    match receiver.recv_timeout(native_frame_timeout) {
+    let first = match receiver.recv_timeout(native_frame_timeout) {
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            let late = receiver.recv_timeout(late_frame_grace);
+            if late.is_ok() {
+                log::warn!(
+                    "Windows frozen capture: the first frame arrived after the {}-second limit; using it",
+                    native_frame_timeout.as_secs()
+                );
+            }
+            late
+        }
+        other => other,
+    };
+    match first {
         Ok(FrozenCaptureMessage::Finished(result)) => return result,
         Ok(FrozenCaptureMessage::NativeFrameReady) => {}
         Err(mpsc::RecvTimeoutError::Timeout) => bail!(
@@ -1418,6 +1452,7 @@ mod tests {
                 receiver,
                 Duration::from_millis(10),
                 Duration::from_millis(10),
+                Duration::ZERO,
             )
             .unwrap(),
             42
@@ -1439,6 +1474,7 @@ mod tests {
             receiver,
             Duration::from_millis(1),
             Duration::from_millis(500),
+            Duration::ZERO,
         )
         .unwrap();
         worker.join().unwrap();
@@ -1452,6 +1488,7 @@ mod tests {
             receiver,
             Duration::from_millis(1),
             Duration::from_millis(10),
+            Duration::ZERO,
         )
         .unwrap_err();
         assert!(error.to_string().contains("did not return a frame"));
@@ -1472,6 +1509,7 @@ mod tests {
             receiver,
             Duration::from_millis(10),
             Duration::from_millis(1),
+            Duration::ZERO,
         )
         .unwrap();
         worker.join().unwrap();
@@ -1491,6 +1529,7 @@ mod tests {
                 receiver,
                 Duration::from_millis(10),
                 Duration::from_millis(10),
+                Duration::ZERO,
             )
             .unwrap_err()
             .to_string(),
@@ -1509,11 +1548,59 @@ mod tests {
                 receiver,
                 Duration::from_millis(10),
                 Duration::from_millis(10),
+                Duration::ZERO,
             )
             .unwrap_err()
             .to_string(),
             "post-processing failed"
         );
+    }
+
+    #[test]
+    fn frozen_capture_wait_uses_a_frame_that_arrives_just_after_the_limit() {
+        // 12/25 實測：整個程式被卡住 19 秒，畫面比判定逾時晚 2 毫秒送到，不該因此失敗。
+        let (sender, receiver) = mpsc::channel::<FrozenCaptureMessage<u8>>();
+        let worker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            sender.send(FrozenCaptureMessage::NativeFrameReady).unwrap();
+            sender
+                .send(FrozenCaptureMessage::Finished(Ok(42_u8)))
+                .unwrap();
+        });
+        let value = receive_frozen_capture(
+            receiver,
+            Duration::from_millis(1),
+            Duration::from_millis(500),
+            Duration::from_millis(2_000),
+        )
+        .unwrap();
+        worker.join().unwrap();
+        assert_eq!(value, 42);
+    }
+
+    #[test]
+    fn frozen_capture_wait_still_fails_when_no_frame_comes_within_the_grace() {
+        let (_sender, receiver) = mpsc::channel::<FrozenCaptureMessage<u8>>();
+        let started = std::time::Instant::now();
+        let error = receive_frozen_capture(
+            receiver,
+            Duration::from_millis(5),
+            Duration::from_millis(10),
+            Duration::from_millis(20),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("did not return a frame"));
+        assert!(started.elapsed() >= Duration::from_millis(25));
+    }
+
+    #[test]
+    fn the_first_capture_after_launch_waits_longer_for_windows() {
+        assert_eq!(frozen_native_frame_timeout(false), Duration::from_secs(30));
+        assert_eq!(frozen_native_frame_timeout(true), Duration::from_secs(8));
+        assert!(FROZEN_LATE_FRAME_GRACE >= Duration::from_secs(1));
+        // 只有成功拿到畫面後才改用 8 秒，失敗不算
+        let source = include_str!("windows.rs");
+        assert!(source.contains("if result.is_ok() {\n        FROZEN_CAPTURE_HAS_FRAME.store(true, Ordering::Release);"));
     }
 
     #[test]
@@ -1524,6 +1611,7 @@ mod tests {
             receiver,
             Duration::from_millis(10),
             Duration::from_millis(10),
+            Duration::ZERO,
         )
         .unwrap_err();
         assert!(error.to_string().contains("stopped unexpectedly"));

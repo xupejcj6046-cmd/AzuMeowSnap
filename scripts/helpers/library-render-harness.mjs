@@ -207,6 +207,7 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
     "../i18n": {
       t: (value) => value,
       fmt: (value) => value,
+      translateMessage: (value) => value,
       plural: (count, forms) => (count === 1 ? forms.one : forms.other),
     },
     "../../src-tauri/icons/128x128.png": "",

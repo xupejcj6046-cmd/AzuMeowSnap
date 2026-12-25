@@ -26,7 +26,7 @@ import {
   type RecordingSaveJob,
   type ShortcutStatusDto,
 } from "../lib/ipc";
-import { t, fmt, plural } from "../i18n";
+import { t, fmt, plural, translateMessage } from "../i18n";
 import { useAppUpdater } from "../settings/useAppUpdater";
 import { QrFavorites } from "../qr/QrResults";
 import { TextHistory, OcrDialog } from "../ocr/TextHistory";
@@ -1724,7 +1724,7 @@ export function LibraryWindow() {
               <strong>{t("Could not create GIF")}</strong>
               <span>{assets.find((asset) => asset.id === job.id)?.title ||
                 assets.find((asset) => asset.id === job.id)?.filename}</span>
-              <p>{job.error}</p>
+              <p>{translateMessage(job.error ?? "")}</p>
               <div>
                 <button type="button" className="kiri-button kiri-button--secondary" onClick={() => startGifConversion(job.id)}>{t("Retry")}</button>
                 <button type="button" className="kiri-button kiri-button--secondary" onClick={() => setGifConversions((current) => {
@@ -1757,8 +1757,8 @@ export function LibraryWindow() {
             zIndex: 20,
           }}
         >
-          {/* Error message: pure i18n keys translate; dynamically-composed
-              errors (key + suffix) fall back to the raw text via t(). */}
+          {/* Error message: whole i18n keys translate, and so do composed
+              errors ("prefix: detail", numbers) through translateMessage(). */}
           <span
             style={{
               color: "var(--kiri-label)",
@@ -1768,7 +1768,7 @@ export function LibraryWindow() {
               lineHeight: 1.35,
             }}
           >
-            {t(error.message)}
+            {translateMessage(error.message)}
           </span>
           {error.recovery && (
             <button

@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ถ้า ShareX ยังใช้ปุ่มใดอยู่ จะแจ้งไว้ตรงนี้ ให้ปิดปุ่มนั้นใน ShareX ก่อน แล้วกดอีกครั้ง",
   "Take Over Keys": "รับปุ่มลัด",
   "Done and Open Editor": "เสร็จและเปิดตัวแก้ไข",
-  "Capture the whole screen": "จับภาพทั้งหน้าจอ"
+  "Capture the whole screen": "จับภาพทั้งหน้าจอ",
+  "Screen capture could not start: %@": "เริ่มจับภาพหน้าจอไม่ได้: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "การจับภาพหน้าจอ Windows ครั้งก่อนยังรอระบบปฏิบัติการอยู่ หากยังจับภาพไม่ได้ ให้เปิด Kiri ใหม่",
+  "Could not start the Windows capture worker: %@": "เริ่มการจับภาพหน้าจอของ Windows ไม่ได้: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows ไม่ส่งภาพกลับมาภายใน %d วินาที หากยังจับภาพไม่ได้ ให้เปิด Kiri ใหม่",
+  "The Windows screen capture worker stopped unexpectedly.": "การจับภาพหน้าจอของ Windows หยุดทำงานโดยไม่คาดคิด",
+  "The Windows screen capture worker reported its first frame more than once.": "การจับภาพหน้าจอของ Windows รายงานเฟรมแรกมากกว่าหนึ่งครั้ง",
+  "Invalid display width.": "ความกว้างของหน้าจอไม่ถูกต้อง",
+  "Invalid display height.": "ความสูงของหน้าจอไม่ถูกต้อง",
+  "GetCursorPos failed: %@": "อ่านตำแหน่งเมาส์ไม่ได้: %@",
+  "Kiri's window could not be hidden before capture.": "ซ่อนหน้าต่าง Kiri ก่อนจับภาพไม่ได้",
+  "The display index is too large.": "หมายเลขหน้าจอมากเกินไป",
+  "Could not save GIF: %@": "บันทึก GIF ไม่ได้: %@",
+  "Library changed during GIF conversion.": "คลังมีการเปลี่ยนแปลงระหว่างแปลงเป็น GIF",
+  "Only recordings with a known duration can be converted to GIF.": "แปลงเป็น GIF ได้เฉพาะการบันทึกที่ทราบความยาว",
+  "The screenshot changed after the editor opened.": "ภาพหน้าจอเปลี่ยนไปหลังจากเปิดตัวแก้ไข"
 }

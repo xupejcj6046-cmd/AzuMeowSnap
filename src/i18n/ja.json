@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX が使っているキーはそう表示されます。ShareX でそのキーを外してから、もう一度押してください。",
   "Take Over Keys": "引き継ぐ",
   "Done and Open Editor": "完了してエディターを開く",
-  "Capture the whole screen": "画面全体をキャプチャ"
+  "Capture the whole screen": "画面全体をキャプチャ",
+  "Screen capture could not start: %@": "画面キャプチャを開始できませんでした：%@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "前回の画面キャプチャがまだ Windows の応答を待っています。キャプチャできない状態が続く場合は Kiri を再起動してください。",
+  "Could not start the Windows capture worker: %@": "Windows の画面キャプチャを開始できませんでした：%@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows が %d 秒以内に画面を返しませんでした。キャプチャできない状態が続く場合は Kiri を再起動してください。",
+  "The Windows screen capture worker stopped unexpectedly.": "Windows の画面キャプチャが予期せず停止しました。",
+  "The Windows screen capture worker reported its first frame more than once.": "Windows の画面キャプチャが最初の画面を重複して返しました。",
+  "Invalid display width.": "ディスプレイの幅が無効です。",
+  "Invalid display height.": "ディスプレイの高さが無効です。",
+  "GetCursorPos failed: %@": "マウスの位置を取得できませんでした：%@",
+  "Kiri's window could not be hidden before capture.": "キャプチャ前に Kiri のウインドウを隠せませんでした。",
+  "The display index is too large.": "ディスプレイ番号が範囲外です。",
+  "Could not save GIF: %@": "GIF を保存できませんでした：%@",
+  "Library changed during GIF conversion.": "GIF への変換中にライブラリが変更されました。",
+  "Only recordings with a known duration can be converted to GIF.": "長さがわかっている録画だけを GIF に変換できます。",
+  "The screenshot changed after the editor opened.": "エディタを開いた後にスクリーンショットが変更されました。"
 }

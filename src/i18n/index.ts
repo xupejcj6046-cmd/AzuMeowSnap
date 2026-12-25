@@ -144,6 +144,40 @@ export function t(key: string): string {
 }
 
 /**
+ * 後端用 format! 組出來的句型（Rust 那邊寫 {error}、{} 的地方，這裡寫 %@、%d）。
+ * translateMessage() 只拆這些句型；後端改寫句子時這裡和翻譯表要一起改
+ * （scripts/azu-error-i18n.test.mjs 會對照 Rust 原始碼）。
+ */
+const BACKEND_MESSAGE_TEMPLATES: ReadonlySet<string> = new Set([
+  "Screen capture could not start: %@", // commands.rs，兩處
+  "Could not start the Windows capture worker: %@", // capture/windows.rs
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.", // capture/windows.rs
+  "GetCursorPos failed: %@", // capture/windows.rs
+  "Could not save GIF: %@", // commands.rs
+]);
+
+/**
+ * 後端傳來的錯誤原文：整句有翻譯就用整句；上面列的句型，數字換成 `%d`
+ * （"…within 8 seconds…"）或拆成「前半句: 原因」，前半句照句型翻、原因再照同樣規則翻。
+ * 都對不上就顯示原文（原因多半是 Windows 自己的錯誤文字）。
+ */
+export function translateMessage(message: string): string {
+  const exact = DICTIONARIES[language]?.[message];
+  if (exact !== undefined) return exact;
+  const numbers = message.match(/\d+/g);
+  if (numbers) {
+    const template = message.replace(/\d+/g, "%d");
+    if (BACKEND_MESSAGE_TEMPLATES.has(template)) return fmt(template, ...numbers.map(Number));
+  }
+  const separator = message.indexOf(": ");
+  if (separator > 0) {
+    const template = `${message.slice(0, separator)}: %@`;
+    if (BACKEND_MESSAGE_TEMPLATES.has(template)) return fmt(template, translateMessage(message.slice(separator + 2)));
+  }
+  return message;
+}
+
+/**
  * Kiri formatting: `%@` consumes the next argument as a string,
  * `%d` formats the next argument as an integer.
  */

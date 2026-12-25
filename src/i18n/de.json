@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Belegt ShareX noch eine Taste, steht das hier; schalte sie zuerst in ShareX ab und drücke dann noch einmal.",
   "Take Over Keys": "Tasten übernehmen",
   "Done and Open Editor": "Fertig und im Editor öffnen",
-  "Capture the whole screen": "Ganzen Bildschirm aufnehmen"
+  "Capture the whole screen": "Ganzen Bildschirm aufnehmen",
+  "Screen capture could not start: %@": "Bildschirmaufnahme konnte nicht gestartet werden: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Eine vorherige Windows-Bildschirmaufnahme wartet noch auf das Betriebssystem. Starten Sie Kiri neu, falls die Aufnahme weiterhin nicht verfügbar ist.",
+  "Could not start the Windows capture worker: %@": "Die Windows-Bildschirmaufnahme konnte nicht gestartet werden: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows hat innerhalb von %d Sekunden kein Bild geliefert. Starten Sie Kiri neu, falls die Aufnahme weiterhin nicht verfügbar ist.",
+  "The Windows screen capture worker stopped unexpectedly.": "Die Windows-Bildschirmaufnahme wurde unerwartet beendet.",
+  "The Windows screen capture worker reported its first frame more than once.": "Die Windows-Bildschirmaufnahme hat ihr erstes Bild mehrfach gemeldet.",
+  "Invalid display width.": "Ungültige Bildschirmbreite.",
+  "Invalid display height.": "Ungültige Bildschirmhöhe.",
+  "GetCursorPos failed: %@": "Mausposition konnte nicht ermittelt werden: %@",
+  "Kiri's window could not be hidden before capture.": "Das Kiri-Fenster konnte vor der Aufnahme nicht ausgeblendet werden.",
+  "The display index is too large.": "Die Bildschirmnummer ist zu groß.",
+  "Could not save GIF: %@": "GIF konnte nicht gespeichert werden: %@",
+  "Library changed during GIF conversion.": "Die Bibliothek wurde während der GIF-Umwandlung geändert.",
+  "Only recordings with a known duration can be converted to GIF.": "Nur Aufnahmen mit bekannter Dauer können in GIF umgewandelt werden.",
+  "The screenshot changed after the editor opened.": "Der Screenshot wurde geändert, nachdem der Editor geöffnet wurde."
 }

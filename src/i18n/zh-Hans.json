@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "如果 ShareX 还占用某个键，结果里会写明；请先在 ShareX 里取消那个键，再按一次“接管快捷键”。",
   "Take Over Keys": "接管快捷键",
   "Done and Open Editor": "完成并打开编辑器",
-  "Capture the whole screen": "截取整个屏幕"
+  "Capture the whole screen": "截取整个屏幕",
+  "Screen capture could not start: %@": "无法开始截图：%@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "上一次截图还在等待 Windows 响应。如果一直无法截图，请重启阿梓喵截。",
+  "Could not start the Windows capture worker: %@": "无法启动 Windows 截图：%@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows 在 %d 秒内没有返回画面。如果一直无法截图，请重启阿梓喵截。",
+  "The Windows screen capture worker stopped unexpectedly.": "Windows 截图意外中断。",
+  "The Windows screen capture worker reported its first frame more than once.": "Windows 截图重复返回了第一帧画面。",
+  "Invalid display width.": "屏幕宽度无效。",
+  "Invalid display height.": "屏幕高度无效。",
+  "GetCursorPos failed: %@": "无法获取鼠标位置：%@",
+  "Kiri's window could not be hidden before capture.": "截图前无法隐藏阿梓喵截的窗口。",
+  "The display index is too large.": "屏幕编号超出范围。",
+  "Could not save GIF: %@": "无法保存 GIF：%@",
+  "Library changed during GIF conversion.": "转换 GIF 时素材库发生了变化。",
+  "Only recordings with a known duration can be converted to GIF.": "只有时长已知的录屏才能转换为 GIF。",
+  "The screenshot changed after the editor opened.": "编辑器打开后，这张截图发生了变化。"
 }

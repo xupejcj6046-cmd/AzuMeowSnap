@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Якщо ShareX ще займає клавішу, тут це буде сказано; спершу вимкніть її в ShareX, потім натисніть знову.",
   "Take Over Keys": "Взяти клавіші",
   "Done and Open Editor": "Готово й відкрити редактор",
-  "Capture the whole screen": "Знімок усього екрана"
+  "Capture the whole screen": "Знімок усього екрана",
+  "Screen capture could not start: %@": "Не вдалося почати знімок екрана: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Попередній знімок екрана Windows досі чекає на відповідь системи. Якщо знімки й далі недоступні, перезапустіть Kiri.",
+  "Could not start the Windows capture worker: %@": "Не вдалося запустити знімок екрана Windows: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows не повернула зображення за %d с. Якщо знімки й далі недоступні, перезапустіть Kiri.",
+  "The Windows screen capture worker stopped unexpectedly.": "Знімок екрана Windows неочікувано перервався.",
+  "The Windows screen capture worker reported its first frame more than once.": "Знімок екрана Windows повідомив про перший кадр більше одного разу.",
+  "Invalid display width.": "Неприпустима ширина екрана.",
+  "Invalid display height.": "Неприпустима висота екрана.",
+  "GetCursorPos failed: %@": "Не вдалося отримати положення вказівника миші: %@",
+  "Kiri's window could not be hidden before capture.": "Не вдалося сховати вікно Kiri перед знімком.",
+  "The display index is too large.": "Завеликий номер екрана.",
+  "Could not save GIF: %@": "Не вдалося зберегти GIF: %@",
+  "Library changed during GIF conversion.": "Бібліотека змінилася під час перетворення на GIF.",
+  "Only recordings with a known duration can be converted to GIF.": "На GIF можна перетворити лише записи з відомою тривалістю.",
+  "The screenshot changed after the editor opened.": "Знімок екрана змінився після відкриття редактора."
 }

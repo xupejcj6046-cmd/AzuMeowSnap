@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Nếu ShareX vẫn giữ một phím, sẽ ghi rõ ở đây; hãy tắt phím đó trong ShareX trước rồi bấm lại.",
   "Take Over Keys": "Lấy phím tắt",
   "Done and Open Editor": "Xong và mở trình chỉnh sửa",
-  "Capture the whole screen": "Chụp toàn màn hình"
+  "Capture the whole screen": "Chụp toàn màn hình",
+  "Screen capture could not start: %@": "Không thể bắt đầu chụp màn hình: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Lần chụp màn hình Windows trước vẫn đang chờ hệ điều hành. Nếu vẫn không chụp được, hãy khởi động lại Kiri.",
+  "Could not start the Windows capture worker: %@": "Không thể khởi động tính năng chụp màn hình của Windows: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows không trả về hình ảnh trong %d giây. Nếu vẫn không chụp được, hãy khởi động lại Kiri.",
+  "The Windows screen capture worker stopped unexpectedly.": "Tính năng chụp màn hình của Windows đã dừng đột ngột.",
+  "The Windows screen capture worker reported its first frame more than once.": "Tính năng chụp màn hình của Windows báo khung hình đầu tiên nhiều hơn một lần.",
+  "Invalid display width.": "Chiều rộng màn hình không hợp lệ.",
+  "Invalid display height.": "Chiều cao màn hình không hợp lệ.",
+  "GetCursorPos failed: %@": "Không thể lấy vị trí chuột: %@",
+  "Kiri's window could not be hidden before capture.": "Không thể ẩn cửa sổ Kiri trước khi chụp.",
+  "The display index is too large.": "Số thứ tự màn hình quá lớn.",
+  "Could not save GIF: %@": "Không thể lưu GIF: %@",
+  "Library changed during GIF conversion.": "Thư viện đã thay đổi trong lúc chuyển sang GIF.",
+  "Only recordings with a known duration can be converted to GIF.": "Chỉ có thể chuyển sang GIF các bản ghi có thời lượng xác định.",
+  "The screenshot changed after the editor opened.": "Ảnh chụp màn hình đã thay đổi sau khi mở trình chỉnh sửa."
 }

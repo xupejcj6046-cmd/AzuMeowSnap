@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { QrCode, Copy, ExternalLink, Star, X, Trash2, ChevronRight } from "lucide-react";
 import { api, mediaUrl, onLibraryChanged, type AssetDto, type QrCodeDto, type QrScanDto } from "../lib/ipc";
-import { t, fmt } from "../i18n";
+import { t, fmt, translateMessage } from "../i18n";
 import type { Rect } from "../annotation/geom";
 import { initialQrSelection, qrCodeCenter, qrContentType, qrLooksLikeLink } from "./selection.js";
 import "../ocr/text-history.css";
@@ -33,7 +33,7 @@ export function QrDetails({ code, action, saved = false, removable = false, auto
       if (name === "unfavorite" || name === "remove") setFavorite(false);
       setMessage(t(name === "copy" || name === "copyImage" ? "Copied to Clipboard" : name === "favorite" ? "Saved to QR Favorites" : name === "remove" || name === "unfavorite" ? "Moved to Trash" : "Link opened"));
     } catch (error) {
-      if (mounted.current) setMessage(t(typeof error === "string" ? error : "Could not complete this QR action."));
+      if (mounted.current) setMessage(translateMessage(typeof error === "string" ? error : "Could not complete this QR action."));
     } finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   };
   const controls = code.text ? (

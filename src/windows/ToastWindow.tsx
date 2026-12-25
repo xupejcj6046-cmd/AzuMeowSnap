@@ -13,7 +13,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { KiriIcon } from "../components/KiriIcons";
-import { t } from "../i18n";
+import { t, translateMessage } from "../i18n";
 import { api, mediaUrl, onGifConversionState, type GifConversionStateDto } from "../lib/ipc";
 import { kiriResourceUrl } from "../lib/kiri-resource-url.js";
 
@@ -406,12 +406,12 @@ export function ToastWindow(props: { title?: string; symbol?: string; dwellMs?: 
   const isFailed = !undo && visibleCompletion.phase === "failed";
   const title = undo ? t("Moved to Trash") : t(visibleCompletion.title);
   const detail = actionError
-    ? t(actionError)
+    ? translateMessage(actionError)
     : undo
       ? t("You can restore it from Trash.")
       : isProcessing && gifProgress
         ? gifConversionLabel(gifProgress)
-        : t(visibleCompletion.detail);
+        : translateMessage(visibleCompletion.detail);
 
   const openPreview = (event: ReactMouseEvent<HTMLButtonElement>) => {
     if (event.detail > 1) return;

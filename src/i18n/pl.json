@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Jeśli ShareX nadal używa klawisza, pojawi się to tutaj; najpierw wyłącz go w ShareX, potem naciśnij ponownie.",
   "Take Over Keys": "Przejmij skróty",
   "Done and Open Editor": "Gotowe i otwórz edytor",
-  "Capture the whole screen": "Uchwyć cały ekran"
+  "Capture the whole screen": "Uchwyć cały ekran",
+  "Screen capture could not start: %@": "Nie udało się rozpocząć zrzutu ekranu: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Poprzedni zrzut ekranu Windows wciąż czeka na system. Jeśli zrzuty nadal są niedostępne, uruchom ponownie Kiri.",
+  "Could not start the Windows capture worker: %@": "Nie udało się uruchomić przechwytywania ekranu Windows: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows nie zwrócił obrazu w ciągu %d s. Jeśli zrzuty nadal są niedostępne, uruchom ponownie Kiri.",
+  "The Windows screen capture worker stopped unexpectedly.": "Przechwytywanie ekranu Windows nieoczekiwanie się zatrzymało.",
+  "The Windows screen capture worker reported its first frame more than once.": "Przechwytywanie ekranu Windows zgłosiło pierwszą klatkę więcej niż raz.",
+  "Invalid display width.": "Nieprawidłowa szerokość ekranu.",
+  "Invalid display height.": "Nieprawidłowa wysokość ekranu.",
+  "GetCursorPos failed: %@": "Nie udało się odczytać położenia myszy: %@",
+  "Kiri's window could not be hidden before capture.": "Nie udało się ukryć okna Kiri przed zrzutem.",
+  "The display index is too large.": "Numer ekranu jest za duży.",
+  "Could not save GIF: %@": "Nie udało się zapisać GIF-a: %@",
+  "Library changed during GIF conversion.": "Biblioteka zmieniła się podczas konwersji do GIF.",
+  "Only recordings with a known duration can be converted to GIF.": "Na GIF można przekonwertować tylko nagrania o znanej długości.",
+  "The screenshot changed after the editor opened.": "Zrzut ekranu zmienił się po otwarciu edytora."
 }

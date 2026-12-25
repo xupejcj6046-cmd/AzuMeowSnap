@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX hâlâ bir tuşu kullanıyorsa burada yazar; önce ShareX'te o tuşu kapatın, sonra tekrar basın.",
   "Take Over Keys": "Kısayolları devral",
   "Done and Open Editor": "Bitti ve düzenleyiciyi aç",
-  "Capture the whole screen": "Tüm ekranı yakala"
+  "Capture the whole screen": "Tüm ekranı yakala",
+  "Screen capture could not start: %@": "Ekran görüntüsü başlatılamadı: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Önceki bir Windows ekran görüntüsü hâlâ işletim sistemini bekliyor. Yakalama kullanılamamaya devam ederse Kiri'yi yeniden başlatın.",
+  "Could not start the Windows capture worker: %@": "Windows ekran yakalama başlatılamadı: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows %d saniye içinde görüntü döndürmedi. Yakalama kullanılamamaya devam ederse Kiri'yi yeniden başlatın.",
+  "The Windows screen capture worker stopped unexpectedly.": "Windows ekran yakalama beklenmedik şekilde durdu.",
+  "The Windows screen capture worker reported its first frame more than once.": "Windows ekran yakalama ilk kareyi birden fazla kez bildirdi.",
+  "Invalid display width.": "Geçersiz ekran genişliği.",
+  "Invalid display height.": "Geçersiz ekran yüksekliği.",
+  "GetCursorPos failed: %@": "Fare konumu alınamadı: %@",
+  "Kiri's window could not be hidden before capture.": "Yakalamadan önce Kiri penceresi gizlenemedi.",
+  "The display index is too large.": "Ekran numarası çok büyük.",
+  "Could not save GIF: %@": "GIF kaydedilemedi: %@",
+  "Library changed during GIF conversion.": "GIF dönüştürme sırasında kitaplık değişti.",
+  "Only recordings with a known duration can be converted to GIF.": "Yalnızca süresi bilinen kayıtlar GIF'e dönüştürülebilir.",
+  "The screenshot changed after the editor opened.": "Düzenleyici açıldıktan sonra ekran görüntüsü değişti."
 }

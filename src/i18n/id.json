@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Jika ShareX masih memakai sebuah tombol, akan tertulis di sini; matikan dulu di ShareX, lalu tekan lagi.",
   "Take Over Keys": "Ambil alih pintasan",
   "Done and Open Editor": "Selesai dan buka editor",
-  "Capture the whole screen": "Tangkap seluruh layar"
+  "Capture the whole screen": "Tangkap seluruh layar",
+  "Screen capture could not start: %@": "Tidak dapat memulai tangkapan layar: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Tangkapan layar Windows sebelumnya masih menunggu sistem operasi. Mulai ulang Kiri jika tangkapan tetap tidak tersedia.",
+  "Could not start the Windows capture worker: %@": "Tidak dapat memulai tangkapan layar Windows: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows tidak mengembalikan gambar dalam %d detik. Mulai ulang Kiri jika tangkapan tetap tidak tersedia.",
+  "The Windows screen capture worker stopped unexpectedly.": "Tangkapan layar Windows berhenti secara tak terduga.",
+  "The Windows screen capture worker reported its first frame more than once.": "Tangkapan layar Windows melaporkan bingkai pertamanya lebih dari sekali.",
+  "Invalid display width.": "Lebar layar tidak valid.",
+  "Invalid display height.": "Tinggi layar tidak valid.",
+  "GetCursorPos failed: %@": "Tidak dapat membaca posisi mouse: %@",
+  "Kiri's window could not be hidden before capture.": "Jendela Kiri tidak dapat disembunyikan sebelum tangkapan.",
+  "The display index is too large.": "Nomor layar terlalu besar.",
+  "Could not save GIF: %@": "Tidak dapat menyimpan GIF: %@",
+  "Library changed during GIF conversion.": "Pustaka berubah selama konversi GIF.",
+  "Only recordings with a known duration can be converted to GIF.": "Hanya rekaman dengan durasi yang diketahui yang dapat dikonversi menjadi GIF.",
+  "The screenshot changed after the editor opened.": "Tangkapan layar berubah setelah editor dibuka."
 }

@@ -1087,5 +1087,20 @@
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Gebruikt ShareX nog een toets, dan staat dat hier; zet die eerst uit in ShareX en druk dan opnieuw.",
   "Take Over Keys": "Sneltoetsen overnemen",
   "Done and Open Editor": "Klaar en editor openen",
-  "Capture the whole screen": "Volledig scherm vastleggen"
+  "Capture the whole screen": "Volledig scherm vastleggen",
+  "Screen capture could not start: %@": "Schermopname kon niet starten: %@",
+  "A previous Windows screen capture is still waiting for the operating system. Restart Kiri if capture remains unavailable.": "Een eerdere Windows-schermopname wacht nog op het besturingssysteem. Start Kiri opnieuw als opnemen niet beschikbaar blijft.",
+  "Could not start the Windows capture worker: %@": "De Windows-schermopname kon niet starten: %@",
+  "Windows screen capture did not return a frame within %d seconds. Restart Kiri if capture remains unavailable.": "Windows gaf binnen %d seconden geen beeld terug. Start Kiri opnieuw als opnemen niet beschikbaar blijft.",
+  "The Windows screen capture worker stopped unexpectedly.": "De Windows-schermopname is onverwacht gestopt.",
+  "The Windows screen capture worker reported its first frame more than once.": "De Windows-schermopname meldde het eerste beeld meer dan eens.",
+  "Invalid display width.": "Ongeldige schermbreedte.",
+  "Invalid display height.": "Ongeldige schermhoogte.",
+  "GetCursorPos failed: %@": "Muispositie kon niet worden bepaald: %@",
+  "Kiri's window could not be hidden before capture.": "Het Kiri-venster kon vóór de opname niet worden verborgen.",
+  "The display index is too large.": "Het schermnummer is te groot.",
+  "Could not save GIF: %@": "GIF kon niet worden opgeslagen: %@",
+  "Library changed during GIF conversion.": "De bibliotheek is gewijzigd tijdens de GIF-conversie.",
+  "Only recordings with a known duration can be converted to GIF.": "Alleen opnamen met een bekende duur kunnen naar GIF worden geconverteerd.",
+  "The screenshot changed after the editor opened.": "De schermafbeelding is gewijzigd nadat de editor werd geopend."
 }
