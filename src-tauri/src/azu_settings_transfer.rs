@@ -293,11 +293,11 @@ fn keep_typing_keys(slots: &impl ShortcutSlots, snapshot: &mut Snapshot) -> Vec<
         let label = action_label(action);
         problems.push(match &before {
             Some(kept) => format!(
-                "{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字，「{label}」沒有換，還是用原本的 {}。",
+                "{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字。「{label}」還是用原本的 {}。",
                 key_label(&key),
                 key_label(kept)
             ),
-            None => format!("{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字，「{label}」沒有套用。", key_label(&key)),
+            None => format!("{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字。「{label}」沒有套用。", key_label(&key)),
         });
         *slot = before;
     }
@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(slots.get(ShortcutAction::Library), Some("control+alt+KeyM"), "the good one still applies");
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].starts_with("E 沒有搭配 Ctrl、Alt 或 Win，會擋到打字"), "{problems:?}");
-        assert!(problems[0].contains("「截圖」沒有換，還是用原本的"), "{problems:?}");
+        assert!(problems[0].contains("會擋到打字。「截圖」還是用原本的"), "{problems:?}");
     }
 
     #[test]
