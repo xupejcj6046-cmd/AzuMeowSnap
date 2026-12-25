@@ -1,5 +1,6 @@
 //! Continuous raw frames for free-direction scrolling capture. This boundary
-//! never creates an encoder, audio device, input listener, or injected scroll.
+//! never creates an encoder, audio device or input listener, and never sends
+//! input itself: 自動捲動's wheel notches come from `scroll_capture`.
 use super::scroll_frames::{self, ScrollFrameReceiver};
 use super::{CaptureHealth, CapturedDisplay};
 use crate::core::geometry::Rect;

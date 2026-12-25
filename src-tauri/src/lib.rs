@@ -1457,6 +1457,11 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
     use shortcut_settings::ShortcutAction;
     match action {
         ShortcutAction::Capture => {
+            // 捲動截圖進行中，再按一次截圖鍵就是「完成」（12/26：不再佔用全系統 Enter）。
+            if scroll_capture::finish_by_capture_key(app) {
+                log::info!("[{source}] capture shortcut finishes the scrolling capture");
+                return;
+            }
             cancel_delayed_capture(app);
             schedule_capture_start(app, source)
         }

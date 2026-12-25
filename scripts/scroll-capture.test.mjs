@@ -67,8 +67,10 @@ function panel(t, options = {}) {
       requests.push(sessionId);
       return options.read ? options.read() : Promise.resolve(current);
     },
-    finishScrollCapture: (sessionId, allowPartial, pinOnTop) => {
-      finishes.push({ sessionId, allowPartial, pinOnTop });
+    finishScrollCapture: (sessionId, allowPartial, pinOnTop, singleFrame) => {
+      // singleFrame appears only when asked for, so every other expectation
+      // below also proves that ordinary Done never sends it.
+      finishes.push({ sessionId, allowPartial, pinOnTop, ...(singleFrame ? { singleFrame } : {}) });
       return options.finish ? options.finish() : Promise.resolve();
     },
     cancelScrollCapture: sessionId => {
@@ -429,10 +431,15 @@ test("a recovered live source replaces a prior reconnect error with its current 
 
 
 // 12/25：使用者第一次用就卡住（沒預覽、不知道要捲、按完成只存一格）。
+// 12/26：不再佔用全系統的 Enter；有截圖快捷鍵就說「再按一次」，沒有就只說「完成」。
 const steps = ["Move the mouse into the frame", "Scroll down slowly with the mouse wheel",
-  "When you reach the end, choose Done or press Enter"];
+  "When you reach the end, choose Done"];
 const autoHint = ["It stops and saves by itself at the end.",
-  "To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand."];
+  "To stop here, choose Done. Moving the mouse switches to scrolling by hand."];
+const NOT_SCROLLED = "No scrolling detected yet. To capture more, put the mouse in the frame and scroll down slowly. If everything already fits, save it as a normal screenshot.";
+const AUTO_NO_MOTION = "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.";
+const SINGLE_FRAME = "No scrolling needed: save as a normal screenshot";
+const LIMIT_REACHED = "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.";
 const text = node => nodes(node).filter(item => typeof item === "string");
 
 test("scrolling by hand lists the three steps and how much has been stitched", async t => {
@@ -461,16 +468,101 @@ test("when another app holds Esc the panel says to use Cancel instead", async t 
 });
 
 test("Done before any scrolling explains what to do instead of saving one frame", async t => {
-  const refusal = "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.";
-  const h = panel(t, { finish: () => Promise.reject(new Error(refusal)) });
+  let attempts = 0;
+  const h = panel(t, { finish: () => ++attempts === 1 ? Promise.reject(new Error(NOT_SCROLLED)) : Promise.resolve() });
+  await h.ready();
+  await h.update({ segments: 0 });
+  const done = () => h.node("kiri-primary-button kiri-scroll-capture__done");
+  assert.ok(text(done()).includes("Done"));
+  done().props.onClick();
+  await h.ready();
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false }]);
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes(NOT_SCROLLED));
+  assert.equal(h.node("kiri-scroll-capture__status").props["data-error"], true);
+  // 12/26：一頁放得下的畫面不再整個擋掉，同一顆按鈕照實改成存一般截圖。
+  assert.equal(done().props.disabled, false, "can try again");
+  assert.equal(done().props["data-single"], true);
+  assert.ok(text(done()).includes(SINGLE_FRAME));
+  done().props.onClick();
+  await h.ready();
+  assert.deepEqual(h.finishes.at(-1), { sessionId: "scroll-1", allowPartial: false, pinOnTop: false, singleFrame: true });
+});
+
+test("stitched content clears the old refusal and the button goes back to Done", async t => {
+  const h = panel(t, { finish: () => Promise.reject(new Error(NOT_SCROLLED)) });
   await h.ready();
   await h.update({ segments: 0 });
   h.node("kiri-primary-button kiri-scroll-capture__done").props.onClick();
   await h.ready();
-  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false }]);
-  assert.ok(text(h.node("kiri-scroll-capture__status")).includes(refusal));
-  assert.equal(h.node("kiri-scroll-capture__status").props["data-error"], true);
-  assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false, "can try again");
+  assert.ok(text(h.node("kiri-primary-button kiri-scroll-capture__done")).includes(SINGLE_FRAME));
+  await h.update({ segments: 1, height: 1200 });
+  assert.ok(!text(h.node("kiri-scroll-capture__status")).includes(NOT_SCROLLED), "old news after new content");
+  const done = h.node("kiri-primary-button kiri-scroll-capture__done");
+  assert.equal(done.props["data-single"], undefined);
+  assert.ok(text(done).includes("Done"));
+});
+
+test("auto scroll that cannot move the page offers the normal screenshot, and only then", async t => {
+  const h = panel(t);
+  await h.ready();
+  // Other notices, stitched content or a not-yet-captured frame keep plain Done.
+  for (const state of [
+    { autoSupported: true, autoScroll: false, segments: 0,
+      notice: "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on." },
+    { autoSupported: true, autoScroll: false, segments: 2, notice: AUTO_NO_MOTION },
+    { autoSupported: true, autoScroll: false, segments: 0, frames: 0, notice: AUTO_NO_MOTION },
+    { phase: "reconnecting", canSavePartial: true, segments: 0, notice: AUTO_NO_MOTION },
+  ]) {
+    await h.update(state);
+    assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props["data-single"], undefined, JSON.stringify(state));
+  }
+  assert.equal(h.finishes.length, 0);
+  await h.update({ autoSupported: true, autoScroll: false, segments: 0, notice: AUTO_NO_MOTION });
+  assert.ok(text(h.node("kiri-scroll-capture__status")).includes(AUTO_NO_MOTION));
+  const done = h.node("kiri-primary-button kiri-scroll-capture__done");
+  assert.equal(done.props["data-single"], true);
+  assert.ok(text(done).includes(SINGLE_FRAME));
+  done.props.onClick();
+  await h.ready();
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: false, pinOnTop: false, singleFrame: true }]);
+});
+
+test("the length limit stops with its height and leaves the choice to save or cancel", async t => {
+  const h = panel(t);
+  await h.ready();
+  await h.update({ phase: "limit", canSavePartial: true, segments: 40, height: 32768, notice: LIMIT_REACHED });
+  const status = h.node("kiri-scroll-capture__status");
+  assert.ok(text(status).includes(LIMIT_REACHED));
+  assert.equal(status.props.title, LIMIT_REACHED);
+  const done = h.node("kiri-primary-button kiri-scroll-capture__done");
+  assert.ok(text(done).includes("Save captured area"), "never a plain Done that hides the cut");
+  assert.equal(h.node("kiri-scroll-capture__cancel").props.disabled, false);
+  assert.equal(h.node("kiri-scroll-capture__pin").props.disabled, true);
+  done.props.onClick();
+  assert.deepEqual(h.finishes, [{ sessionId: "scroll-1", allowPartial: true, pinOnTop: false }]);
+});
+
+test("a capture failure outranks an older notice", async t => {
+  const moved = "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.";
+  const h = panel(t);
+  await h.ready();
+  await h.update({ phase: "failed", canSavePartial: true, message: "Could not finish scrolling capture. Try again.", notice: moved });
+  const status = h.node("kiri-scroll-capture__status");
+  assert.ok(text(status).includes("Could not finish scrolling capture. Try again."));
+  assert.ok(!text(status).includes(moved));
+  assert.equal(status.props["data-notice"], undefined);
+});
+
+test("with a capture shortcut the guide says to press it again instead of Enter", async t => {
+  const h = panel(t);
+  await h.ready();
+  await h.update({ segments: 0, finishKey: "PrintScreen" });
+  assert.deepEqual(text(h.node("kiri-scroll-capture__steps")).at(-1), "When you reach the end, choose Done or press %@ again");
+  await h.update({ autoSupported: true, autoScroll: true, segments: 1, finishKey: "PrintScreen" });
+  assert.deepEqual(text(h.node("kiri-scroll-capture__auto-hint")), [autoHint[0], " ",
+    "To stop here, choose Done or press %@ again. Moving the mouse switches to scrolling by hand."]);
+  const all = nodes(h.render()).filter(item => typeof item === "string").join("\n");
+  assert.ok(!/Enter/.test(all), "Enter is no longer a finish key");
 });
 
 test("automatic scrolling says it stops by itself and the switch hands it back", async t => {

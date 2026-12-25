@@ -7,6 +7,12 @@ import { useScrollCaptureDrag } from "./useScrollCaptureDrag";
 import "./scroll-capture.css";
 
 const STATUS_INTERVAL_MS = 180;
+// 12/26：沒捲到時照實講，一頁放得下的畫面改給「這頁不用捲，存成一般截圖」。
+const NOT_SCROLLED = "No scrolling detected yet. To capture more, put the mouse in the frame and scroll down slowly. If everything already fits, save it as a normal screenshot.";
+const AUTO_NO_MOTION = "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.";
+const SINGLE_FRAME = "No scrolling needed: save as a normal screenshot";
+// 到長度上限不默默存成截斷的圖；%d 是目前拼好的高度。
+const LIMIT_REACHED = "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.";
 type DetailPreview = NonNullable<ScrollCaptureStatusDto["detailPreview"]>;
 type PreviewBuffer = {
   detail: DetailPreview;
@@ -31,7 +37,7 @@ function phaseMessage(phase: ScrollCaptureStatusDto["phase"] | undefined, auto =
     case "finishing": return "Finishing capture…";
     case "saving": return "Saving…";
     case "failed": return "Could not finish scrolling capture. Try again.";
-    case "limit": return "Capture limit reached.";
+    case "limit": return LIMIT_REACHED;
     default: return "Preparing scrolling capture…";
   }
 }
@@ -41,11 +47,11 @@ function actionError(error: unknown, fallback: string): string {
   for (const known of [
     "Return to captured content to continue.",
     "Could not save scrolling capture. Try again.",
-    "Capture limit reached.",
     "Stop scrolling briefly, then choose Done.",
     "No scrolling content has been captured yet.",
     "Save the captured area first, then pin it from the completion preview.",
-    "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.",
+    "Scrolling capture is already finishing.",
+    NOT_SCROLLED,
   ]) if (message.includes(known)) return known;
   return fallback;
 }
@@ -105,6 +111,8 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
         }
         failures = 0;
         setPollFailed(false);
+        // New content was stitched since Done said nothing was: that is old news.
+        if ((next.segments ?? 0) > 0) setError(previous => previous === NOT_SCROLLED ? null : previous);
         // Keep an encoded image and its coordinates together while a newer
         // accepted source position is still waiting for its PNG.
         setStatus(previous => ({
@@ -247,7 +255,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     refreshPreview(value => value + 1);
   };
 
-  const finish = useCallback(async (allowPartial = false, pinOnTop = false) => {
+  const finish = useCallback(async (allowPartial = false, pinOnTop = false, singleFrame = false) => {
     if (actionRef.current || settled.current || !sessionId) return;
     // Pin is a complete-result action. Partial saving stays an explicit,
     // separately labelled choice, followed by the completion card's Pin.
@@ -259,7 +267,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     setAction(nextAction);
     setError(null);
     try {
-      await api.finishScrollCapture(sessionId, allowPartial, pinOnTop);
+      await api.finishScrollCapture(sessionId, allowPartial, pinOnTop, singleFrame);
       // Keep the successful operation locked until the native panel closes.
       // Polls and repeated clicks must not target a session being torn down.
       settled.current = true;
@@ -320,9 +328,16 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     (status.phase === "capturing" || status.phase === "limit" || status.phase === "failed" || partial);
   const canPin = canFinish && !partial;
   const autoOn = !!status?.autoSupported && !!status.autoScroll;
-  const notice = error || pollFailed ? null : status?.notice || null;
+  // A failure message (the capture stopped) outranks an earlier notice.
+  const notice = error || pollFailed || status?.message ? null : status?.notice || null;
   const message = error ?? (pollFailed ? "Could not update scrolling capture. Try again." :
-    notice || status?.message || phaseMessage(status?.phase, autoOn));
+    status?.message || notice || phaseMessage(status?.phase, autoOn));
+  const shown = message === LIMIT_REACHED ? fmt(message, status?.height ?? 0) : t(message);
+  // Nothing stitched and nothing to scroll: offer the one frame, said plainly.
+  const single = !partial && !!status && status.phase === "capturing" && status.frames > 0 &&
+    (status.segments ?? 0) === 0 &&
+    (error === NOT_SCROLLED || status.notice === NOT_SCROLLED || status.notice === AUTO_NO_MOTION);
+  const finishKey = status?.finishKey || null;
   // 第一次用也看得懂：手動時列出三個步驟，自動時說它會自己停、怎麼中途停下。
   const guiding = !!status && (status.phase === "starting" || status.phase === "capturing" ||
     status.phase === "reconnecting");
@@ -386,12 +401,14 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
       {!compact && guiding && <div className="kiri-scroll-capture__guide">
         {autoOn ? <p className="kiri-scroll-capture__auto-hint">
             {t("It stops and saves by itself at the end.")}{" "}
-            {t("To stop here, choose Done or press Enter. Moving the mouse switches to scrolling by hand.")}
+            {finishKey ? fmt("To stop here, choose Done or press %@ again. Moving the mouse switches to scrolling by hand.", finishKey)
+              : t("To stop here, choose Done. Moving the mouse switches to scrolling by hand.")}
           </p> :
           <ol className="kiri-scroll-capture__steps">
             <li>{t("Move the mouse into the frame")}</li>
             <li>{t("Scroll down slowly with the mouse wheel")}</li>
-            <li>{t("When you reach the end, choose Done or press Enter")}</li>
+            <li>{finishKey ? fmt("When you reach the end, choose Done or press %@ again", finishKey)
+              : t("When you reach the end, choose Done")}</li>
           </ol>}
       </div>}
       {!compact && guiding && status?.escapeUnavailable && <p className="kiri-scroll-capture__esc-note">
@@ -402,7 +419,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
         {...(compact ? drag : {})}
         data-error={!!error || pollFailed || status?.phase === "failed" || undefined}
         data-notice={!!notice || undefined}
-        title={t(message)}>{t(message)}</div>
+        title={shown}>{shown}</div>
       <footer className="kiri-scroll-capture__actions">
         <button type="button" className="kiri-scroll-capture__cancel"
           disabled={!canCancel} onClick={() => void cancel()}
@@ -411,7 +428,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
           <span>{t("Cancel")}</span>
         </button>
         <button type="button" className="kiri-scroll-capture__pin"
-          disabled={!canPin} onClick={() => void finish(false, true)}
+          disabled={!canPin} onClick={() => void finish(false, true, single)}
           aria-label={t("Pin Screenshot on Top")} aria-busy={action === "pin" || undefined}
           title={partial ? t("Save the captured area first, then pin it from the completion preview.") :
             t("Pin Screenshot on Top")}>
@@ -419,11 +436,13 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
           <span>{t("Pin")}</span>
         </button>
         <button type="button" className="kiri-primary-button kiri-scroll-capture__done"
-          disabled={!canFinish} onClick={() => void finish(partial)}
-          title={partial ? t("Only the connected captured area will be saved.") : t("Done — Copy to clipboard")}>
+          disabled={!canFinish} onClick={() => void (single ? finish(false, false, true) : finish(partial))}
+          data-single={single || undefined}
+          title={single ? t(SINGLE_FRAME) : partial ? t("Only the connected captured area will be saved.") :
+            t("Done — Copy to clipboard")}>
           <KiriIcon name="checkmark" size={15} />
           <span>{busy && action !== "pin" ? t(action === "cancel" ? "Cancelling…" : "Saving…") :
-            t(partial ? "Save captured area" : "Done")}</span>
+            t(single ? SINGLE_FRAME : partial ? "Save captured area" : "Done")}</span>
         </button>
       </footer>
     </section>

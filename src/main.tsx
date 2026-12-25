@@ -125,7 +125,7 @@ function App() {
     case "scroll-capture-region":
       return <ScrollCaptureRegionWindow x={Number(params.get("x"))} y={Number(params.get("y"))}
         width={Number(params.get("width"))} height={Number(params.get("height"))}
-        escape={params.get("esc") !== "0"} />;
+        escape={params.get("esc") !== "0"} finishKey={params.get("key") ?? undefined} />;
     case "recording-region":
       return <RecordingRegionWindow />;
     case "ripple":

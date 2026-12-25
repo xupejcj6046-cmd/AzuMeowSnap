@@ -1,6 +1,7 @@
 //! 自動捲動（12/25 接手 ShareX 的用法）：按 S 之後由喵截自己往下捲，
-//! 捲到底（或到長度上限）就停下來存好。這裡只決定「下一步做什麼」，
-//! 不碰滑鼠、不碰畫面，所以可以單獨測試；真正送滾輪的是 scroll_capture。
+//! 確定捲到底才停下來存好；到長度上限、捲太久或接不上都只停下來，
+//! 交給使用者決定。這裡只決定「下一步做什麼」，不碰滑鼠、不碰畫面，
+//! 所以可以單獨測試；真正送滾輪的是 scroll_capture。
 use std::time::{Duration, Instant};
 
 /// 選範圍畫面關掉後，先等來源視窗重畫好再開始捲。
@@ -9,13 +10,16 @@ pub const START_DELAY: Duration = Duration::from_millis(400);
 pub const SETTLE_AFTER_SEND: Duration = Duration::from_millis(300);
 /// 畫面連續這麼久沒變，才算這一步捲完（平滑捲動還在跑時要等）。
 pub const SETTLE_QUIET: Duration = Duration::from_millis(250);
+/// 送出後畫面完全沒變：多等一下再算「沒動」，慢的程式、正在載入的
+/// 網頁和還沒送到的畫面都有時間跟上（12/26 審查：太早判定到底）。
+pub const NO_MOTION_WAIT: Duration = Duration::from_millis(800);
 /// 一直有動畫的頁面不會「靜下來」，最多等這麼久就看結果。
 pub const STEP_TIMEOUT: Duration = Duration::from_millis(2500);
 /// 連續幾步都沒動、也沒長出新內容，就當作捲到底了。
 pub const END_STALLS: u32 = 3;
 /// 接不上畫面時往回捲再試的次數；超過就停下來交給使用者。
 pub const MAX_LOST: u32 = 3;
-/// 無限捲動的頁面最多捲這麼多步（長度上限通常會先到）。
+/// 捲這麼多步還沒到底就停下來交給使用者（無限捲動的頁面），不自動存。
 pub const MAX_STEPS: u32 = 400;
 pub const MIN_NOTCHES: i32 = 1;
 pub const MAX_NOTCHES: i32 = 20;
@@ -25,10 +29,14 @@ pub const FIRST_NOTCHES: i32 = 3;
 /// 自動捲動停下來、改成手動捲的原因。（使用者動了滑鼠由送滾輪的那一邊判斷。）
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pause {
-    /// 送了幾次滾輪，畫面一次都沒動（視窗不吃滾輪，或滑鼠不在會捲的地方）。
+    /// 送了幾次滾輪，畫面一次都沒動（視窗不吃滾輪，或整頁已經在框裡）。
     NoMotion,
     /// 往回捲好幾次都接不上已拼好的內容。
     Lost,
+    /// 長圖到了長度上限，後面還沒截到。
+    Limit,
+    /// 捲了 MAX_STEPS 步還沒到底。
+    TooLong,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +44,7 @@ pub enum Action {
     Wait,
     /// 滾輪格數；正數是往下（往頁尾），負數是往回捲。
     Scroll(i32),
-    /// 捲到底或到上限：照一般「完成」存檔。
+    /// 確定捲到底：照一般「完成」存檔。
     Finish,
     Pause(Pause),
 }
@@ -51,11 +59,13 @@ pub struct Observation {
     /// 再看一次（網頁平滑捲動時抓到捲到一半的畫面）。這時 connected 是 false。
     pub pending: bool,
     pub limited: bool,
+    /// 還有收到、但還沒拼完的畫面：這時的狀態是舊的，不能拿來判斷。
+    pub backlog: bool,
     /// 距離畫面最後一次有變化多久。
     pub since_motion: Duration,
-    /// 已拼好內容的底邊（文件座標）。
-    pub document_bottom: i64,
-    /// 目前看到的那一格的頂邊（文件座標）。
+    /// 長出新內容的次數（跟「沒捲到不存」用同一個數字）。
+    pub segments: u32,
+    /// 目前看到的那一格捲到哪裡（文件座標，不受裁掉固定邊影響）。
     pub viewport_top: i64,
     pub viewport_height: u32,
 }
@@ -64,7 +74,7 @@ pub struct Observation {
 struct Sent {
     at: Instant,
     notches: i32,
-    bottom: i64,
+    segments: u32,
     top: i64,
 }
 
@@ -75,6 +85,8 @@ pub struct AutoScroll {
     sent: Option<Sent>,
     stalls: u32,
     lost: u32,
+    /// 有幾列待確認、往前也沒進展的次數；跟「整個接不上」分開算。
+    pending_looks: u32,
     steps: u32,
     /// 有沒有任何一步真的捲動過；一次都沒有就不能當作「捲到底」存檔。
     moved_once: bool,
@@ -94,6 +106,7 @@ impl AutoScroll {
             sent: None,
             stalls: 0,
             lost: 0,
+            pending_looks: 0,
             steps: 0,
             moved_once: false,
         }
@@ -116,45 +129,64 @@ impl AutoScroll {
             return Action::Wait;
         }
         if o.limited {
-            return Action::Finish;
+            // 不默默存成被截斷的圖：停下來，讓使用者選存或取消。
+            return Action::Pause(Pause::Limit);
+        }
+        if o.backlog {
+            return Action::Wait;
         }
         if let Some(sent) = self.sent {
             let elapsed = o.now.saturating_duration_since(sent.at);
-            let settled = elapsed >= SETTLE_AFTER_SEND && o.since_motion >= SETTLE_QUIET;
+            let moved_since_send = o.since_motion <= elapsed;
+            let settled = if moved_since_send {
+                elapsed >= SETTLE_AFTER_SEND && o.since_motion >= SETTLE_QUIET
+            } else {
+                elapsed >= NO_MOTION_WAIT
+            };
             if !settled && elapsed < STEP_TIMEOUT {
                 return Action::Wait;
             }
             self.sent = None;
             self.steps += 1;
+            let moved = o.viewport_top - sent.top;
+            let advanced = o.segments > sent.segments;
             if !o.connected {
-                self.lost += 1;
-                if self.lost > MAX_LOST {
-                    return Action::Pause(Pause::Lost);
-                }
                 if o.pending {
-                    // 往回捲會讓那幾列離開畫面、永遠確認不了（12/26 Edge 長網頁
-                    // 捲到一半就停）：小步往下換個位置再看；已經到底捲不動，
-                    // 就往上一小格。
+                    // 往回捲會讓那幾列（都在剛拼進來的底部）離開畫面、永遠確認
+                    // 不了（12/26 Edge 長網頁）：小步往下換個位置再看。有進展就
+                    // 重新算；往前捲不動（到底了）才往上一小格。
+                    if advanced || moved > 0 {
+                        self.pending_looks = 0;
+                        self.moved_once = true;
+                    } else {
+                        self.pending_looks += 1;
+                    }
+                    if self.pending_looks > MAX_LOST {
+                        return Action::Pause(Pause::Lost);
+                    }
                     self.notches = (self.notches / 2).max(MIN_NOTCHES);
-                    let stuck = sent.notches > 0 && o.viewport_top == sent.top;
+                    let stuck = sent.notches > 0 && moved == 0;
                     let step = if stuck { -MIN_NOTCHES } else { self.notches };
                     return self.send(o, step);
                 }
                 // 一次捲太多，畫面跟已拼好的內容沒有重疊：照原路捲回去，
                 // 之後改小步一點。
+                self.lost += 1;
+                if self.lost > MAX_LOST {
+                    return Action::Pause(Pause::Lost);
+                }
                 if sent.notches > 0 {
                     self.notches = (sent.notches / 2).max(MIN_NOTCHES);
                     return self.send(o, -sent.notches);
                 }
                 return self.send(o, -self.notches.max(MIN_NOTCHES));
             }
+            self.pending_looks = 0;
             if sent.notches > 0 {
-                let moved = o.viewport_top - sent.top;
-                let grew = o.document_bottom > sent.bottom;
-                if grew {
+                if advanced {
                     self.lost = 0;
                 }
-                if grew || moved > 0 {
+                if advanced || moved > 0 {
                     self.stalls = 0;
                     self.moved_once = true;
                 } else {
@@ -164,13 +196,6 @@ impl AutoScroll {
                     self.adapt(sent.notches, moved, o.viewport_height);
                 }
                 if self.stalls >= END_STALLS {
-                    return if self.moved_once {
-                        Action::Finish
-                    } else {
-                        Action::Pause(Pause::NoMotion)
-                    };
-                }
-                if self.steps >= MAX_STEPS {
                     return if self.moved_once {
                         Action::Finish
                     } else {
@@ -193,10 +218,17 @@ impl AutoScroll {
     }
 
     fn send(&mut self, o: Observation, notches: i32) -> Action {
+        if self.steps >= MAX_STEPS {
+            return Action::Pause(if self.moved_once {
+                Pause::TooLong
+            } else {
+                Pause::NoMotion
+            });
+        }
         self.sent = Some(Sent {
             at: o.now,
             notches,
-            bottom: o.document_bottom,
+            segments: o.segments,
             top: o.viewport_top,
         });
         Action::Scroll(notches)
@@ -216,6 +248,7 @@ mod tests {
         viewport: i64,
         per_notch: i64,
         bottom: i64,
+        segments: u32,
         connected: bool,
         pending: bool,
         last_motion: Duration,
@@ -231,6 +264,7 @@ mod tests {
                 viewport,
                 per_notch,
                 bottom: viewport,
+                segments: 0,
                 connected: true,
                 pending: false,
                 last_motion: Duration::ZERO,
@@ -243,8 +277,9 @@ mod tests {
                 connected: self.connected,
                 pending: self.pending,
                 limited: false,
+                backlog: false,
                 since_motion: self.clock - self.last_motion,
-                document_bottom: self.bottom,
+                segments: self.segments,
                 viewport_top: self.top,
                 viewport_height: self.viewport as u32,
             }
@@ -256,7 +291,10 @@ mod tests {
                 self.last_motion = self.clock;
             }
             self.top = next;
-            self.bottom = self.bottom.max(self.top + self.viewport);
+            if self.top + self.viewport > self.bottom {
+                self.bottom = self.top + self.viewport;
+                self.segments += 1;
+            }
         }
         fn tick(&mut self, by: Duration) {
             self.clock += by;
@@ -442,8 +480,9 @@ mod tests {
     }
 
     #[test]
-    fn rows_that_never_confirm_still_stop_auto_scroll() {
-        let mut page = Page::new(6000, 1000, 100);
+    fn rows_that_never_confirm_without_progress_still_stop_auto_scroll() {
+        // 一頁就放得下、捲不動，又一直有幾列確認不了：照樣會停。
+        let mut page = Page::new(1000, 1000, 100);
         let mut auto = AutoScroll::new();
         warm(&mut page, &mut auto);
         page.connected = false;
@@ -453,7 +492,6 @@ mod tests {
         for _ in 0..(MAX_LOST + 5) {
             match auto.next(page.observe()) {
                 Action::Scroll(n) => {
-                    assert!(n > 0, "never scrolls back while the view still matches");
                     sent += 1;
                     page.wheel(n);
                 }
@@ -470,13 +508,77 @@ mod tests {
     }
 
     #[test]
-    fn reaching_the_length_limit_finishes_at_once() {
+    fn reaching_the_length_limit_stops_and_lets_the_user_choose() {
+        // 12/26 審查：到上限不能默默存成被截斷的圖。
         let mut page = Page::new(6000, 1000, 100);
         let mut auto = AutoScroll::new();
         warm(&mut page, &mut auto);
         let mut observation = page.observe();
         observation.limited = true;
-        assert_eq!(auto.next(observation), Action::Finish);
+        assert_eq!(auto.next(observation), Action::Pause(Pause::Limit));
+    }
+
+    #[test]
+    fn an_endless_page_stops_after_max_steps_without_saving() {
+        let mut page = Page::new(10_000_000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        let (action, wheels) = run(&mut page, &mut auto, 2_000_000);
+        assert_eq!(action, Action::Pause(Pause::TooLong));
+        assert_eq!(wheels.len() as u32, MAX_STEPS);
+    }
+
+    #[test]
+    fn a_slow_window_gets_time_before_a_step_counts_as_no_motion() {
+        let mut page = Page::new(6000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(FIRST_NOTCHES));
+        // 送出後畫面一直沒變：NO_MOTION_WAIT 之前都只能等。
+        page.tick(SETTLE_AFTER_SEND + SETTLE_QUIET);
+        assert_eq!(auto.next(page.observe()), Action::Wait);
+        page.tick(NO_MOTION_WAIT - SETTLE_AFTER_SEND - SETTLE_QUIET - Duration::from_millis(1));
+        assert_eq!(auto.next(page.observe()), Action::Wait);
+        // 晚到的捲動在這之後才出現，仍算這一步捲到了。
+        page.wheel(FIRST_NOTCHES);
+        page.tick(SETTLE_QUIET);
+        let Action::Scroll(next) = auto.next(page.observe()) else {
+            panic!("expected the next step");
+        };
+        assert!(next > 0);
+        assert_eq!(auto.steps(), 1);
+    }
+
+    #[test]
+    fn frames_still_waiting_to_be_stitched_hold_the_decision() {
+        let mut page = Page::new(6000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(FIRST_NOTCHES));
+        page.tick(STEP_TIMEOUT * 4);
+        let mut observation = page.observe();
+        observation.backlog = true;
+        assert_eq!(auto.next(observation), Action::Wait);
+        assert_eq!(auto.steps(), 0);
+    }
+
+    #[test]
+    fn rows_awaiting_a_look_while_moving_forward_never_give_up() {
+        // 每一步都有往前、只是又留下幾列待確認：一直有進展就不算放棄。
+        let mut page = Page::new(60_000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        page.connected = false;
+        page.pending = true;
+        for _ in 0..(MAX_LOST * 4) {
+            match auto.next(page.observe()) {
+                Action::Scroll(n) => {
+                    assert!(n > 0);
+                    page.wheel(n);
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+            page.tick(STEP_TIMEOUT);
+        }
     }
 
     #[test]

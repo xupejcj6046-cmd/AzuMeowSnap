@@ -62,9 +62,104 @@ pub(crate) fn set_cursor_position(x: i32, y: i32) -> bool {
     unsafe { SetCursorPos(x, y) }.is_ok()
 }
 
+/// The top-level window that mouse input at this point reaches, and whether
+/// it is one of 喵截's own. A click-through window of ours (the region guide)
+/// is skipped the way input skips it, so the window below it is returned.
+pub(crate) fn root_window_at(x: i32, y: i32) -> Option<(isize, bool)> {
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, WindowFromPoint, GA_ROOT,
+        GWL_EXSTYLE, GW_HWNDNEXT, WS_EX_TRANSPARENT,
+    };
+    let own = unsafe { GetCurrentProcessId() };
+    let owner = |hwnd: HWND| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        pid
+    };
+    let click_through =
+        |hwnd: HWND| unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TRANSPARENT.0 != 0;
+    let hit = unsafe { WindowFromPoint(POINT { x, y }) };
+    if hit.is_invalid() {
+        return None;
+    }
+    let root = unsafe { GetAncestor(hit, GA_ROOT) };
+    let mut root = if root.is_invalid() { hit } else { root };
+    if owner(root) == own && click_through(root) {
+        // Walk down the z-order like input does past a click-through window.
+        let mut next = root;
+        root = HWND::default();
+        while let Ok(below) = unsafe { GetWindow(next, GW_HWNDNEXT) } {
+            if below.is_invalid() {
+                break;
+            }
+            next = below;
+            let mut rect = RECT::default();
+            let mut cloaked = 0u32;
+            let hidden = !unsafe { IsWindowVisible(below) }.as_bool()
+                || unsafe {
+                    DwmGetWindowAttribute(
+                        below,
+                        DWMWA_CLOAKED,
+                        &mut cloaked as *mut u32 as *mut _,
+                        std::mem::size_of::<u32>() as u32,
+                    )
+                }
+                .is_ok_and(|()| cloaked != 0);
+            if hidden
+                || click_through(below)
+                || unsafe { GetWindowRect(below, &mut rect) }.is_err()
+                || !(rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom)
+            {
+                continue;
+            }
+            root = below;
+            break;
+        }
+        if root.is_invalid() {
+            return None;
+        }
+    }
+    Some((root.0 as isize, owner(root) == own))
+}
+
+pub(crate) fn foreground_window() -> isize {
+    unsafe { GetForegroundWindow() }.0 as isize
+}
+
+/// Ctrl, Shift, Alt or Windows held now: a wheel notch would zoom, scroll
+/// sideways or trigger a shortcut instead of scrolling.
+pub(crate) fn modifier_keys_held() -> bool {
+    let held = unsafe { held_modifiers() };
+    held.control || held.alt || held.shift || held.meta
+}
+
+/// True when Windows sends the wheel to the window under the mouse
+/// ("Scroll inactive windows when I hover over them"). Otherwise it goes to
+/// the window in front; an unreadable setting is treated the same way.
+pub(crate) fn wheel_follows_mouse() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SystemParametersInfoW, MOUSEWHEEL_ROUTING_MOUSE_POS, SPI_GETMOUSEWHEELROUTING,
+        SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    };
+    let mut routing = u32::MAX;
+    let read = unsafe {
+        SystemParametersInfoW(
+            SPI_GETMOUSEWHEELROUTING,
+            0,
+            Some(&mut routing as *mut u32 as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    read.is_ok() && routing == MOUSEWHEEL_ROUTING_MOUSE_POS
+}
+
 /// One wheel notch per input, so applications that handle a single
 /// `WHEEL_DELTA` per message scroll as far as those that sum the deltas.
 /// Positive notches move the content toward its end (wheel down).
+/// True when Windows took at least one notch.
 pub(crate) fn send_mouse_wheel(notches: i32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_WHEEL, MOUSEINPUT,
@@ -90,7 +185,7 @@ pub(crate) fn send_mouse_wheel(notches: i32) -> bool {
     };
     let inputs = vec![input; notches.unsigned_abs().min(40) as usize];
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
-    sent as usize == inputs.len()
+    sent > 0
 }
 
 pub fn show_window_without_activation(app: &tauri::AppHandle, label: &str) {

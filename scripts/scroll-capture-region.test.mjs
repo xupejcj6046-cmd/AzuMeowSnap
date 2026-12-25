@@ -61,13 +61,20 @@ test("the hint moves below a top-edge selection and disappears when no outside s
 });
 
 // 12/25：別的程式佔用 Esc 時，框旁提示改說用面板上的「取消」。
+// 12/26：不再佔用全系統的 Enter，改說再按一次截圖快捷鍵，或按面板上的「完成」。
 test("the hint points at the panel's Cancel when another app holds Esc", t => {
   const hintText = h => [nodes(h.render()).find(node => node?.props?.className === "kiri-scroll-region__hint")?.props.children]
     .flat(Infinity).join("");
   const selection = { x: 200, y: 150, width: 400, height: 300 };
-  assert.equal(hintText(region(t, selection)), "Enter to finish · Esc to cancel");
-  assert.equal(hintText(region(t, { ...selection, escape: false })), "Enter to finish · Cancel on the panel");
-  assert.equal(hintText(region(t, { ...selection, escape: true })), "Enter to finish · Esc to cancel");
+  assert.equal(hintText(region(t, selection)), "Choose Done on the panel · Esc to cancel");
+  assert.equal(hintText(region(t, { ...selection, escape: false })), "Finish or cancel on the panel");
+  assert.equal(hintText(region(t, { ...selection, escape: true })), "Choose Done on the panel · Esc to cancel");
+  const keyed = { ...selection, finishKey: "PrintScreen" };
+  assert.equal(hintText(region(t, keyed)), "Press %@ again to finish · Esc to cancel");
+  assert.equal(hintText(region(t, { ...keyed, escape: false })), "Press %@ again to finish · Cancel on the panel");
+  for (const props of [selection, keyed, { ...keyed, escape: false }]) {
+    assert.ok(!hintText(region(t, props)).includes("Enter"), "Enter is no longer a finish key");
+  }
 });
 
 test("viewport changes recompute the transparent hole and hint without stale full-screen extents", t => {

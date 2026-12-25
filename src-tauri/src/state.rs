@@ -1397,14 +1397,22 @@ pub fn scroll_auto_path(app: &AppHandle) -> PathBuf {
         .join("azu-scroll-auto.json")
 }
 
-/// Only a saved `false` turns automatic scrolling off; a missing or
-/// unreadable file keeps the default.
+/// No file yet (first use) keeps the default, automatic like ShareX. A file
+/// that cannot be read or holds anything but `true` starts by hand: a choice
+/// to turn it off must never be lost to a broken file (12/26 review).
 pub fn load_scroll_auto(app: &AppHandle) -> bool {
-    parse_scroll_auto(std::fs::read(scroll_auto_path(app)).ok().as_deref())
+    match std::fs::read(scroll_auto_path(app)) {
+        Ok(data) => parse_scroll_auto(Some(&data)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => parse_scroll_auto(None),
+        Err(error) => {
+            log::warn!("[scroll] could not read the automatic scrolling choice: {error}");
+            false
+        }
+    }
 }
 
 pub(crate) fn parse_scroll_auto(data: Option<&[u8]>) -> bool {
-    data.and_then(|data| serde_json::from_slice::<bool>(data).ok()).unwrap_or(true)
+    data.is_none_or(|data| serde_json::from_slice::<bool>(data).unwrap_or(false))
 }
 
 pub fn save_scroll_auto(app: &AppHandle, on: bool) -> std::io::Result<()> {
@@ -1414,13 +1422,13 @@ pub fn save_scroll_auto(app: &AppHandle, on: bool) -> std::io::Result<()> {
 #[cfg(test)]
 mod scroll_auto_tests {
     #[test]
-    fn automatic_scrolling_stays_on_unless_false_was_saved() {
+    fn automatic_scrolling_is_on_at_first_use_and_off_when_the_choice_is_unclear() {
         use super::parse_scroll_auto as parse;
         assert!(parse(None), "no file yet: automatic, like ShareX");
         assert!(parse(Some(b"true")));
         assert!(!parse(Some(b"false")));
         for broken in [&b""[..], b"0", b"\"false\"", b"null", b"{}", b"\xff"] {
-            assert!(parse(Some(broken)), "{broken:?}");
+            assert!(!parse(Some(broken)), "{broken:?}");
         }
     }
 }

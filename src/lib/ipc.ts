@@ -72,6 +72,8 @@ export interface ScrollCaptureStatusDto {
   /** 要讓使用者知道的事（自動捲動停了、還沒捲到等）。 */
   notice?: string | null;
   escapeUnavailable?: boolean;
+  /** 再按一次就完成的截圖快捷鍵（例如 PrintScreen）；沒有就只能按「完成」。 */
+  finishKey?: string | null;
 }
 
 export interface OcrRecognitionDto {
@@ -482,8 +484,9 @@ export const api = {
     invoke<{ x: number; y: number }>("move_scroll_capture_panel", { sessionId, x, y }),
   scrollCaptureStatus: (sessionId: string) =>
     invoke<ScrollCaptureStatusDto>("scroll_capture_status", { sessionId }),
-  finishScrollCapture: (sessionId: string, allowPartial = false, pinOnTop = false) =>
-    invoke<void>("finish_scroll_capture", { sessionId, allowPartial, pinOnTop }),
+  /** singleFrame：「這頁不用捲，存成一般截圖」，只有框選那一格也照樣存。 */
+  finishScrollCapture: (sessionId: string, allowPartial = false, pinOnTop = false, singleFrame = false) =>
+    invoke<void>("finish_scroll_capture", { sessionId, allowPartial, pinOnTop, singleFrame }),
   cancelScrollCapture: (sessionId: string) =>
     invoke<void>("cancel_scroll_capture", { sessionId }),
   /** 面板上的「自動捲動」開關；也會記成下一次的預設。 */

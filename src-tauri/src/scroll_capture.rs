@@ -27,21 +27,33 @@ const SAVE_FAILED: &str = "Could not save scrolling capture. Try again.";
 const INACTIVE: &str = "This scrolling capture is no longer active.";
 const SOURCE_FAILED: &str = "Scrolling capture stopped. Save the captured area or cancel.";
 const PIN_PARTIAL: &str = "Save the captured area first, then pin it from the completion preview.";
-// 12/25：沒捲到就按完成，不再默默存一張只有框選那一格的圖。
-const NOT_SCROLLED: &str =
-    "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.";
+// 12/25：沒捲到就按完成，不再默默存一張只有框選那一格的圖。12/26：一頁
+// 放得下的畫面不用捲，面板改給「存成一般截圖」，這句也照實講兩種情況。
+const NOT_SCROLLED: &str = "No scrolling detected yet. To capture more, put the mouse in the frame and scroll down slowly. If everything already fits, save it as a normal screenshot.";
 const AUTO_MOUSE_MOVED: &str =
     "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.";
-const AUTO_NO_MOTION: &str =
-    "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.";
+const AUTO_NO_MOTION: &str = "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.";
 const AUTO_LOST: &str =
     "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.";
+// 12/26 審查：滾輪只能送到使用者選的那個視窗，其餘情況一律停下改手動。
+const AUTO_KEY_HELD: &str = "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.";
+const AUTO_WINDOW_CHANGED: &str = "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.";
+const AUTO_NOT_IN_FRONT: &str =
+    "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.";
+const AUTO_CURSOR_FAILED: &str =
+    "Auto scroll could not move the mouse into the frame. Scroll by hand.";
+// 12/26 審查：到長度上限不再默默存成截斷的圖；面板把 %d 換成目前的高度。
+const LIMIT_REACHED: &str = "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.";
+const AUTO_TOO_LONG: &str = "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.";
+const AUTO_NOT_REMEMBERED: &str =
+    "Changed for this capture, but the setting could not be saved for next time.";
 const FINISHING: &str = "Scrolling capture is already finishing.";
 const KEEP_STILL: &str = "Stop scrolling briefly, then choose Done.";
 const NOTHING_CAPTURED: &str = "No scrolling content has been captured yet.";
 
-/// Done pressed with Enter has no panel request to report to: show the
-/// reason in the panel instead. Only fixed, translated sentences are shown.
+/// Done pressed with the capture shortcut has no panel request to report
+/// to: show the reason in the panel instead. Only fixed, translated
+/// sentences are shown.
 fn notice_for(message: &str) -> Option<&'static str> {
     [
         NOT_SCROLLED, RECONNECT, SAVE_FAILED, SOURCE_FAILED, FINISHING, KEEP_STILL,
@@ -172,6 +184,7 @@ impl ScrollCaptureState {
         // Destruction during normal teardown must not turn a startup failure
         // into a user cancellation or affect a later session with the same label.
         if !session.closing.load(Ordering::Acquire) {
+            session.stop_input();
             let _ = session.requests.lock().unwrap().cancel();
         }
     }
@@ -217,11 +230,15 @@ struct Session {
     auto: AtomicBool,
     /// 每次切換加一，讓捲動的那條線從頭開始（重新放游標、重新計算步數）。
     auto_generation: AtomicU64,
+    /// 送出每一格滾輪（和移動游標）時拿著；停下自動捲動也要拿，所以停下
+    /// 之後不會再有任何一格送出去（12/26 審查）。
+    wheel_gate: Mutex<()>,
 }
 
 impl Session {
     fn set_auto(&self, on: bool) {
         let on = on && self.auto_supported;
+        let _gate = self.wheel_gate.lock().unwrap();
         self.auto.store(on, Ordering::Release);
         self.auto_generation.fetch_add(1, Ordering::AcqRel);
         let mut status = self.status.lock().unwrap();
@@ -231,11 +248,32 @@ impl Session {
 
     /// 自動捲動停下來，交給使用者自己捲，並在面板上說原因。
     fn pause_auto(&self, notice: &'static str) {
+        self.stop_input();
+        self.status.lock().unwrap().notice = Some(notice);
+    }
+
+    /// 取消、完成或使用者接手：先停掉這一次的自動捲動（不改存下來的偏好），
+    /// 再做其他事。回來之後，這個工作階段不會再送任何一格滾輪。
+    fn stop_input(&self) {
+        let _gate = self.wheel_gate.lock().unwrap();
         self.auto.store(false, Ordering::Release);
         self.auto_generation.fetch_add(1, Ordering::AcqRel);
-        let mut status = self.status.lock().unwrap();
-        status.auto_scroll = false;
-        status.notice = Some(notice);
+        self.status.lock().unwrap().auto_scroll = false;
+    }
+
+    /// Runs `input` (one wheel notch or the one cursor move) only while this
+    /// automatic run still owns the mouse: switched on, same generation, and
+    /// no cancel, finish or save in progress.
+    fn while_input_allowed<T>(&self, generation: u64, input: impl FnOnce() -> T) -> Option<T> {
+        let _gate = self.wheel_gate.lock().unwrap();
+        let allowed = self.auto.load(Ordering::Acquire)
+            && self.auto_generation.load(Ordering::Acquire) == generation
+            && !self.closing.load(Ordering::Acquire)
+            && {
+                let requests = self.requests.lock().unwrap();
+                !(requests.cancelled || requests.finishing || requests.saving)
+            };
+        allowed.then(input)
     }
 
     #[cfg(any(windows, test))]
@@ -305,6 +343,8 @@ struct Requests {
 struct FinishRequest {
     since: Instant,
     allow_partial: bool,
+    /// 「這頁不用捲，存成一般截圖」：只拼出框選那一格也照樣存。
+    single_frame: bool,
     destination: CompletionDestination,
     reply: mpsc::Sender<Result<(), String>>,
 }
@@ -375,6 +415,8 @@ pub struct ScrollStatus {
     notice: Option<&'static str>,
     /// Esc 被別的程式佔走了：面板要說改按「取消」。
     escape_unavailable: bool,
+    /// 再按一次就完成的截圖快捷鍵（例如 PrintScreen）；沒設定就只能按「完成」。
+    finish_key: Option<String>,
 }
 /// One atomic native-pixel preview: its image and document coordinates must
 /// always move together, even when encoding lags behind the latest viewport.
@@ -410,6 +452,7 @@ impl ScrollStatus {
             auto_supported: false,
             notice: None,
             escape_unavailable: false,
+            finish_key: None,
         }
     }
 }
@@ -465,11 +508,11 @@ pub(crate) fn show_if_active(app: &AppHandle) -> bool {
     true
 }
 
-/// Esc cancels and Enter finishes while a scrolling capture owns them.
+/// Esc cancels while a scrolling capture owns it. Enter is no longer a
+/// system-wide key (12/26 review: Enter typed in any other program was taken
+/// as Done); pressing the capture shortcut again finishes instead.
 pub(crate) fn handle_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutState) -> bool {
-    let escape = *shortcut == Shortcut::new(None, Code::Escape);
-    let enter = *shortcut == Shortcut::new(None, Code::Enter);
-    if !escape && !enter {
+    if *shortcut != Shortcut::new(None, Code::Escape) {
         return false;
     }
     let Some(state) = app.try_state::<AppState>() else {
@@ -480,21 +523,31 @@ pub(crate) fn handle_shortcut(app: &AppHandle, shortcut: &Shortcut, event: Short
         return false;
     };
     if event == ShortcutState::Pressed {
-        if escape {
-            let _ = session.requests.lock().unwrap().cancel();
-        } else if !session.closing.load(Ordering::Acquire) {
-            std::mem::drop(tauri::async_runtime::spawn(async move {
-                if let Err(error) =
-                    finish_session(Arc::clone(&session), false, CompletionDestination::Preview).await
-                {
-                    log::info!("[scroll] Enter did not finish: {error}");
-                    if let Some(notice) = notice_for(&error) {
-                        session.status.lock().unwrap().notice = Some(notice);
-                    }
-                }
-            }));
-        }
+        session.stop_input();
+        let _ = session.requests.lock().unwrap().cancel();
     }
+    true
+}
+
+/// The capture shortcut pressed again during a scrolling capture means Done.
+/// Returns false when no scrolling capture is running.
+pub(crate) fn finish_by_capture_key(app: &AppHandle) -> bool {
+    let Some(session) = active_session(app) else {
+        return false;
+    };
+    if session.closing.load(Ordering::Acquire) {
+        return true;
+    }
+    std::mem::drop(tauri::async_runtime::spawn(async move {
+        if let Err(error) =
+            finish_session(Arc::clone(&session), false, false, CompletionDestination::Preview).await
+        {
+            log::info!("[scroll] the capture shortcut did not finish: {error}");
+            if let Some(notice) = notice_for(&error) {
+                session.status.lock().unwrap().notice = Some(notice);
+            }
+        }
+    }));
     true
 }
 fn watch_session_window(window: &WebviewWindow, session_id: uuid::Uuid) {
@@ -545,6 +598,7 @@ pub fn set_scroll_capture_auto(
     session.set_auto(on);
     if let Err(error) = crate::state::save_scroll_auto(&app, on) {
         log::warn!("[scroll] could not remember automatic scrolling: {error}");
+        session.status.lock().unwrap().notice = Some(AUTO_NOT_REMEMBERED);
     }
     log::info!("[scroll] automatic scrolling {}", if on { "on" } else { "off" });
     Ok(session.auto.load(Ordering::Acquire))
@@ -599,11 +653,10 @@ pub fn cancel_scroll_capture(
     app: AppHandle,
     session_id: uuid::Uuid,
 ) -> Result<(), String> {
-    owner(&window, &app, session_id)?
-        .requests
-        .lock()
-        .unwrap()
-        .cancel()
+    let session = owner(&window, &app, session_id)?;
+    session.stop_input();
+    let result = session.requests.lock().unwrap().cancel();
+    result
 }
 #[tauri::command]
 pub async fn finish_scroll_capture(
@@ -612,19 +665,27 @@ pub async fn finish_scroll_capture(
     session_id: uuid::Uuid,
     allow_partial: bool,
     pin_on_top: Option<bool>,
+    single_frame: Option<bool>,
 ) -> Result<(), String> {
     let destination = if pin_on_top.unwrap_or(false) {
         CompletionDestination::Pin
     } else {
         CompletionDestination::Preview
     };
-    finish_session(owner(&window, &app, session_id)?, allow_partial, destination).await
+    finish_session(
+        owner(&window, &app, session_id)?,
+        allow_partial,
+        single_frame.unwrap_or(false),
+        destination,
+    )
+    .await
 }
 
 /// Local CLI controls bind the currently active session before scheduling work.
 /// They share the panel's request state machine and cannot save a partial image.
 pub(crate) fn cancel_active(app: &AppHandle) -> Result<(), String> {
     let session = active_control_session(app)?;
+    session.stop_input();
     let result = session.requests.lock().unwrap().cancel();
     result
 }
@@ -633,7 +694,7 @@ pub(crate) fn finish_active(
     app: AppHandle,
 ) -> impl std::future::Future<Output = Result<(), String>> + Send + 'static {
     let session = active_control_session(&app);
-    async move { finish_session(session?, false, CompletionDestination::Preview).await }
+    async move { finish_session(session?, false, false, CompletionDestination::Preview).await }
 }
 
 fn active_control_session(app: &AppHandle) -> Result<Arc<Session>, String> {
@@ -645,15 +706,20 @@ fn active_control_session(app: &AppHandle) -> Result<Arc<Session>, String> {
 async fn finish_session(
     session: Arc<Session>,
     allow_partial: bool,
+    single_frame: bool,
     destination: CompletionDestination,
 ) -> Result<(), String> {
     if session.closing.load(Ordering::Acquire) {
         return Err(INACTIVE.into());
     }
+    // The user chose to stop here: no further wheel input, even if Done is
+    // refused below (12/26 review: auto scroll kept going after a refusal).
+    session.stop_input();
     let (reply, receive) = mpsc::channel();
     session.requests.lock().unwrap().finish(FinishRequest {
         since: Instant::now(),
         allow_partial,
+        single_frame,
         destination,
         reply,
     })?;
@@ -696,6 +762,14 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
     let monitors = app.available_monitors().unwrap_or_default();
     let auto_supported = cfg!(windows);
     let auto_on = auto_supported && crate::state::load_scroll_auto(&app);
+    // Pressing the capture shortcut again finishes; name it on the panel.
+    let finish_key = {
+        use crate::shortcut_settings::{self, ShortcutAction};
+        shortcut_settings::is_registered(&app, ShortcutAction::Capture)
+            .then(|| shortcut_settings::current(&app, ShortcutAction::Capture))
+            .flatten()
+            .map(shortcut_settings::label)
+    };
     let (capture, frame, compact, control) = {
         let state = app.state::<AppState>();
         let _transition = state.library_transition.lock().unwrap();
@@ -733,6 +807,9 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         })?;
         let screen = session.display.screen_frame;
         let session_id = uuid::Uuid::new_v4();
+        // The compact bar has no room for the Auto scroll switch: a capture
+        // that could not be stopped from the panel starts by hand instead.
+        let auto_on = auto_on && !compact;
         log::info!(
             "[scroll] start selection={}x{} panel={}x{} at {},{} compact={compact} auto={auto_on}",
             selection.width,
@@ -745,6 +822,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         let mut status = ScrollStatus::new(session_id);
         status.auto_scroll = auto_on;
         status.auto_supported = auto_supported;
+        status.finish_key = finish_key.clone();
         let control = Arc::new(Session {
             id: session_id,
             requests: Mutex::new(Requests::default()),
@@ -762,6 +840,7 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
             auto_supported,
             auto: AtomicBool::new(auto_on),
             auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
             panel_geometry: PanelGeometry {
                 screen,
                 selection: Rect::new(
@@ -801,14 +880,6 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                 }
             }
         }
-        // Enter is only a shortcut for Done: the button still works without it.
-        let enter = Shortcut::new(None, Code::Enter);
-        if !app.global_shortcut().is_registered(enter) {
-            match app.global_shortcut().register(enter) {
-                Ok(()) => owned.enter = true,
-                Err(error) => log::warn!("[scroll] could not register Enter for Done: {error}"),
-            }
-        }
         // Resolve while the frozen overlay still holds the original stacking
         // order. Closing it or activating the pre-capture app can raise a
         // different, overlapping window before the source is bound.
@@ -825,6 +896,16 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         let session_id = control.id;
         let scale = capture.display.backing_scale;
         let screen = capture.display.screen_frame;
+        let region_key = control
+            .status
+            .lock()
+            .unwrap()
+            .finish_key
+            .as_deref()
+            .map(|key| {
+                format!("&key={}", url::form_urlencoded::byte_serialize(key.as_bytes()).collect::<String>())
+            })
+            .unwrap_or_default();
         let window_control = Arc::clone(&control);
         startup_ui(&app, move |app| {
             for label in labels {
@@ -845,12 +926,13 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                 REGION,
                 WebviewUrl::App(
                     format!(
-                        "index.html?window=scroll-capture-region&x={}&y={}&width={}&height={}{}",
+                        "index.html?window=scroll-capture-region&x={}&y={}&width={}&height={}{}{}",
                         selection.x,
                         selection.y,
                         selection.width,
                         selection.height,
-                        if escape_ok { "" } else { "&esc=0" }
+                        if escape_ok { "" } else { "&esc=0" },
+                        region_key
                     )
                     .into(),
                 ),
@@ -1042,7 +1124,7 @@ impl Stitcher {
             self.dropped = frame.dropped_frames;
         }
         let previous_viewport_top = self.document.origin() + i64::from(self.document.viewport().0);
-        let previous_height = self.document.dimensions().1;
+        let previous_added = self.document.added_rows();
         let update = self
             .document
             .push(rgba(frame)?)
@@ -1053,16 +1135,17 @@ impl Stitcher {
         let was_connected = self.connected;
         self.unmatched = matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached);
         self.connected = !self.unmatched && !self.document.has_unresolved_patches();
-        self.limited = update == ScrollUpdate::LimitReached;
+        // Once the limit cut the page off, it stays cut off: scrolling back
+        // into the captured part must not turn Done into a silent save of a
+        // truncated image (12/26 review).
+        self.limited |= update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.
-        // Count by real growth, not by update kind: the first move often also
-        // trims a fixed edge (12/25 test window) and reports Reframed while
-        // the stitched image did get longer.
-        let grew = !matches!(
-            update,
-            ScrollUpdate::Started | ScrollUpdate::Unmatched | ScrollUpdate::LimitReached
-        ) && self.document.dimensions().1 > previous_height;
+        // Count new content, not the update kind or the height: the first
+        // move often also trims a fixed edge (12/25 test window) and reports
+        // Reframed, and a short scroll can even leave the image shorter than
+        // the frame (12/26 review) while new rows were stitched.
+        let grew = self.document.added_rows() > previous_added;
         if grew {
             self.segments += 1;
         }
@@ -1142,13 +1225,167 @@ impl Stitcher {
     }
 }
 
+/// A hand resting on the mouse jitters a few pixels; only a real move means
+/// the user wants to take over.
+const MOUSE_JITTER: i32 = 30;
+
+/// What one wheel notch would reach right now.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WheelView {
+    cursor: (i32, i32),
+    /// Top-level window that mouse input at the cursor reaches.
+    window: Option<isize>,
+    /// That window is 喵截's own (the panel): never a scroll target.
+    own: bool,
+    foreground: isize,
+    keys_held: bool,
+}
+
+/// Fixed when the cursor is first placed. Every later notch must reach the
+/// same window, with the same window in front (12/26 review: Alt+Tab or a
+/// popup over the frame must never receive the wheel).
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WheelTarget {
+    placed: (i32, i32),
+    window: isize,
+    foreground: isize,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn far(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() + (a.1 - b.1).abs() > MOUSE_JITTER
+}
+
+/// The scroll target, read once the cursor is inside the frame.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wheel_target(view: WheelView, wheel_follows_mouse: bool) -> Result<WheelTarget, &'static str> {
+    if view.keys_held {
+        return Err(AUTO_KEY_HELD);
+    }
+    let Some(window) = view.window.filter(|_| !view.own) else {
+        return Err(AUTO_WINDOW_CHANGED);
+    };
+    // With "Scroll inactive windows" off, Windows sends the wheel to the
+    // window in front, which then has to be the one under the frame.
+    if !wheel_follows_mouse && view.foreground != window {
+        return Err(AUTO_NOT_IN_FRONT);
+    }
+    Ok(WheelTarget {
+        placed: view.cursor,
+        window,
+        foreground: view.foreground,
+    })
+}
+
+/// Why the next notch must not be sent, if anything changed since the
+/// target was fixed. Checked again right before every single notch.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn wheel_blocked(
+    target: WheelTarget,
+    now: WheelView,
+    selection: PixelRect,
+    panel: Option<PixelRect>,
+) -> Option<&'static str> {
+    if now.keys_held {
+        return Some(AUTO_KEY_HELD);
+    }
+    // The jitter allowance never extends past the frame's own margin.
+    if far(now.cursor, target.placed) || !wheel_point_usable(selection, panel, now.cursor) {
+        return Some(AUTO_MOUSE_MOVED);
+    }
+    if now.own || now.window != Some(target.window) || now.foreground != target.foreground {
+        return Some(AUTO_WINDOW_CHANGED);
+    }
+    None
+}
+
+/// Where the first notch goes from.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Placement {
+    /// The cursor is already well inside the frame.
+    Here,
+    MoveTo((i32, i32)),
+    Refuse(&'static str),
+}
+
+/// The cursor is moved into the frame only when the user has not touched
+/// the mouse since this automatic run began, or just clicked the panel's
+/// switch. Otherwise it would be pulled back from where the user took it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn placement(
+    started_at: Option<(i32, i32)>,
+    cursor: (i32, i32),
+    selection: PixelRect,
+    panel: Option<PixelRect>,
+) -> Placement {
+    if wheel_point_usable(selection, panel, cursor) {
+        return Placement::Here;
+    }
+    let on_panel = panel.is_some_and(|panel| {
+        PixelRect {
+            left: panel.left - MOUSE_JITTER,
+            top: panel.top - MOUSE_JITTER,
+            right: panel.right + MOUSE_JITTER,
+            bottom: panel.bottom + MOUSE_JITTER,
+        }
+        .contains(cursor)
+    });
+    if !on_panel && started_at.is_none_or(|start| far(start, cursor)) {
+        return Placement::Refuse(AUTO_MOUSE_MOVED);
+    }
+    match wheel_point(selection, panel) {
+        Some(point) => Placement::MoveTo(point),
+        None => Placement::Refuse(AUTO_CURSOR_FAILED),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum WheelOutcome {
+    Sent,
+    /// Auto scroll was switched off, cancelled or finished meanwhile.
+    Stopped,
+    Blocked(&'static str),
+    Refused,
+}
+
+/// Sends `notches` one at a time. Before each one the run must still own
+/// the mouse and `check` must find nothing changed; stopping auto scroll
+/// waits for a notch in flight, so none follows the stop.
+fn send_notches(
+    session: &Session,
+    generation: u64,
+    notches: i32,
+    mut check: impl FnMut() -> Option<&'static str>,
+    mut send: impl FnMut(i32) -> bool,
+) -> WheelOutcome {
+    let step = notches.signum();
+    for _ in 0..notches.unsigned_abs() {
+        let sent = session.while_input_allowed(generation, || match check() {
+            Some(notice) => Err(notice),
+            None => Ok(send(step)),
+        });
+        match sent {
+            None => return WheelOutcome::Stopped,
+            Some(Err(notice)) => return WheelOutcome::Blocked(notice),
+            Some(Ok(false)) => return WheelOutcome::Refused,
+            Some(Ok(true)) => {}
+        }
+    }
+    WheelOutcome::Sent
+}
+
 /// Turns 自動捲動 decisions into wheel input inside the selected frame.
 struct AutoDriver {
     logic: AutoScroll,
     generation: u64,
-    /// Where the cursor was when this run last sent the wheel. Any other
-    /// position means the user took the mouse back.
-    placed: Option<(i32, i32)>,
+    /// The cursor when this automatic run began.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    started_at: Option<(i32, i32)>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    target: Option<WheelTarget>,
     finishing: Option<mpsc::Receiver<Result<(), String>>>,
 }
 
@@ -1157,12 +1394,13 @@ impl AutoDriver {
         Self {
             logic: AutoScroll::new(),
             generation: u64::MAX,
-            placed: None,
+            started_at: None,
+            target: None,
             finishing: None,
         }
     }
 
-    fn drive(&mut self, app: &AppHandle, session: &Session, stitcher: &Stitcher) {
+    fn drive(&mut self, app: &AppHandle, session: &Session, stitcher: &Stitcher, backlog: bool) {
         if let Some(receive) = &self.finishing {
             match receive.try_recv() {
                 Ok(Ok(())) | Err(mpsc::TryRecvError::Empty) => return,
@@ -1182,7 +1420,8 @@ impl AutoDriver {
         if generation != self.generation {
             self.generation = generation;
             self.logic = AutoScroll::new();
-            self.placed = None;
+            self.started_at = None;
+            self.target = None;
         }
         if !session.auto.load(Ordering::Acquire) {
             return;
@@ -1193,8 +1432,11 @@ impl AutoDriver {
                 return;
             }
         }
+        #[cfg(windows)]
+        if self.started_at.is_none() {
+            self.started_at = platform::windows::cursor_position();
+        }
         let origin = stitcher.document.origin();
-        let (_, height) = stitcher.document.dimensions();
         let (viewport_top, viewport_height) = stitcher.document.viewport();
         let observation = auto_scroll::Observation {
             now: Instant::now(),
@@ -1202,29 +1444,24 @@ impl AutoDriver {
             connected: stitcher.connected,
             pending: !stitcher.unmatched && stitcher.document.has_unresolved_patches(),
             limited: stitcher.limited,
+            backlog,
             since_motion: stitcher.last_motion.elapsed(),
-            document_bottom: origin + i64::from(height),
+            segments: stitcher.segments,
             viewport_top: origin + i64::from(viewport_top),
             viewport_height,
         };
         match self.logic.next(observation) {
             auto_scroll::Action::Wait => {}
-            auto_scroll::Action::Scroll(notches) => {
-                if !self.place_cursor(app, session) {
-                    return;
-                }
-                if !send_wheel(notches) {
-                    log::warn!("[scroll] Windows did not accept the wheel input");
-                    session.pause_auto(AUTO_NO_MOTION);
-                }
-            }
+            auto_scroll::Action::Scroll(notches) => self.scroll(app, session, notches),
             auto_scroll::Action::Finish => {
+                // Reaching the end is the only automatic save, and only of a
+                // connected capture: a cut-off image is never saved silently.
+                session.stop_input();
                 let (reply, receive) = mpsc::channel();
-                // At the length limit only the connected part can be saved,
-                // exactly like the panel's 儲存已擷取區域.
                 let accepted = session.requests.lock().unwrap().finish(FinishRequest {
                     since: Instant::now(),
-                    allow_partial: stitcher.limited,
+                    allow_partial: false,
+                    single_frame: false,
                     destination: CompletionDestination::Preview,
                     reply,
                 });
@@ -1248,29 +1485,18 @@ impl AutoDriver {
                 session.pause_auto(match reason {
                     auto_scroll::Pause::NoMotion => AUTO_NO_MOTION,
                     auto_scroll::Pause::Lost => AUTO_LOST,
+                    auto_scroll::Pause::Limit => LIMIT_REACHED,
+                    auto_scroll::Pause::TooLong => AUTO_TOO_LONG,
                 });
             }
         }
     }
 
     /// The wheel goes to the window under the cursor. Put the cursor inside
-    /// the frame (never on the panel) once; afterwards, a moved cursor means
-    /// the user wants to scroll by hand.
+    /// the frame (never on the panel) once, fix the window it reaches, and
+    /// check that nothing changed before every notch.
     #[cfg(windows)]
-    fn place_cursor(&mut self, app: &AppHandle, session: &Session) -> bool {
-        let Some(cursor) = platform::windows::cursor_position() else {
-            return false;
-        };
-        if let Some(placed) = self.placed {
-            // A hand resting on the mouse jitters a few pixels; only a real
-            // move means the user wants to take over.
-            if (cursor.0 - placed.0).abs() + (cursor.1 - placed.1).abs() > 30 {
-                log::info!("[scroll] automatic scrolling paused: the mouse moved");
-                session.pause_auto(AUTO_MOUSE_MOVED);
-                return false;
-            }
-            return true;
-        }
+    fn scroll(&mut self, app: &AppHandle, session: &Session, notches: i32) {
         let geometry = session.panel_geometry;
         let selection = physical_rect(geometry.selection, geometry.backing_scale);
         let panel = app.get_webview_window(PANEL).and_then(|window| {
@@ -1283,32 +1509,95 @@ impl AutoDriver {
                 bottom: position.y.saturating_add(size.height as i32),
             })
         });
-        if !wheel_point_usable(selection, panel, cursor) {
-            let Some(point) = wheel_point(selection, panel) else {
+        let target = match self.target {
+            Some(target) => target,
+            None => match self.place(session, selection, panel) {
+                Ok(target) => target,
+                Err(Some(notice)) => {
+                    log::info!("[scroll] automatic scrolling could not start: {notice}");
+                    session.pause_auto(notice);
+                    return;
+                }
+                Err(None) => return,
+            },
+        };
+        let outcome = send_notches(
+            session,
+            self.generation,
+            notches,
+            || match wheel_view() {
+                Some(view) => wheel_blocked(target, view, selection, panel),
+                None => Some(AUTO_WINDOW_CHANGED),
+            },
+            platform::windows::send_mouse_wheel,
+        );
+        match outcome {
+            WheelOutcome::Sent | WheelOutcome::Stopped => {}
+            WheelOutcome::Blocked(notice) => {
+                log::info!("[scroll] automatic scrolling paused before a notch: {notice}");
+                session.pause_auto(notice);
+            }
+            WheelOutcome::Refused => {
+                log::warn!("[scroll] Windows did not accept the wheel input");
                 session.pause_auto(AUTO_NO_MOTION);
-                return false;
-            };
-            platform::windows::set_cursor_position(point.0, point.1);
+            }
         }
-        self.placed = platform::windows::cursor_position();
-        self.placed.is_some()
+    }
+
+    /// Err(None): this run no longer owns the mouse; nothing to report.
+    #[cfg(windows)]
+    fn place(
+        &mut self,
+        session: &Session,
+        selection: PixelRect,
+        panel: Option<PixelRect>,
+    ) -> Result<WheelTarget, Option<&'static str>> {
+        let cursor = platform::windows::cursor_position().ok_or(Some(AUTO_CURSOR_FAILED))?;
+        match placement(self.started_at, cursor, selection, panel) {
+            Placement::Here => {}
+            Placement::Refuse(notice) => return Err(Some(notice)),
+            Placement::MoveTo(point) => {
+                let moved = session
+                    .while_input_allowed(self.generation, || {
+                        platform::windows::set_cursor_position(point.0, point.1)
+                    })
+                    .ok_or(None)?;
+                // SetCursorPos can fail or be clamped: never send the wheel
+                // from wherever the cursor happens to be instead.
+                let landed = platform::windows::cursor_position().is_some_and(|(x, y)| {
+                    (x - point.0).abs() <= 2 && (y - point.1).abs() <= 2
+                });
+                if !moved || !landed {
+                    return Err(Some(AUTO_CURSOR_FAILED));
+                }
+            }
+        }
+        let view = wheel_view().ok_or(Some(AUTO_CURSOR_FAILED))?;
+        if !wheel_point_usable(selection, panel, view.cursor) {
+            return Err(Some(AUTO_CURSOR_FAILED));
+        }
+        let target = wheel_target(view, platform::windows::wheel_follows_mouse()).map_err(Some)?;
+        self.target = Some(target);
+        Ok(target)
     }
 
     #[cfg(not(windows))]
-    fn place_cursor(&mut self, _app: &AppHandle, session: &Session) -> bool {
+    fn scroll(&mut self, _app: &AppHandle, session: &Session, _notches: i32) {
         session.pause_auto(AUTO_NO_MOTION);
-        false
     }
 }
 
 #[cfg(windows)]
-fn send_wheel(notches: i32) -> bool {
-    platform::windows::send_mouse_wheel(notches)
-}
-
-#[cfg(not(windows))]
-fn send_wheel(_notches: i32) -> bool {
-    false
+fn wheel_view() -> Option<WheelView> {
+    let cursor = platform::windows::cursor_position()?;
+    let under = platform::windows::root_window_at(cursor.0, cursor.1);
+    Some(WheelView {
+        cursor,
+        window: under.map(|(window, _)| window),
+        own: under.is_some_and(|(_, own)| own),
+        foreground: platform::windows::foreground_window(),
+        keys_held: platform::windows::modifier_keys_held(),
+    })
 }
 
 /// Virtual-desktop physical pixels, right/bottom exclusive.
@@ -1375,6 +1664,37 @@ fn wheel_point(selection: PixelRect, panel: Option<PixelRect>) -> Option<(i32, i
     candidates
         .into_iter()
         .find(|point| wheel_point_usable(selection, panel, *point))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FinishGate {
+    Proceed,
+    /// Still scrolling: the last frames may not be stitched yet.
+    KeepStill,
+    /// Nothing was stitched beyond the selected frame.
+    NotScrolled,
+}
+
+/// Whether a Done request may go on to the final drain and save. A stopped
+/// source and 儲存已擷取區域 save what there is; otherwise only a capture that
+/// stitched new content, or one the user saves as a normal screenshot.
+fn finish_gate(
+    frozen: bool,
+    request: &FinishRequest,
+    connected: bool,
+    since_motion: Duration,
+    segments: u32,
+) -> FinishGate {
+    if frozen || request.allow_partial {
+        return FinishGate::Proceed;
+    }
+    if connected && since_motion < Duration::from_millis(100) {
+        return FinishGate::KeepStill;
+    }
+    if segments == 0 && !request.single_frame {
+        return FinishGate::NotScrolled;
+    }
+    FinishGate::Proceed
 }
 
 fn run(
@@ -1493,7 +1813,9 @@ fn run(
             last_preview = Instant::now();
         }
         if !frozen {
-            auto.drive(app, session, &stitcher);
+            // Frames still queued mean the stitcher's state is older than
+            // the screen: no step is judged on it (12/26 review).
+            auto.drive(app, session, &stitcher, !queue_empty);
         }
         let request = {
             let mut requests = session.requests.lock().unwrap();
@@ -1516,33 +1838,37 @@ fn run(
         let Some(request) = request else {
             continue;
         };
-        if !frozen
-            && !request.allow_partial
-            && stitcher.connected
-            && stitcher.last_motion.elapsed() < Duration::from_millis(100)
-        {
-            stitcher.set_phase(&mut session.status.lock().unwrap());
-            session.requests.lock().unwrap().finish_failed();
-            let _ = request
-                .reply
-                .send(Err(KEEP_STILL.into()));
-            continue;
-        }
-        if !frozen && !request.allow_partial && stitcher.segments == 0 {
-            // Only the selected frame was seen. Saving it would look like a
-            // scrolling capture that silently did nothing.
-            log::info!(
-                "[scroll] Done refused: nothing stitched yet (frames={})",
-                stitcher.document.frame_count()
-            );
-            {
-                let mut status = session.status.lock().unwrap();
-                stitcher.set_phase(&mut status);
-                status.notice = Some(NOT_SCROLLED);
+        match finish_gate(
+            frozen,
+            &request,
+            stitcher.connected,
+            stitcher.last_motion.elapsed(),
+            stitcher.segments,
+        ) {
+            FinishGate::Proceed => {}
+            FinishGate::KeepStill => {
+                stitcher.set_phase(&mut session.status.lock().unwrap());
+                session.requests.lock().unwrap().finish_failed();
+                let _ = request.reply.send(Err(KEEP_STILL.into()));
+                continue;
             }
-            session.requests.lock().unwrap().finish_failed();
-            let _ = request.reply.send(Err(NOT_SCROLLED.into()));
-            continue;
+            FinishGate::NotScrolled => {
+                // Only the selected frame was seen. Saving it would look like
+                // a scrolling capture that silently did nothing; the panel
+                // offers 存成一般截圖 for a page that needs no scrolling.
+                log::info!(
+                    "[scroll] Done refused: nothing stitched yet (frames={})",
+                    stitcher.document.frame_count()
+                );
+                {
+                    let mut status = session.status.lock().unwrap();
+                    stitcher.set_phase(&mut status);
+                    status.notice = Some(NOT_SCROLLED);
+                }
+                session.requests.lock().unwrap().finish_failed();
+                let _ = request.reply.send(Err(NOT_SCROLLED.into()));
+                continue;
+            }
         }
         if !frozen {
             // Stop closes native production, then drain the final completed
@@ -1626,12 +1952,13 @@ fn run(
         session.status.lock().unwrap().phase = "saving";
         let size = image.dimensions();
         log::info!(
-            "[scroll] saving {}x{} segments={} frames={} partial={}",
+            "[scroll] saving {}x{} segments={} frames={} partial={} single={}",
             size.0,
             size.1,
             stitcher.segments,
             stitcher.document.frame_count(),
-            request.allow_partial
+            request.allow_partial,
+            request.single_frame
         );
         let result = encode(image)
             .and_then(|png| crate::commands::save_scroll_capture(app, capture, &png, size));
@@ -1856,7 +2183,6 @@ fn completion_after_teardown(
 #[derive(Clone, Copy, Default)]
 struct OwnedKeys {
     escape: bool,
-    enter: bool,
 }
 
 fn cleanup(
@@ -1871,11 +2197,6 @@ fn cleanup(
         let _ = app
             .global_shortcut()
             .unregister(Shortcut::new(None, Code::Escape));
-    }
-    if owned.enter {
-        let _ = app
-            .global_shortcut()
-            .unregister(Shortcut::new(None, Code::Enter));
     }
     let labels = session.window_labels.clone();
     let monitor = ui(app, move |app| {
@@ -2377,6 +2698,7 @@ mod tests {
             auto_supported: false,
             auto: AtomicBool::new(false),
             auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
         })
     }
 
@@ -2992,6 +3314,7 @@ mod tests {
             .finish(FinishRequest {
                 since: Instant::now(),
                 allow_partial: false,
+                single_frame: false,
                 destination: CompletionDestination::Preview,
                 reply,
             })
@@ -3003,6 +3326,7 @@ mod tests {
             .finish(FinishRequest {
                 since: Instant::now(),
                 allow_partial: false,
+                single_frame: false,
                 destination: CompletionDestination::Preview,
                 reply
             })
@@ -3021,6 +3345,7 @@ mod tests {
                 FinishRequest {
                     since: Instant::now(),
                     allow_partial: false,
+                    single_frame: false,
                     destination,
                     reply,
                 },
@@ -3061,6 +3386,7 @@ mod tests {
         let error = requests.finish(FinishRequest {
             since: Instant::now(),
             allow_partial: true,
+            single_frame: false,
             destination: CompletionDestination::Pin,
             reply,
         }).unwrap_err();
@@ -3071,6 +3397,7 @@ mod tests {
         requests.finish(FinishRequest {
             since: Instant::now(),
             allow_partial: true,
+            single_frame: false,
             destination: CompletionDestination::Preview,
             reply,
         }).unwrap();
@@ -3093,6 +3420,7 @@ mod tests {
             auto_supported: false,
             auto: AtomicBool::new(false),
             auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
         };
         let mut stitcher = Stitcher::new(32, 64).unwrap();
         assert!(!stitcher.first_frame_timed_out(Duration::from_secs(8)));
@@ -3125,6 +3453,284 @@ mod tests {
         assert_eq!(stitcher.document.image().unwrap(), saved);
     }
 
+    fn finish_request(allow_partial: bool, single_frame: bool) -> FinishRequest {
+        let (reply, _) = mpsc::channel();
+        FinishRequest {
+            since: Instant::now(),
+            allow_partial,
+            single_frame,
+            destination: CompletionDestination::Preview,
+            reply,
+        }
+    }
+
+    #[test]
+    fn done_without_stitched_content_is_refused_unless_saved_as_a_normal_screenshot() {
+        let session = lifecycle_session();
+        let page = RgbaImage::from_fn(192, 900, |x, y| {
+            let mut value = (u64::from(y) + 3).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 1).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([(value >> 3) as u8, (value >> 11) as u8, (value >> 19) as u8, 255])
+        });
+        let frame_at = |top, sequence| {
+            let mut pixels = image::imageops::crop_imm(&page, 0, top, 192, 240)
+                .to_image()
+                .into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width: 192,
+                height: 240,
+                stride: 192 * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let quiet = Duration::from_secs(1);
+        let mut stitcher = Stitcher::new(192, 240).unwrap();
+        stitcher.accept(frame_at(100, 1), &session).unwrap();
+        stitcher.accept(frame_at(100, 2), &session).unwrap();
+        assert_eq!(stitcher.segments, 0, "the same view twice is not a scroll");
+        let gate = |request: &FinishRequest, stitcher: &Stitcher| {
+            finish_gate(false, request, stitcher.connected, quiet, stitcher.segments)
+        };
+        assert_eq!(gate(&finish_request(false, false), &stitcher), FinishGate::NotScrolled);
+        assert_eq!(gate(&finish_request(false, true), &stitcher), FinishGate::Proceed);
+        stitcher.accept(frame_at(220, 3), &session).unwrap();
+        assert_eq!(stitcher.segments, 1);
+        assert_eq!(gate(&finish_request(false, false), &stitcher), FinishGate::Proceed);
+
+        // 儲存已擷取區域 and a stopped source still save what there is.
+        assert_eq!(finish_gate(false, &finish_request(true, false), false, quiet, 0), FinishGate::Proceed);
+        assert_eq!(finish_gate(true, &finish_request(false, false), false, quiet, 0), FinishGate::Proceed);
+        // Still moving: the last frames come first, for one frame as well.
+        let moving = Duration::from_millis(20);
+        assert_eq!(finish_gate(false, &finish_request(false, true), true, moving, 0), FinishGate::KeepStill);
+        assert_eq!(finish_gate(false, &finish_request(false, false), true, moving, 3), FinishGate::KeepStill);
+    }
+
+    #[test]
+    fn the_length_limit_stays_reached_after_scrolling_back_into_the_capture() {
+        use crate::core::scroll_document::MAX_SCROLL_HEIGHT;
+        let session = lifecycle_session();
+        let page = RgbaImage::from_fn(32, MAX_SCROLL_HEIGHT + 32, |x, y| {
+            let mut value = (u64::from(y) + 7).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 1).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([(value >> 3) as u8, (value >> 11) as u8, (value >> 19) as u8, 255])
+        });
+        let mut sequence = 0;
+        let mut frame_at = |top: u32| {
+            sequence += 1;
+            let mut pixels = image::imageops::crop_imm(&page, 0, top, 32, 512).to_image().into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width: 32,
+                height: 512,
+                stride: 32 * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let mut stitcher = Stitcher::new(32, 512).unwrap();
+        for top in (0..=MAX_SCROLL_HEIGHT - 512).step_by(256) {
+            stitcher.accept(frame_at(top), &session).unwrap();
+        }
+        assert!(!stitcher.limited);
+        stitcher.accept(frame_at(MAX_SCROLL_HEIGHT - 480), &session).unwrap();
+        assert!(stitcher.limited);
+        let limited = |session: &Session| {
+            let status = session.status.lock().unwrap();
+            (status.phase, status.can_save_partial)
+        };
+        assert_eq!(limited(&session), ("limit", true));
+        // Back up into what was captured: the bottom is still missing.
+        stitcher.accept(frame_at(MAX_SCROLL_HEIGHT - 2048), &session).unwrap();
+        assert!(stitcher.limited, "a later frame inside the capture must not clear the limit");
+        assert_eq!(limited(&session), ("limit", true));
+    }
+
+    const FRAME: PixelRect = PixelRect { left: 300, top: 200, right: 700, bottom: 600 };
+    const SIDE_PANEL: Option<PixelRect> =
+        Some(PixelRect { left: 720, top: 200, right: 920, bottom: 300 });
+
+    fn view_at(cursor: (i32, i32), window: isize) -> WheelView {
+        WheelView { cursor, window: Some(window), own: false, foreground: 7, keys_held: false }
+    }
+
+    #[test]
+    fn every_notch_must_reach_the_same_window_with_the_same_window_in_front() {
+        let target = wheel_target(view_at((500, 400), 42), true).unwrap();
+        assert_eq!(target, WheelTarget { placed: (500, 400), window: 42, foreground: 7 });
+        let blocked = |view| wheel_blocked(target, view, FRAME, SIDE_PANEL);
+        assert_eq!(blocked(view_at((505, 398), 42)), None, "a resting hand jitters");
+        // Alt+Tab: another program in front while the mouse stays still.
+        assert_eq!(blocked(WheelView { foreground: 8, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
+        // A popup, notification or dialog now under the cursor.
+        assert_eq!(blocked(view_at((500, 400), 43)), Some(AUTO_WINDOW_CHANGED));
+        assert_eq!(blocked(WheelView { window: None, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
+        assert_eq!(blocked(WheelView { own: true, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
+        // Ctrl zooms, Shift scrolls sideways, Alt/Win trigger shortcuts.
+        assert_eq!(blocked(WheelView { keys_held: true, ..view_at((500, 400), 42) }), Some(AUTO_KEY_HELD));
+        assert_eq!(blocked(view_at((560, 400), 42)), Some(AUTO_MOUSE_MOVED));
+        // Within the jitter allowance, yet already outside the frame's margin.
+        let edge = wheel_target(view_at((310, 400), 42), true).unwrap();
+        assert_eq!(
+            wheel_blocked(edge, view_at((298, 400), 42), FRAME, SIDE_PANEL),
+            Some(AUTO_MOUSE_MOVED)
+        );
+    }
+
+    #[test]
+    fn auto_scroll_never_starts_on_its_own_window_a_held_key_or_a_window_behind() {
+        let here = view_at((500, 400), 42);
+        assert_eq!(wheel_target(WheelView { own: true, ..here }, true), Err(AUTO_WINDOW_CHANGED));
+        assert_eq!(wheel_target(WheelView { window: None, ..here }, true), Err(AUTO_WINDOW_CHANGED));
+        assert_eq!(wheel_target(WheelView { keys_held: true, ..here }, true), Err(AUTO_KEY_HELD));
+        // "Scroll inactive windows" off: the wheel would reach the window in front.
+        assert_eq!(wheel_target(here, false), Err(AUTO_NOT_IN_FRONT));
+        assert!(wheel_target(WheelView { foreground: 42, ..here }, false).is_ok());
+    }
+
+    #[test]
+    fn the_cursor_is_moved_into_the_frame_only_while_the_user_leaves_the_mouse_alone() {
+        let place = |start, cursor| placement(start, cursor, FRAME, SIDE_PANEL);
+        assert_eq!(place(Some((500, 400)), (500, 400)), Placement::Here);
+        // Still where the selection drag ended, just outside the frame.
+        assert_eq!(place(Some((710, 610)), (712, 611)), Placement::MoveTo((500, 400)));
+        // Taken elsewhere during the start delay: never pulled back.
+        assert_eq!(place(Some((710, 610)), (1200, 700)), Placement::Refuse(AUTO_MOUSE_MOVED));
+        assert_eq!(place(None, (1200, 700)), Placement::Refuse(AUTO_MOUSE_MOVED));
+        // Just clicked the panel's switch: the panel hands the mouse over.
+        assert_eq!(place(Some((100, 100)), (800, 250)), Placement::MoveTo((500, 400)));
+        // A frame with no usable point (all margin) cannot be scrolled.
+        let tiny = PixelRect { left: 0, top: 0, right: 12, bottom: 12 };
+        assert_eq!(
+            placement(Some((50, 50)), (50, 50), tiny, None),
+            Placement::Refuse(AUTO_CURSOR_FAILED)
+        );
+    }
+
+    fn auto_session() -> Arc<Session> {
+        let session = lifecycle_session();
+        session.auto.store(true, Ordering::Release);
+        session
+    }
+
+    #[test]
+    fn no_wheel_notch_follows_a_cancel_finish_or_switch_off() {
+        for stop in 0..5 {
+            let session = auto_session();
+            let generation = session.auto_generation.load(Ordering::Acquire);
+            let mut sent = 0;
+            let outcome = send_notches(&session, generation, 6, || None, |step| {
+                assert_eq!(step, 1);
+                sent += 1;
+                if sent == 2 {
+                    match stop {
+                        0 => session.requests.lock().unwrap().cancelled = true,
+                        1 => session.requests.lock().unwrap().finishing = true,
+                        2 => session.auto.store(false, Ordering::Release),
+                        3 => {
+                            session.auto_generation.fetch_add(1, Ordering::AcqRel);
+                        }
+                        _ => session.closing.store(true, Ordering::Release),
+                    }
+                }
+                true
+            });
+            assert_eq!(outcome, WheelOutcome::Stopped, "stop {stop}");
+            assert_eq!(sent, 2, "stop {stop}");
+        }
+        // A change found before a notch stops at once, with its reason.
+        let session = auto_session();
+        let mut checks = 0;
+        let mut sent = 0;
+        let outcome = send_notches(&session, 0, -5, || {
+            checks += 1;
+            (checks == 3).then_some(AUTO_WINDOW_CHANGED)
+        }, |step| {
+            assert_eq!(step, -1);
+            sent += 1;
+            true
+        });
+        assert_eq!(outcome, WheelOutcome::Blocked(AUTO_WINDOW_CHANGED));
+        assert_eq!(sent, 2);
+        let outcome = send_notches(&auto_session(), 0, 3, || None, |_| false);
+        assert_eq!(outcome, WheelOutcome::Refused);
+        assert_eq!(send_notches(&auto_session(), 0, 4, || None, |_| true), WheelOutcome::Sent);
+    }
+
+    #[test]
+    fn stopping_auto_scroll_waits_for_the_notch_in_flight_and_then_none_follows() {
+        let session = auto_session();
+        session.status.lock().unwrap().auto_scroll = true;
+        let (started, in_flight) = mpsc::channel();
+        let worker = {
+            let session = Arc::clone(&session);
+            std::thread::spawn(move || {
+                session.while_input_allowed(0, || {
+                    started.send(()).unwrap();
+                    std::thread::sleep(Duration::from_millis(50));
+                    Instant::now()
+                })
+            })
+        };
+        in_flight.recv().unwrap();
+        session.stop_input();
+        let stopped = Instant::now();
+        let sent = worker.join().unwrap().expect("the notch began before the stop");
+        assert!(sent <= stopped, "stop returned while a notch was still being sent");
+        assert_eq!(session.while_input_allowed(0, || -> bool { panic!("input after the stop") }), None);
+        assert_eq!(
+            send_notches(&session, 0, 3, || None, |_| panic!("wheel after the stop")),
+            WheelOutcome::Stopped
+        );
+        assert!(!session.status.lock().unwrap().auto_scroll);
+    }
+
+    #[test]
+    fn a_refused_done_leaves_auto_scroll_stopped_where_the_user_pressed_it() {
+        let session = auto_session();
+        session.status.lock().unwrap().auto_scroll = true;
+        let generation = session.auto_generation.load(Ordering::Acquire);
+        let worker = {
+            let session = Arc::clone(&session);
+            std::thread::spawn(move || loop {
+                let request = session.requests.lock().unwrap().finish.take();
+                if let Some(request) = request {
+                    assert!(!session.auto.load(Ordering::Acquire), "stopped before the request");
+                    session.requests.lock().unwrap().finish_failed();
+                    request.reply.send(Err(KEEP_STILL.into())).unwrap();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            })
+        };
+        let result = tauri::async_runtime::block_on(finish_session(
+            Arc::clone(&session),
+            false,
+            false,
+            CompletionDestination::Preview,
+        ));
+        worker.join().unwrap();
+        assert_eq!(result.unwrap_err(), KEEP_STILL);
+        assert!(!session.auto.load(Ordering::Acquire));
+        assert!(!session.status.lock().unwrap().auto_scroll);
+        assert_eq!(
+            send_notches(&session, generation, 3, || None, |_| panic!("wheel after Done")),
+            WheelOutcome::Stopped
+        );
+    }
+
     #[test]
     fn growth_that_also_trims_a_fixed_edge_still_counts_as_a_segment() {
         let id = uuid::Uuid::new_v4();
@@ -3141,6 +3747,7 @@ mod tests {
             auto_supported: false,
             auto: AtomicBool::new(false),
             auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
         };
         let page = RgbaImage::from_fn(192, 900, |x, y| {
             let mut value = (u64::from(y) + 7).wrapping_mul(0x9e37_79b9);
@@ -3198,6 +3805,7 @@ mod tests {
             auto_supported: false,
             auto: AtomicBool::new(false),
             auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
         };
         let page = RgbaImage::from_fn(192, 900, |x, y| {
             let mut value = (u64::from(y) + 1).wrapping_mul(0x9e37_79b9);
