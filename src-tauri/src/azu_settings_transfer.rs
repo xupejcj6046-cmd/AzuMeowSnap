@@ -382,10 +382,34 @@ fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<S
                 .map(|(other, _)| *other)
                 .find(|other| *other != action && slots.current(*other).as_deref() == Some(before))
         });
+        // The new key itself may be held by the other action, for example when
+        // the import kept that action's old key because the new one blocks typing
+        let key_held_by = key.as_deref().and_then(|key| {
+            SHORTCUTS
+                .iter()
+                .map(|(other, _)| *other)
+                .find(|other| *other != action && slots.current(*other).as_deref() == Some(key))
+        });
         let kept = before
             .as_deref()
             .filter(|_| taken_by.is_none())
             .filter(|before| slots.replace(action, Some(*before)).is_ok());
+        if let (Some(key), Some(other)) = (key.as_deref(), key_held_by) {
+            problems.push(match kept {
+                Some(kept) => format!(
+                    "{} 已經是「{}」的快捷鍵，「{label}」沒有換，還是用原本的 {}。",
+                    key_label(key),
+                    action_label(other),
+                    key_label(kept)
+                ),
+                None => format!(
+                    "{} 已經是「{}」的快捷鍵，「{label}」現在沒有快捷鍵，請到「快捷鍵」分頁重新設定。",
+                    key_label(key),
+                    action_label(other)
+                ),
+            });
+            continue;
+        }
         problems.push(match (key, kept, taken_by) {
             (Some(key), Some(kept), _) => format!(
                 "{} 可能被別的程式佔用，「{label}」沒有換，還是用原本的 {}。",
@@ -623,6 +647,20 @@ mod tests {
         assert!(problems[0].contains("「截圖」原本的 F9 已經給「開啟素材庫」用了"), "{problems:?}");
         assert!(problems[0].contains("重新設定"), "{problems:?}");
         assert!(!problems[0].contains("還是用原本的"), "{problems:?}");
+    }
+
+    #[test]
+    fn a_kept_key_that_the_other_action_wanted_is_named_as_the_reason() {
+        // 「截圖」匯入 E（會擋打字，保留原本的 Ctrl+Shift+A），「開啟素材庫」匯入的剛好是 Ctrl+Shift+A
+        let mut slots = FakeSlots::new(Some("control+shift+KeyA"), Some("control+shift+alt+KeyL"), &[]);
+        let mut snapshot = wanting(Some("KeyE"), Some("control+shift+KeyA"));
+        let mut problems = keep_typing_keys(&slots, &mut snapshot);
+        problems.extend(apply_shortcuts(&mut slots, &snapshot));
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("control+shift+KeyA"));
+        assert_eq!(slots.get(ShortcutAction::Library), Some("control+shift+alt+KeyL"), "keeps its own key");
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[1].contains("已經是「截圖」的快捷鍵，「開啟素材庫」沒有換，還是用原本的"), "{problems:?}");
+        assert!(!problems[1].contains("別的程式"), "{problems:?}");
     }
 
     #[test]
