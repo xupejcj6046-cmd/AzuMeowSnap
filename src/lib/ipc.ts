@@ -88,6 +88,8 @@ export interface AssetDto {
   isFavorite: boolean;
   trashedAt: number | null;
   gifEligible: boolean;
+  /** 錄 GIF 與短影片：a recorded GIF keeping its silent MP4 on the same card. */
+  hasSourceVideo?: boolean;
 }
 
 export interface BatchExportResultDto { exported: number; failed: string[]; }
@@ -148,6 +150,10 @@ export interface RecordingOptions {
   showsCursor: boolean;
   highlightsClicks: boolean;
   showsKeystrokes: boolean;
+  /** 錄 GIF 與短影片：最長幾秒（15／30／60），到了自動停止並存檔 */
+  gifLimitSeconds?: number;
+  /** MP4 最長幾分鐘（5／10／30） */
+  mp4LimitMinutes?: number;
 }
 
 export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
@@ -159,6 +165,8 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   showsCursor: true,
   highlightsClicks: false,
   showsKeystrokes: false,
+  gifLimitSeconds: 30,
+  mp4LimitMinutes: 10,
 };
 
 export interface RecordingState {
@@ -169,6 +177,10 @@ export interface RecordingState {
   isFinalizing: boolean;
   elapsed: number;
   elapsedLabel: string;
+  /** 錄 GIF 與短影片：the recording stops and saves itself at this many seconds. */
+  limitSeconds?: number | null;
+  capturesMicrophone?: boolean;
+  capturesSystemAudio?: boolean;
 }
 
 export interface NoticeDto {
@@ -356,6 +368,8 @@ export const api = {
     invoke<AzuUploadSettingsDto>("azu_set_upload_options", { hold, copy }),
   azuOpenUploadKeyPage: () => invoke<void>("azu_open_upload_key_page"),
   azuStartCapture: () => invoke<void>("azu_start_capture"),
+  /** 錄影鈕：閒著時選範圍開錄，錄影中再按一次停止並存檔 */
+  azuStartRecording: (sameArea = false) => invoke<void>("azu_start_recording", { sameArea }),
   azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
   azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),
   azuResetRegistration: () => invoke<AzuRegistrationStatusDto>("azu_reset_registration"),
@@ -408,6 +422,9 @@ export const api = {
     invoke<void>("batch_set_favorite", { ids, favorite }),
   exportSelectedAssets: (ids: string[]) =>
     invoke<BatchExportResultDto | null>("export_selected_assets", { ids }),
+  /** 錄 GIF 與短影片：save a recorded GIF's kept MP4 into a chosen folder. */
+  exportSourceVideo: (id: string) =>
+    invoke<BatchExportResultDto | null>("export_source_video", { id }),
   showConfirmDialog: (
     kind: string,
     title: string,
@@ -431,7 +448,9 @@ export const api = {
   cancelVideoExport: (requestId:string) => invoke<boolean>("cancel_video_export",{requestId}),
   getGifConversionStates: () => invoke<GifConversionStateDto[]>("get_gif_conversion_states"),
   cancelGifConversion: (id: string) => invoke<boolean>("cancel_gif_conversion", { id }),
-  convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
+  /** A recorded GIF's card can ask for another quality; omitted, the saved one. */
+  convertToGif: (id: string, quality?: GifQuality) =>
+    invoke<void>("convert_to_gif", quality ? { id, quality } : { id }),
   getScreenshotCursor: () => invoke<boolean>("get_screenshot_cursor"),
   setScreenshotCursor: (on: boolean) => invoke<boolean>("set_screenshot_cursor", { on }),
   getGifQuality: () => invoke<GifQuality>("get_gif_quality"),

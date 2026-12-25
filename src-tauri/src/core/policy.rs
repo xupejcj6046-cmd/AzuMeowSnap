@@ -27,6 +27,48 @@ pub struct RecordingOptions {
     /// labels exist only in the live overlay; they are never stored.
     #[serde(default)]
     pub shows_keystrokes: bool,
+    /// 錄 GIF 與短影片：GIF 最長幾秒，到了自動停止並存檔（只收 15／30／60）
+    #[serde(default = "RecordingLimits::default_gif_seconds")]
+    pub gif_limit_seconds: u32,
+    /// MP4 最長幾分鐘（只收 5／10／30）
+    #[serde(default = "RecordingLimits::default_mp4_minutes")]
+    pub mp4_limit_minutes: u32,
+}
+
+/// Recording length caps and disk-space floors (spec 12/25 section 3).
+pub struct RecordingLimits;
+
+impl RecordingLimits {
+    pub const GIF_SECONDS: [u32; 3] = [15, 30, 60];
+    pub const MP4_MINUTES: [u32; 3] = [5, 10, 30];
+    /// Warn before starting when a disk has less than this left.
+    pub const WARN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+    /// Stop and save while recording when a disk drops below this.
+    pub const STOP_FREE_BYTES: u64 = 500 * 1024 * 1024;
+    /// A GIF above this gets a hint to convert again at a lower quality.
+    pub const LARGE_GIF_BYTES: u64 = 20 * 1024 * 1024;
+
+    pub fn default_gif_seconds() -> u32 { 30 }
+    pub fn default_mp4_minutes() -> u32 { 10 }
+
+    /// The cap in seconds for this recording.
+    pub fn seconds(options: &RecordingOptions) -> f64 {
+        match options.output_format {
+            RecordingOutputFormat::Gif => f64::from(options.gif_limit_seconds),
+            RecordingOutputFormat::Mp4 => f64::from(options.mp4_limit_minutes) * 60.0,
+        }
+    }
+
+    /// Whether `elapsed` seconds of recording reached the cap.
+    pub fn reached(options: &RecordingOptions, elapsed: f64) -> bool {
+        elapsed.is_finite() && elapsed >= Self::seconds(options)
+    }
+
+    /// Seconds left before the cap, never negative.
+    pub fn remaining(options: &RecordingOptions, elapsed: f64) -> f64 {
+        if !elapsed.is_finite() { return Self::seconds(options); }
+        (Self::seconds(options) - elapsed).max(0.0)
+    }
 }
 
 impl Default for RecordingOptions {
@@ -40,6 +82,8 @@ impl Default for RecordingOptions {
             shows_cursor: true,
             highlights_clicks: false,
             shows_keystrokes: false,
+            gif_limit_seconds: RecordingLimits::default_gif_seconds(),
+            mp4_limit_minutes: RecordingLimits::default_mp4_minutes(),
         }
     }
 }
@@ -64,6 +108,13 @@ impl RecordingOptions {
             .filter(|id| !id.is_empty()).map(str::to_owned);
         if !normalized.shows_cursor {
             normalized.highlights_clicks = false;
+        }
+        // Only the offered caps; anything else (old files, direct IPC) is the default.
+        if !RecordingLimits::GIF_SECONDS.contains(&normalized.gif_limit_seconds) {
+            normalized.gif_limit_seconds = RecordingLimits::default_gif_seconds();
+        }
+        if !RecordingLimits::MP4_MINUTES.contains(&normalized.mp4_limit_minutes) {
+            normalized.mp4_limit_minutes = RecordingLimits::default_mp4_minutes();
         }
         normalized
     }
@@ -129,6 +180,33 @@ impl RecordingPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recordings_stop_at_thirty_gif_seconds_or_ten_mp4_minutes_by_default() {
+        let mp4 = RecordingOptions::default();
+        assert_eq!(RecordingLimits::seconds(&mp4), 600.0);
+        assert!(!RecordingLimits::reached(&mp4, 599.9));
+        assert!(RecordingLimits::reached(&mp4, 600.0));
+        let gif = RecordingOptions { output_format: RecordingOutputFormat::Gif, ..Default::default() };
+        assert_eq!(RecordingLimits::seconds(&gif), 30.0);
+        assert_eq!(RecordingLimits::remaining(&gif, 21.5), 8.5);
+        assert_eq!(RecordingLimits::remaining(&gif, 45.0), 0.0);
+        assert!(!RecordingLimits::reached(&gif, f64::NAN));
+    }
+
+    #[test]
+    fn only_the_offered_caps_are_kept_and_old_files_get_the_defaults() {
+        let old: RecordingOptions = serde_json::from_str(
+            r#"{"outputFormat":"gif","usesCountdown":true,"capturesSystemAudio":false,"capturesMicrophone":false,"showsCursor":true,"highlightsClicks":false}"#,
+        ).unwrap();
+        assert_eq!((old.gif_limit_seconds, old.mp4_limit_minutes), (30, 10));
+        for (gif, mp4, expected) in [(15, 5, (15, 5)), (60, 30, (60, 30)), (0, 0, (30, 10)), (45, 9999, (30, 10))] {
+            let options = RecordingOptions { gif_limit_seconds: gif, mp4_limit_minutes: mp4, ..Default::default() }.normalized();
+            assert_eq!((options.gif_limit_seconds, options.mp4_limit_minutes), expected);
+        }
+        let saved = RecordingOptions { gif_limit_seconds: 60, ..Default::default() }.preferences();
+        assert_eq!(saved.gif_limit_seconds, 60, "the chosen cap is remembered");
+    }
 
     #[test]
     fn even_dimension_keeps_even_and_floors_odd() {

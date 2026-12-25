@@ -123,6 +123,8 @@ pub struct AssetDto {
     pub is_favorite: bool,
     pub trashed_at: Option<f64>,
     pub gif_eligible: bool,
+    /// 錄 GIF 與短影片：a recorded GIF that keeps its silent MP4 on the same card.
+    pub has_source_video: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -177,6 +179,7 @@ pub(crate) fn asset_dto(asset: &CaptureAsset) -> AssetDto {
         trashed_at: asset.trashed_at,
         gif_eligible: asset.kind == CaptureKind::Video
             && crate::core::policy::RecordingPolicy::is_gif_eligible(asset.duration),
+        has_source_video: false,
     }
 }
 
@@ -220,6 +223,10 @@ pub async fn list_assets(
             .map(|asset| {
                 let mut dto = asset_dto(asset);
                 dto.file_size = library.asset_file_size(asset);
+                dto.has_source_video = asset.kind == CaptureKind::Gif && library.source_video(&asset.id).is_some();
+                // A recorded GIF converts again from its kept MP4.
+                dto.gif_eligible = dto.gif_eligible || (dto.has_source_video
+                    && crate::core::policy::RecordingPolicy::is_gif_eligible(asset.duration));
                 dto
             })
             .collect())
@@ -1704,7 +1711,12 @@ pub fn cancel_gif_conversion(app: AppHandle, window: WebviewWindow, id: String) 
 }
 
 #[tauri::command]
-pub fn convert_to_gif(app: AppHandle, window: WebviewWindow, id: String) -> Result<(), String> {
+pub fn convert_to_gif(
+    app: AppHandle,
+    window: WebviewWindow,
+    id: String,
+    quality: Option<GifQuality>,
+) -> Result<(), String> {
     let parsed = uuid::Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     let (asset, source_path, library_id, generation) = {
         let state = app.state::<AppState>();
@@ -1716,10 +1728,15 @@ pub fn convert_to_gif(app: AppHandle, window: WebviewWindow, id: String) -> Resu
             .asset_by_id(&parsed)
             .cloned()
             .ok_or_else(|| "The capture could not be found.".to_string())?;
-        let source_path = library
-            .readable_asset_url(&asset)
-            .map_err(|error| error.to_string())?;
-        if asset.kind != CaptureKind::Video
+        // 錄 GIF 與短影片：a recorded GIF converts again from its kept MP4.
+        let kept_video = (asset.kind == CaptureKind::Gif).then(|| library.source_video(&parsed)).flatten();
+        let source_path = match kept_video {
+            Some(path) => path,
+            None => library
+                .readable_asset_url(&asset)
+                .map_err(|error| error.to_string())?,
+        };
+        if !(asset.kind == CaptureKind::Video || source_path != library.asset_url(&asset))
             || !crate::core::policy::RecordingPolicy::is_gif_eligible(asset.duration)
         {
             return Err("Only recordings with a known duration can be converted to GIF.".into());
@@ -1739,7 +1756,8 @@ pub fn convert_to_gif(app: AppHandle, window: WebviewWindow, id: String) -> Resu
         (asset, source_path, library_id, generation)
     };
     let control = crate::gif::GifControl::default();
-    let quality = crate::state::load_gif_quality(&app);
+    // The library card can ask for another quality than the saved one.
+    let quality = quality.unwrap_or_else(|| crate::state::load_gif_quality(&app));
     let from_completion = window.label() == "toast";
     let completion_monitor = from_completion
         .then(|| window.current_monitor().ok().flatten())
@@ -4140,6 +4158,26 @@ pub async fn start_recording_flow(
         context.library().map_err(|error| error.to_string())?;
     }
 
+    // 錄 GIF 與短影片：check both disks a recording writes to before it starts.
+    {
+        let disks = crate::azu_recording_limits::recording_disks(
+            app.state::<AppState>().library.lock().unwrap().root().to_path_buf().into());
+        let lowest = crate::azu_recording_limits::lowest_free(&disks, crate::azu_recording_limits::free_bytes);
+        match crate::azu_recording_limits::start_space(lowest) {
+            crate::azu_recording_limits::StartSpace::Refuse => {
+                let message = "Less than 500 MB of disk space is left, so recording can't start. Free up some space and try again.";
+                emit_error(&app, message.into(), None);
+                return Err(message.into());
+            }
+            crate::azu_recording_limits::StartSpace::Warn => emit_notice_local(
+                &app,
+                "Less than 2 GB of disk space is left. A long recording may not fit.".into(),
+                "exclamationmark.triangle".into(),
+            ),
+            crate::azu_recording_limits::StartSpace::Fine => {}
+        }
+    }
+
     crate::microphone::stop();
     let mut options = request.options.normalized();
     let saved_options = options.preferences();
@@ -4286,6 +4324,14 @@ pub async fn start_recording_flow(
     }
     #[cfg(not(target_os = "linux"))]
     present_recording_ui()?;
+
+    // 錄 GIF 與短影片：remember where this was, for「照上次的範圍錄」.
+    if let Some(configuration) = app.state::<AppState>().recording.lock().unwrap().configuration.as_ref() {
+        if let Some(identity) = configuration.display_identity.as_ref() {
+            crate::azu_record_again::save(&app, &crate::azu_record_again::LastRecordingArea::new(
+                identity, configuration.display_id, configuration.screen_frame, &configuration.region));
+        }
+    }
 
     {
         let state = app.state::<AppState>();
@@ -5170,8 +5216,40 @@ async fn prepare_encoder(
 
 fn spawn_recording_clock(app: &AppHandle, session_id: uuid::Uuid) {
     let handle = app.clone();
+    // 錄 GIF 與短影片：the clock also stops at the length cap or a nearly full disk.
+    let disks = crate::azu_recording_limits::recording_disks(
+        app.state::<AppState>().library.lock().unwrap().root().to_path_buf().into());
+    let mut ticks: u32 = 0;
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(250));
+        ticks = ticks.wrapping_add(1);
+        // Free space changes slowly; reading it every two seconds is plenty.
+        let lowest_free = (ticks % 8 == 0)
+            .then(|| crate::azu_recording_limits::lowest_free(&disks, crate::azu_recording_limits::free_bytes))
+            .flatten();
+        let stop_now = {
+            let state = handle.state::<AppState>();
+            let mut recording = state.recording.lock().unwrap();
+            let reason = (recording.session_id == session_id && recording.is_recording && !recording.is_paused
+                && !recording.is_transitioning && !recording.is_finalizing && recording.auto_stop.is_none())
+                .then(|| recording.configuration.as_ref().map(|configuration| configuration.options.clone()))
+                .flatten()
+                .and_then(|options| crate::azu_recording_limits::auto_stop(
+                    &options, crate::state::recording_state(&recording).elapsed, lowest_free));
+            if let Some(reason) = reason {
+                log::info!("recording: stopping by itself: {reason:?}");
+                recording.auto_stop = Some(reason);
+            }
+            reason.is_some()
+        };
+        if stop_now {
+            // Same single-flight path as the stop button: whichever stop comes
+            // first finalizes; the others find the session already saving.
+            if let Err(error) = stop_recording_session(handle.clone(), None, Some(session_id)) {
+                log::error!("recording: automatic stop failed: {error}");
+            }
+            break;
+        }
         #[cfg(target_os = "linux")]
         if let Err(error) = stop_failed_linux_recording(&handle, session_id) {
             log::error!("recording: failed Linux session cleanup: {error}");
@@ -5755,6 +5833,7 @@ fn stop_recording_session(
         completion_monitor,
         windows_native,
         finalize_metadata,
+        auto_stop,
     ) = {
         let state = app.state::<AppState>();
         let mut recording = state.recording.lock().unwrap();
@@ -5821,6 +5900,7 @@ fn stop_recording_session(
             recording.completion_monitor.take(),
             windows_native,
             finalize_metadata,
+            recording.auto_stop.take(),
         )
     };
 
@@ -5956,13 +6036,17 @@ fn stop_recording_session(
                 finalize_metadata,
             );
             match result {
-                Ok(outcome) => show_completion_preview(
+                Ok(outcome) => {
+                    let large_gif = outcome.gif_bytes.and_then(crate::azu_recording_limits::large_gif_notice);
+                    show_completion_preview(
                     &handle,
                     &CompletionPreviewDto::ready(
                         completion_id,
                         &outcome.asset,
                         if outcome.gif_fallback {
                             "GIF Failed — Recording Saved as MP4"
+                        } else if let Some(reason) = auto_stop {
+                            reason.completion_title()
                         } else if outcome.asset.kind == CaptureKind::Gif {
                             "GIF Created"
                         } else {
@@ -5971,8 +6055,12 @@ fn stop_recording_session(
                         completion_asset_detail(&outcome.asset),
                         false,
                     ),
-                    completion_monitor,
-                ),
+                    completion_monitor.clone(),
+                    );
+                    if let Some(hint) = large_gif {
+                        emit_notice_on_monitor(&handle, hint.into(), "sparkles.rectangle.stack".into(), completion_monitor);
+                    }
+                }
                 Err(error) if error.is_queued() => {
                     log::warn!("recording: final import queued for retry: {error}");
                     emit_notice_on_monitor(
@@ -6001,6 +6089,8 @@ fn stop_recording_session(
 struct RecordingFinalizeOutcome {
     asset: CaptureAsset,
     gif_fallback: bool,
+    /// Size of a GIF made from the recording, for the "large GIF" hint.
+    gif_bytes: Option<u64>,
 }
 
 #[derive(Clone, Copy)]
@@ -6168,9 +6258,11 @@ fn finalize_recording(
             return Ok(RecordingFinalizeOutcome {
                 asset,
                 gif_fallback: false,
+                gif_bytes: None,
             });
         }
 
+        let mut gif_bytes = None;
         let gif_result = (|| {
             let (gif_path, gif_width, gif_height, gif_duration) =
                 export_gif_file(
@@ -6179,6 +6271,7 @@ fn finalize_recording(
                     &crate::gif::GifControl::default(), &mut |_, _| {},
                 )?;
             with_owned_gif_output(gif_path, |gif_path| {
+                gif_bytes = std::fs::metadata(gif_path).ok().map(|metadata| metadata.len());
                 if let Some(pending) = pending.as_mut() {
                     state
                         .recording_recovery
@@ -6201,10 +6294,22 @@ fn finalize_recording(
         })();
 
         match gif_result {
-            Ok(asset) => Ok(RecordingFinalizeOutcome {
-                asset,
-                gif_fallback: false,
-            }),
+            Ok(asset) => {
+                // 錄 GIF 與短影片（第 5 節第 4 題）：keep the silent MP4 on the GIF's
+                // card for converting again later. Losing it never loses the GIF.
+                let kept = state.library.lock().unwrap().library()
+                    .map_err(|error| error.to_string())
+                    .and_then(|library| library.attach_source_video(&asset.id, &merged_path)
+                        .map_err(|error| error.to_string()));
+                if let Err(error) = kept {
+                    log::warn!("recording: the GIF was saved but its MP4 was not kept: {error}");
+                }
+                Ok(RecordingFinalizeOutcome {
+                    asset,
+                    gif_fallback: false,
+                    gif_bytes,
+                })
+            }
             Err(gif_error) => {
                 log::warn!(
                     "recording: GIF finalization failed, preserving the MP4 fallback: {gif_error}"
@@ -6235,6 +6340,7 @@ fn finalize_recording(
                 Ok(RecordingFinalizeOutcome {
                     asset,
                     gif_fallback: true,
+                    gif_bytes: None,
                 })
             }
         }

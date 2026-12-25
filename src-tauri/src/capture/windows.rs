@@ -591,7 +591,7 @@ fn windows_capture_monitor_index(xcap_position: usize) -> Result<u32> {
     u32::try_from(one_based).map_err(|_| anyhow!("The display index is too large."))
 }
 
-fn current_display_identities() -> Result<Vec<DisplayIdentity>> {
+pub(crate) fn current_display_identities() -> Result<Vec<DisplayIdentity>> {
     xcap::Monitor::all()?
         .into_iter()
         .map(|monitor| {

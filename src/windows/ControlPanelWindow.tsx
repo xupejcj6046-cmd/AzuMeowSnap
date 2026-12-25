@@ -1,10 +1,18 @@
 // Content-sized recording controls anchored to the current capture region.
 import { useEffect, useState } from "react";
-import { GripVertical } from "lucide-react";
+import { GripVertical, Mic, Volume2 } from "lucide-react";
 import { api, onRecordingState, onShortcutSettingsChanged, type RecordingState, type ShortcutAction, type ShortcutSettingDto } from "../lib/ipc";
 import { t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
 import { useRecordingControlsLayout } from "./useRecordingControlsLayout";
+
+/** 錄 GIF 與短影片：the last seconds before the length cap count down in red. */
+export const LIMIT_WARNING_SECONDS = 10;
+
+function countdownLabel(seconds: number) {
+  const whole = Math.max(0, Math.ceil(seconds));
+  return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
+}
 
 export function ControlPanelWindow() {
   const [state, setState] = useState<RecordingState | null>(null);
@@ -53,6 +61,9 @@ export function ControlPanelWindow() {
   const hasSession = Boolean(state?.isRecording || state?.isPaused);
   const canStop = Boolean(state?.isStarting || hasSession);
   const pauseLabel = paused ? t("Resume Recording") : t("Pause Recording");
+  const limit = typeof state?.limitSeconds === "number" && Number.isFinite(state.limitSeconds) ? state.limitSeconds : null;
+  const remaining = limit !== null && typeof state?.elapsed === "number" ? limit - state.elapsed : null;
+  const nearLimit = hasSession && remaining !== null && remaining <= LIMIT_WARNING_SECONDS;
   const shortcutTitle = (label: string, action: ShortcutAction) => {
     const shortcut = !busy && hasSession
       ? shortcuts.find((entry) => entry.action === action && entry.status === "enabled")?.label
@@ -85,10 +96,27 @@ export function ControlPanelWindow() {
         <span
           className="kiri-record-controls__time"
           role="timer"
-          title={paused ? t("Paused") : undefined}
+          data-azu-near-limit={nearLimit || undefined}
+          title={nearLimit
+            ? t("Stops and saves by itself in %@ seconds.").replace("%@", String(Math.max(0, Math.ceil(remaining ?? 0))))
+            : paused ? t("Paused") : undefined}
         >
-          {state?.elapsedLabel ?? "00:00"}
+          {nearLimit ? countdownLabel(remaining ?? 0) : state?.elapsedLabel ?? "00:00"}
         </span>
+        {state?.capturesMicrophone || state?.capturesSystemAudio ? (
+          <span className="azu-record-controls__sound" data-azu-recording-sound="">
+            {state?.capturesMicrophone ? (
+              <span title={t("Recording the microphone")} aria-label={t("Recording the microphone")} role="img">
+                <Mic size={14} aria-hidden="true" />
+              </span>
+            ) : null}
+            {state?.capturesSystemAudio ? (
+              <span title={t("Recording the computer's sound")} aria-label={t("Recording the computer's sound")} role="img">
+                <Volume2 size={14} aria-hidden="true" />
+              </span>
+            ) : null}
+          </span>
+        ) : null}
         <span className="kiri-record-controls__divider" aria-hidden="true" />
         <button
           type="button"

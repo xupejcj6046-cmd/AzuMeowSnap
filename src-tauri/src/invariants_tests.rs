@@ -133,6 +133,8 @@ fn prop_recording_policy_math_and_counterexample_invariants() {
                                 shows_cursor,
                                 highlights_clicks,
                                 shows_keystrokes,
+                                gif_limit_seconds: 30,
+                                mp4_limit_minutes: 10,
                             };
                             let norm = opts.normalized();
                             assert!(norm.uses_countdown);

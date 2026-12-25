@@ -366,7 +366,7 @@ test("recording setup keeps five direct controls without a second settings panel
   const start = nodes(header).find(node => node?.props?.className === "kiri-record-options__start");
   start.props.onClick(); assert.equal(h.counts().starts, 1);
   assert.deepEqual(nodes(tree).filter(node => node?.props?.onToggle).map(node => node.props.label),
-    ["System audio", "Microphone", "Pointer", "Click highlight", "Keystrokes"]);
+    ["System audio", "Microphone", "Pointer", "Click effect", "Keystrokes"]);
   assert.ok(!nodes(tree).some(node => node?.props?.["aria-label"] === "More Actions"));
   assert.ok(!nodes(tree).some(node => node?.props?.label === "3-second countdown"));
   const microphone = nodes(tree).find(node => node?.props?.label === "Microphone");
@@ -438,9 +438,11 @@ test("format and device controls preserve silent GIF, platform limits, and point
   const gifTitle = quality => nodes(h.component.render({ ...h.props, gifQuality: quality,
     options: { ...h.props.options, outputFormat: "gif" } }))
     .find(node => node?.props?.className === "kiri-record-options__format" && node.props.children.includes("GIF")).props.title;
-  assert.equal(gifTitle("high"), "GIF · 12 fps · 720 px long edge · No audio");
-  assert.equal(gifTitle("medium"), "GIF · 10 fps · 540 px long edge · No audio");
-  assert.equal(gifTitle("low"), "GIF · 8 fps · 360 px long edge · No audio");
+  // AzuMeowSnap: the plain-language GIF explanation comes first (spec 12/25).
+  const gifInfo = "A moving picture with no sound, good for clips of a few seconds.\n";
+  assert.equal(gifTitle("high"), gifInfo + "GIF · 12 fps · 720 px long edge · No audio");
+  assert.equal(gifTitle("medium"), gifInfo + "GIF · 10 fps · 540 px long edge · No audio");
+  assert.equal(gifTitle("low"), gifInfo + "GIF · 8 fps · 360 px long edge · No audio");
   tree = h.component.render({ ...h.props, options: { ...h.props.options, outputFormat: "gif" } });
   const mp4 = nodes(tree).find(node => node?.props?.className === "kiri-record-options__format" && node.props.children.includes("MP4"));
   mp4.props.onClick();
@@ -451,9 +453,9 @@ test("format and device controls preserve silent GIF, platform limits, and point
     assert.equal(input.props.disabled, true); assert.equal(input.props.title, "Unavailable on this platform");
   }
   tree = h.component.render({ ...h.props, clickHighlightsSupported: false });
-  assert.equal(nodes(tree).find(node => node?.props?.label === "Click highlight").props.disabled, true);
+  assert.equal(nodes(tree).find(node => node?.props?.label === "Click effect").props.disabled, true);
   tree = h.component.render({ ...h.props, options: { ...h.props.options, showsCursor: false } });
-  const highlight = nodes(tree).find(node => node?.props?.label === "Click highlight");
+  const highlight = nodes(tree).find(node => node?.props?.label === "Click effect");
   assert.equal(highlight.props.disabled, true); assert.equal(highlight.props.checked, false);
   const root = recordingRoot(tree), previous = root.props.style;
   root.props.onPointerDown(setupPointer(200, 200, true));
@@ -462,6 +464,55 @@ test("format and device controls preserve silent GIF, platform limits, and point
   root.props.onPointerDown(setupPointer(200, 200, false, false));
   root.props.onPointerMove(setupPointer(600, 600));
   assert.deepEqual(recordingRoot(h.component.render()).props.style, previous, "scrollable settings remain available to touch scrolling");
+  h.component.unmount();
+});
+
+test("AzuMeowSnap: the sound being recorded is always in view and one click turns it off", () => {
+  const h = recordingSetup();
+  const status = tree => nodes(tree).find(node => node?.props?.className === "azu-record-options__sound");
+  const warnings = tree => nodes(tree).filter(node => node?.props?.className === "kiri-record-options__sound-warning");
+  const silent = { ...h.props.options, capturesSystemAudio: false, capturesMicrophone: false };
+  let tree = h.component.render({ ...h.props, options: silent });
+  assert.ok(nodes(status(tree)).includes("Microphone: off · Computer sound: off"));
+  assert.equal(status(tree).props["data-azu-sound-on"], undefined);
+  tree = h.component.render({ ...h.props, options: { ...silent, capturesMicrophone: true, capturesSystemAudio: true } });
+  assert.equal(status(tree).props["data-azu-sound-on"], true);
+  assert.deepEqual(warnings(tree).map(node => nodes(node).find(child => typeof child === "string")),
+    ["Will record the microphone", "Will record the computer's sound"]);
+  warnings(tree)[0].props.onClick();
+  assert.equal(h.changes.at(-1).capturesMicrophone, false, "the microphone turns off from the warning");
+  assert.equal(h.changes.at(-1).capturesSystemAudio, true);
+  tree = h.component.render({ ...h.props, micSupported: false, options: { ...silent, capturesMicrophone: true } });
+  assert.ok(nodes(status(tree)).includes("Microphone: off · Computer sound: off"), "an unavailable microphone records nothing");
+  tree = h.component.render({ ...h.props, options: { ...silent, outputFormat: "gif", capturesMicrophone: true } });
+  assert.ok(nodes(status(tree)).includes("GIFs have no sound."));
+  assert.equal(warnings(tree).length, 0);
+  h.component.unmount();
+});
+
+test("AzuMeowSnap: GIF quality and the length cap are chosen in the panel", () => {
+  const h = recordingSetup();
+  const qualities = [];
+  const group = (tree, label) => nodes(tree).find(node => node?.props?.role === "group" && node.props["aria-label"] === label);
+  const buttons = (tree, label) => nodes(group(tree, label)).filter(node => node?.props?.className === "kiri-record-options__format");
+  let tree = h.component.render({ ...h.props });
+  assert.equal(group(tree, "GIF quality"), undefined, "MP4 has no GIF quality");
+  assert.deepEqual(buttons(tree, "Stop by itself after").map(node => [node.props.children].flat().join("")), ["5 min", "10 min", "30 min"]);
+  assert.deepEqual(buttons(tree, "Stop by itself after").map(node => node.props["aria-pressed"]), [false, true, false], "10 minutes by default");
+  buttons(tree, "Stop by itself after")[2].props.onClick();
+  assert.equal(h.changes.at(-1).mp4LimitMinutes, 30);
+  const gif = { ...h.props.options, outputFormat: "gif", gifLimitSeconds: 60 };
+  tree = h.component.render({ ...h.props, gifQuality: "medium", onGifQualityChange: value => qualities.push(value), options: gif });
+  assert.deepEqual(buttons(tree, "Stop by itself after").map(node => [node.props.children].flat().join("")), ["15 s", "30 s", "60 s"]);
+  assert.deepEqual(buttons(tree, "Stop by itself after").map(node => node.props["aria-pressed"]), [false, false, true]);
+  buttons(tree, "Stop by itself after")[0].props.onClick();
+  assert.equal(h.changes.at(-1).gifLimitSeconds, 15);
+  assert.deepEqual(buttons(tree, "GIF quality").map(node => node.props["aria-pressed"]), [false, true, false]);
+  assert.ok(nodes(group(tree, "GIF quality")).includes("Medium: clear enough, a smaller file."));
+  buttons(tree, "GIF quality")[1].props.onClick();
+  assert.deepEqual(qualities, [], "choosing the current quality saves nothing");
+  buttons(tree, "GIF quality")[2].props.onClick();
+  assert.deepEqual(qualities, ["low"]);
   h.component.unmount();
 });
 

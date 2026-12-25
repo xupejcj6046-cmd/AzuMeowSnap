@@ -509,8 +509,8 @@ pub fn retry(app: &AppHandle, action: ShortcutAction) -> Result<(), String> {
 }
 pub fn register_all(app: &AppHandle) {
     for action in ShortcutAction::ALL {
-        // AzuMeowSnap hides Record and OCR, so their hotkeys are not claimed at startup.
-        if matches!(action, ShortcutAction::Record | ShortcutAction::Ocr) {
+        // AzuMeowSnap still hides OCR, so its hotkey is not claimed at startup.
+        if matches!(action, ShortcutAction::Ocr) {
             continue;
         }
         if let Err(error) = retry(app, action) {

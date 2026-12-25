@@ -1,7 +1,8 @@
 //! AzuMeowSnap settings export / import (series rule).
 //!
 //! The file holds the interface language, the visible global shortcuts, the
-//! annotation styling and the upload options. It never holds the azu-cat
+//! annotation styling, the upload options and the recording choices (format,
+//! sound, pointer, click effect, length caps, GIF quality). It never holds the azu-cat
 //! upload key: that stays in Windows Credential Manager only. Machine-bound
 //! settings (library folder, login startup, registration backup) are left out.
 //!
@@ -22,9 +23,13 @@ pub const FORMAT: &str = "AzuMeowSnap-settings";
 pub const VERSION: u64 = 1;
 const BACKUP_FILE: &str = "settings-before-import.json";
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-/// Shortcuts the settings page shows. Record and OCR are hidden in AzuMeowSnap.
-const SHORTCUTS: [(ShortcutAction, &str); 2] =
-    [(ShortcutAction::Capture, "capture"), (ShortcutAction::Library, "library")];
+/// Global shortcuts the settings page shows. OCR stays hidden in AzuMeowSnap;
+/// recording came back on 12/25 (錄 GIF 與短影片).
+const SHORTCUTS: [(ShortcutAction, &str); 3] = [
+    (ShortcutAction::Capture, "capture"),
+    (ShortcutAction::Library, "library"),
+    (ShortcutAction::Record, "record"),
+];
 
 /// Everything an export carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +43,16 @@ pub struct Snapshot {
     pub upload_copy: CopyKind,
     /// 截圖含游標
     pub screenshot_cursor: bool,
+    pub record_shortcut: Option<String>,
+    /// Remembered recording choices. The microphone device is left out: it
+    /// belongs to this computer.
+    pub recording: crate::core::policy::RecordingOptions,
+    pub gif_quality: crate::core::gif_quality::GifQuality,
+}
+
+/// The recording choices a settings file may carry, checked like the panel.
+fn portable_recording(options: &crate::core::policy::RecordingOptions) -> crate::core::policy::RecordingOptions {
+    crate::core::policy::RecordingOptions { microphone_device_id: None, ..options.normalized().preferences() }
 }
 
 impl Default for Snapshot {
@@ -51,6 +66,9 @@ impl Default for Snapshot {
             upload_hold: upload.hold,
             upload_copy: upload.copy,
             screenshot_cursor: false,
+            record_shortcut: Some(ShortcutAction::Record.default_binding().to_string()),
+            recording: portable_recording(&crate::core::policy::RecordingOptions::default()),
+            gif_quality: crate::core::gif_quality::GifQuality::default(),
         }
     }
 }
@@ -60,6 +78,7 @@ impl Snapshot {
         match action {
             ShortcutAction::Capture => self.capture_shortcut.as_deref(),
             ShortcutAction::Library => self.library_shortcut.as_deref(),
+            ShortcutAction::Record => self.record_shortcut.as_deref(),
             _ => None,
         }
     }
@@ -67,6 +86,7 @@ impl Snapshot {
     fn shortcut_mut(&mut self, action: ShortcutAction) -> &mut Option<String> {
         match action {
             ShortcutAction::Library => &mut self.library_shortcut,
+            ShortcutAction::Record => &mut self.record_shortcut,
             _ => &mut self.capture_shortcut,
         }
     }
@@ -90,6 +110,8 @@ struct SettingsOut<'a> {
     annotation_appearance: &'a AnnotationAppearance,
     upload: UploadOut<'a>,
     screenshot_cursor: bool,
+    recording: &'a crate::core::policy::RecordingOptions,
+    gif_quality: crate::core::gif_quality::GifQuality,
 }
 
 #[derive(Serialize)]
@@ -119,6 +141,8 @@ pub fn to_json(snapshot: &Snapshot) -> Result<Vec<u8>, String> {
             annotation_appearance: &snapshot.annotation,
             upload: UploadOut { hold: &snapshot.upload_hold, copy: snapshot.upload_copy },
             screenshot_cursor: snapshot.screenshot_cursor,
+            recording: &snapshot.recording,
+            gif_quality: snapshot.gif_quality,
         },
     };
     serde_json::to_vec_pretty(&file).map_err(|_| "無法產生設定檔。".to_string())
@@ -169,8 +193,14 @@ pub fn parse(bytes: &[u8]) -> Result<Snapshot, String> {
                 _ => return Err("設定檔裡的「快捷鍵」格式不對，沒有匯入。".into()),
             };
         }
-        if snapshot.capture_shortcut.is_some() && snapshot.capture_shortcut == snapshot.library_shortcut {
-            return Err("設定檔裡「截圖」和「開啟素材庫」用了同一個快捷鍵，沒有匯入。".into());
+        for (index, (first, _)) in SHORTCUTS.iter().enumerate() {
+            for (second, _) in &SHORTCUTS[index + 1..] {
+                let key = snapshot.shortcut(*first);
+                if key.is_some() && key == snapshot.shortcut(*second) {
+                    return Err(format!("設定檔裡「{}」和「{}」用了同一個快捷鍵，沒有匯入。",
+                        action_label(*first), action_label(*second)));
+                }
+            }
         }
     }
     if let Some(value) = settings.get("annotationAppearance") {
@@ -195,6 +225,24 @@ pub fn parse(bytes: &[u8]) -> Result<Snapshot, String> {
         snapshot.screenshot_cursor =
             value.as_bool().ok_or("設定檔裡的「截圖包含滑鼠游標」不對，沒有匯入。")?;
     }
+    if let Some(value) = settings.get("recording") {
+        // Missing fields take defaults; wrong types are refused; caps outside
+        // the offered choices fall back to the defaults, like the panel.
+        const BAD_RECORDING: &str = "設定檔裡的「錄影選項」格式不對，沒有匯入。";
+        let given = value.as_object().ok_or(BAD_RECORDING)?;
+        let mut merged = serde_json::to_value(crate::core::policy::RecordingOptions::default())
+            .map_err(|_| BAD_RECORDING.to_string())?;
+        if let Some(fields) = merged.as_object_mut() {
+            fields.extend(given.iter().map(|(name, value)| (name.clone(), value.clone())));
+        }
+        let options: crate::core::policy::RecordingOptions =
+            serde_json::from_value(merged).map_err(|_| BAD_RECORDING.to_string())?;
+        snapshot.recording = portable_recording(&options);
+    }
+    if let Some(value) = settings.get("gifQuality") {
+        snapshot.gif_quality = serde_json::from_value(value.clone())
+            .map_err(|_| "設定檔裡的「GIF 畫質」不對，沒有匯入。".to_string())?;
+    }
     Ok(snapshot)
 }
 
@@ -213,6 +261,9 @@ fn current(app: &AppHandle) -> Snapshot {
         upload_hold: upload.hold,
         upload_copy: upload.copy,
         screenshot_cursor: crate::state::load_screenshot_cursor(app),
+        record_shortcut: shortcut_settings::current(app, ShortcutAction::Record).map(|key| key.to_string()),
+        recording: portable_recording(&app.state::<crate::state::AppState>().saved_recording_options.lock().unwrap()),
+        gif_quality: crate::state::load_gif_quality(app),
     }
 }
 
@@ -251,6 +302,23 @@ fn apply_without_shortcuts(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> 
     }
     if crate::state::save_screenshot_cursor(app, snapshot.screenshot_cursor).is_err() {
         problems.push("「截圖包含滑鼠游標」沒有存成功。".to_string());
+    }
+    {
+        let state = app.state::<crate::state::AppState>();
+        let mut saved = state.saved_recording_options.lock().unwrap();
+        // This computer's microphone choice stays.
+        let options = crate::core::policy::RecordingOptions {
+            microphone_device_id: saved.microphone_device_id.clone(),
+            ..snapshot.recording.clone()
+        };
+        if crate::state::save_recording_options(app, &options).is_ok() {
+            *saved = options;
+        } else {
+            problems.push("錄影選項沒有存成功。".to_string());
+        }
+    }
+    if crate::state::save_gif_quality(app, snapshot.gif_quality).is_err() {
+        problems.push("GIF 畫質沒有存成功。".to_string());
     }
     problems
 }
@@ -294,7 +362,11 @@ fn key_label(key: &str) -> String {
 }
 
 fn action_label(action: ShortcutAction) -> &'static str {
-    if action == ShortcutAction::Capture { "截圖" } else { "開啟素材庫" }
+    match action {
+        ShortcutAction::Capture => "截圖",
+        ShortcutAction::Record => "錄影",
+        _ => "開啟素材庫",
+    }
 }
 
 /// True when the key would be taken away from typing in every program: no
@@ -584,6 +656,12 @@ mod tests {
         snapshot.upload_hold = "30d".into();
         snapshot.upload_copy = CopyKind::Bbcode;
         snapshot.screenshot_cursor = true;
+        snapshot.record_shortcut = Some("control+alt+KeyR".into());
+        snapshot.recording.output_format = crate::core::policy::RecordingOutputFormat::Gif;
+        snapshot.recording.highlights_clicks = true;
+        snapshot.recording.gif_limit_seconds = 60;
+        snapshot.recording.mp4_limit_minutes = 5;
+        snapshot.gif_quality = crate::core::gif_quality::GifQuality::Low;
         snapshot
     }
 
@@ -595,7 +673,8 @@ mod tests {
 
     impl FakeSlots {
         fn new(capture: Option<&str>, library: Option<&str>, occupied: &[&'static str]) -> Self {
-            let keys = [(ShortcutAction::Capture, capture), (ShortcutAction::Library, library)]
+            let record = ShortcutAction::Record.default_binding().to_string();
+            let keys = [(ShortcutAction::Capture, capture), (ShortcutAction::Library, library), (ShortcutAction::Record, Some(record.as_str()))]
                 .into_iter()
                 .map(|(action, key)| (action, key.map(str::to_string)))
                 .collect();
@@ -812,6 +891,11 @@ mod tests {
             (r#"{"screenshotCursor":"yes"}"#, "滑鼠游標"),
             (r#"{"screenshotCursor":1}"#, "滑鼠游標"),
             (r#"{"screenshotCursor":null}"#, "滑鼠游標"),
+            (r#"{"shortcuts":{"capture":"control+alt+KeyR","record":"control+alt+KeyR"}}"#, "「截圖」和「錄影」"),
+            (r#"{"recording":{"outputFormat":"webm"}}"#, "錄影選項"),
+            (r#"{"recording":{"gifLimitSeconds":"long"}}"#, "錄影選項"),
+            (r#"{"recording":[]}"#, "錄影選項"),
+            (r#"{"gifQuality":"ultra"}"#, "GIF 畫質"),
             (r#"[]"#, "內容格式"),
         ] {
             let error = parse(base(settings).as_bytes()).unwrap_err();
@@ -830,6 +914,10 @@ mod tests {
         assert_eq!(snapshot.upload_hold, "keep");
         assert_eq!(snapshot.upload_copy, CopyKind::Url);
         assert!(!snapshot.screenshot_cursor, "older files without the cursor setting mean off");
+        assert_eq!(snapshot.record_shortcut, defaults.record_shortcut);
+        assert_eq!(snapshot.recording, defaults.recording);
+        assert_eq!((snapshot.recording.gif_limit_seconds, snapshot.recording.mp4_limit_minutes), (30, 10));
+        assert_eq!(snapshot.gif_quality, crate::core::gif_quality::GifQuality::High);
 
         let partial = br#"{"format":"AzuMeowSnap-settings","version":1,"settings":{"annotationAppearance":{"penWidth":99},"upload":{"hold":"7d"}}}"#;
         let snapshot = parse(partial).unwrap();
@@ -840,6 +928,29 @@ mod tests {
 
         let no_settings = br#"{"format":"AzuMeowSnap-settings","version":1}"#;
         assert_eq!(parse(no_settings).unwrap(), defaults);
+    }
+
+    #[test]
+    fn recording_choices_travel_but_this_computers_microphone_and_typed_keys_do_not() {
+        let base = |settings: &str| format!(r#"{{"format":"AzuMeowSnap-settings","version":1,"settings":{settings}}}"#);
+        let snapshot = parse(base(r#"{"recording":{"outputFormat":"mp4","capturesMicrophone":true,
+            "microphoneDeviceId":"someone-elses-mic","showsKeystrokes":true,"showsCursor":false,"highlightsClicks":true,
+            "gifLimitSeconds":45,"mp4LimitMinutes":30}}"#).as_bytes()).unwrap();
+        assert!(snapshot.recording.captures_microphone);
+        assert_eq!(snapshot.recording.microphone_device_id, None, "a device id belongs to the other computer");
+        assert!(!snapshot.recording.shows_keystrokes, "key display is never remembered, so never imported");
+        assert!(!snapshot.recording.highlights_clicks, "the click effect needs the pointer");
+        assert_eq!(snapshot.recording.gif_limit_seconds, 30, "only the offered caps are kept");
+        assert_eq!(snapshot.recording.mp4_limit_minutes, 30);
+        let exported = String::from_utf8(to_json(&Snapshot {
+            recording: crate::core::policy::RecordingOptions {
+                microphone_device_id: Some("this-mic".into()), ..Snapshot::default().recording },
+            ..Snapshot::default()
+        }).unwrap()).unwrap();
+        assert!(exported.contains("\"recording\""), "{exported}");
+        assert!(exported.contains("\"gifQuality\": \"high\""), "{exported}");
+        let record = ShortcutAction::Record.default_binding().to_string();
+        assert!(exported.contains(&format!("\"record\": \"{record}\"")), "{exported}");
     }
 
     #[test]

@@ -146,6 +146,14 @@ function windowCandidate(
   return null;
 }
 
+const RECORD_HINT_SEEN_KEY = "azu-record-hint-seen";
+function recordHintSeen(): boolean {
+  try { return localStorage.getItem(RECORD_HINT_SEEN_KEY) === "1"; } catch { return true; }
+}
+function markRecordHintSeen() {
+  try { localStorage.setItem(RECORD_HINT_SEEN_KEY, "1"); } catch { /* The usual hint still shows. */ }
+}
+
 export function OverlayWindow() {
   const [context, setContext] = useState<CaptureContextDto | null>(null);
   const [frozenSrc, setFrozenSrc] = useState<string>("");
@@ -157,6 +165,11 @@ export function OverlayWindow() {
   const [phase, setPhase] = useState<Phase>("mode-select");
   const [mode, setMode] = useState<Mode>("screenshot");
   const [selection, setSelection] = useState<Rect | null>(null);
+  // 錄 GIF 與短影片：until someone has chosen a recording area once, the hint says what to do next.
+  const [firstRecordHint] = useState(() => !recordHintSeen());
+  useEffect(() => {
+    if (mode === "record" && selection) markRecordHintSeen();
+  }, [mode, selection]);
   const [sizeControlsOpen, setSizeControlsOpen] = useState(false);
   const [hoverWindow, setHoverWindow] = useState<Rect | null>(null);
   const [drag, setDrag] = useState<{ start: Point; current: Point; moved: boolean } | null>(null);
@@ -1407,7 +1420,9 @@ export function OverlayWindow() {
                 mode === "screenshot"
                   ? t("Drag to choose a capture area   ·   Click a window   ·   Esc to cancel")
                   : mode === "record"
-                    ? t("Drag to choose a recording area   ·   Click a window   ·   Esc to cancel")
+                    ? firstRecordHint
+                      ? t("Drag over the area to record, then press Start Recording   ·   Esc to cancel")
+                      : t("Drag to choose a recording area   ·   Click a window   ·   Esc to cancel")
                     : t("Drag to choose text to recognize   ·   Esc to cancel")
               }
               top={DEFAULT_HINT_TOP}
@@ -1482,6 +1497,14 @@ export function OverlayWindow() {
           gifQuality={gifQuality}
           trayRecordingControls={platformCaps.manualUpdates}
           sizeControlsOpen={sizeControlsOpen}
+          onGifQualityChange={(next) => {
+            const previous = gifQuality;
+            setGifQuality(next);
+            void api.setGifQuality(next).then(setGifQuality).catch(() => {
+              setGifQuality(previous);
+              setAnnotationError(t("Couldn't save this setting."));
+            });
+          }}
           onChange={(next) => {
             // Spec (recording §3): persist each toggle change immediately.
             setAnnotationError(null);
@@ -1712,13 +1735,15 @@ export function RecordOptionsPanel(props: {
   gifQuality: GifQuality;
   trayRecordingControls: boolean;
   sizeControlsOpen: boolean;
+  /** 錄 GIF 與短影片：pick the GIF quality right here, saved like the setting. */
+  onGifQualityChange?(quality: GifQuality): void;
   onChange(options: RecordingOptions): void;
   onStart(): void;
   onCancel(): void;
 }) {
   const { anchor, bounds, modeSelectorBounds, selectionAdjusting, options, micSupported,
     systemAudioSupported, clickHighlightsSupported, keystrokeDisplaySupported, gifQuality, trayRecordingControls,
-    sizeControlsOpen, onChange, onStart, onCancel } = props;
+    sizeControlsOpen, onGifQualityChange, onChange, onStart, onCancel } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [measuredHeight, setMeasuredHeight] = useState(140);
@@ -1758,6 +1783,17 @@ export function RecordOptionsPanel(props: {
   const layout = recordingPanelLayout(settledAnchor.current, bounds,
     { width: 336, height: measuredHeight }, modeSelectorBounds, sizeControlsOpen);
   const unavailable = t("Unavailable on this platform");
+  // 錄 GIF 與短影片：what sound this recording takes is always in view, so a
+  // microphone left on last time is never recorded by surprise. GIFs are silent.
+  const recordsMicrophone = !gifOutput && micSupported && options.capturesMicrophone;
+  const recordsSystemAudio = !gifOutput && systemAudioSupported && options.capturesSystemAudio;
+  const limitChoices = gifOutput
+    ? RECORDING_GIF_LIMIT_SECONDS.map(value => ({ value, label: t("%@ s").replace("%@", String(value)) }))
+    : RECORDING_MP4_LIMIT_MINUTES.map(value => ({ value, label: t("%@ min").replace("%@", String(value)) }));
+  const currentLimit = gifOutput ? options.gifLimitSeconds ?? 30 : options.mp4LimitMinutes ?? 10;
+  const setLimit = (value: number) => onChange(gifOutput
+    ? { ...options, usesCountdown: true, gifLimitSeconds: value }
+    : { ...options, usesCountdown: true, mp4LimitMinutes: value });
   return (
     <div ref={panelRef} className="kiri-record-options" role="region" aria-label={t("Record Region")}
       data-adjusting={selectionAdjusting || undefined}
@@ -1772,7 +1808,9 @@ export function RecordOptionsPanel(props: {
             {(["mp4", "gif"] as const).map(format => (
               <button key={format} type="button" className="kiri-record-options__format"
                 aria-pressed={options.outputFormat === format}
-                title={format === "gif" ? gifTitle : t("MP4 · 30 fps · Saved locally")}
+                title={format === "gif"
+                  ? `${t("A moving picture with no sound, good for clips of a few seconds.")}\n${gifTitle}`
+                  : `${t("A regular video that can record sound, good for longer content.")}\n${t("MP4 · 30 fps · Saved locally")}`}
                 onClick={() => onChange({ ...options, usesCountdown: true, outputFormat: format })}>
                 {t(format === "mp4" ? "MP4" : "GIF")}
               </button>
@@ -1788,6 +1826,51 @@ export function RecordOptionsPanel(props: {
       </div>
       <div ref={scrollRef} className="kiri-record-options__scroll">
         <div className="kiri-record-options__body">
+          <div className="azu-record-options__sound" role="status" data-azu-sound-on={recordsMicrophone || recordsSystemAudio || undefined}>
+            {gifOutput ? t("GIFs have no sound.")
+              : !recordsMicrophone && !recordsSystemAudio ? t("Microphone: off · Computer sound: off")
+              : (
+                <>
+                  {recordsMicrophone && (
+                    <button type="button" className="kiri-record-options__sound-warning" title={t("Click to turn it off")}
+                      onClick={() => toggle("capturesMicrophone")}><Mic size={14} aria-hidden="true" />{t("Will record the microphone")}</button>
+                  )}
+                  {recordsSystemAudio && (
+                    <button type="button" className="kiri-record-options__sound-warning" title={t("Click to turn it off")}
+                      onClick={() => toggle("capturesSystemAudio")}><Volume2 size={14} aria-hidden="true" />{t("Will record the computer's sound")}</button>
+                  )}
+                </>
+              )}
+          </div>
+          {gifOutput && (
+            <div className="azu-record-options__choice" role="group" aria-label={t("GIF quality")}>
+              <span className="azu-record-options__choice-label">{t("GIF quality")}</span>
+              <div className="kiri-record-options__formats">
+                {(["high", "medium", "low"] as const).map(quality => (
+                  <button key={quality} type="button" className="kiri-record-options__format"
+                    aria-pressed={gifQuality === quality} disabled={!onGifQualityChange}
+                    onClick={() => { if (quality !== gifQuality) onGifQualityChange?.(quality); }}>
+                    {t(quality === "high" ? "High" : quality === "medium" ? "Medium" : "Low")}
+                  </button>
+                ))}
+              </div>
+              <span className="azu-record-options__hint">{t(gifQuality === "low" ? "Low: smallest file, less sharp."
+                : gifQuality === "medium" ? "Medium: clear enough, a smaller file."
+                : "High: the clearest picture, the biggest file.")}</span>
+            </div>
+          )}
+          <div className="azu-record-options__choice" role="group" aria-label={t("Stop by itself after")}>
+            <span className="azu-record-options__choice-label">{t("Stop by itself after")}</span>
+            <div className="kiri-record-options__formats">
+              {limitChoices.map(choice => (
+                <button key={choice.value} type="button" className="kiri-record-options__format"
+                  aria-pressed={currentLimit === choice.value} onClick={() => setLimit(choice.value)}>
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+            <span className="azu-record-options__hint">{t("It saves what you recorded when time is up.")}</span>
+          </div>
           <div className="kiri-record-options__inputs">
             {gifOutput ? (
               <div className="kiri-record-options__gif" role="status">{gifTitle}</div>
@@ -1804,15 +1887,17 @@ export function RecordOptionsPanel(props: {
             )}
             <RecordInput label={t("Pointer")} checked={options.showsCursor}
               onToggle={() => toggle("showsCursor")} icon={<MousePointer2 size={17} />} />
-            <RecordInput label={t("Click highlight")} checked={options.showsCursor && clickHighlightsSupported && options.highlightsClicks}
+            <RecordInput label={t("Click effect")} checked={options.showsCursor && clickHighlightsSupported && options.highlightsClicks}
               disabled={!options.showsCursor || !clickHighlightsSupported}
-              title={!clickHighlightsSupported ? unavailable : !options.showsCursor ? t("Enable pointer to highlight clicks") : undefined}
+              title={!clickHighlightsSupported ? unavailable : !options.showsCursor ? t("Enable pointer to highlight clicks")
+                : t("Each click flashes a red circle where you clicked, so viewers can see it. It is recorded into the video and can't be removed later.")}
               onToggle={() => toggle("highlightsClicks")} icon={<MousePointerClick size={17} />} />
             <RecordInput label={t("Keystrokes")} checked={keystrokeDisplaySupported && options.showsKeystrokes}
               wide
               detail={keystrokeDisplaySupported && options.showsKeystrokes ? t("Keys will appear in the recording.") : undefined}
               disabled={!keystrokeDisplaySupported}
-              title={!keystrokeDisplaySupported ? unavailable : undefined}
+              title={!keystrokeDisplaySupported ? unavailable
+                : t("Shows the keys you press at the bottom of the recording. Turn it off before typing a password, or the keys will be recorded.")}
               onToggle={() => toggle("showsKeystrokes")} icon={<Keyboard size={17} />} />
           </div>
           {trayRecordingControls && <p className="kiri-record-options__tray">{t("Use the tray menu to pause, resume, or stop recording.")}</p>}
@@ -1835,6 +1920,10 @@ function RecordInput(props: { label: string; wide?: boolean; detail?: string; ch
     {props.accessory}
   </div>;
 }
+
+/** 錄 GIF 與短影片：the only caps offered; the backend refuses anything else. */
+const RECORDING_GIF_LIMIT_SECONDS = [15, 30, 60];
+const RECORDING_MP4_LIMIT_MINUTES = [5, 10, 30];
 
 interface ToolbarProps {
   selection: Rect;

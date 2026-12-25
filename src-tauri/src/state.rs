@@ -247,6 +247,7 @@ impl Default for RecordingFlow {
             completion_monitor: None,
             session_id: uuid::Uuid::nil(),
             controls_presented: false,
+            auto_stop: None,
         }
     }
 }
@@ -277,6 +278,8 @@ pub struct RecordingFlow {
     /// Display where the recording selection originated. The control panel is
     /// draggable, so its final display is not a reliable completion target.
     pub completion_monitor: Option<Monitor>,
+    /// 錄 GIF 與短影片：set by the clock when it stops the recording itself.
+    pub auto_stop: Option<crate::azu_recording_limits::AutoStop>,
 }
 
 impl RecordingFlow {
@@ -428,6 +431,11 @@ pub struct RecordingStateDto {
     pub is_finalizing: bool,
     pub elapsed: f64,
     pub elapsed_label: String,
+    /// 錄 GIF 與短影片：this recording stops and saves itself at this many seconds.
+    pub limit_seconds: Option<f64>,
+    /// Sound being recorded, shown on the control bar so it is never a surprise.
+    pub captures_microphone: bool,
+    pub captures_system_audio: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1206,6 +1214,12 @@ pub fn recording_state(state: &RecordingFlow) -> RecordingStateDto {
         is_finalizing: state.is_finalizing,
         elapsed,
         elapsed_label: crate::core::policy::RecordingPolicy::elapsed_label(elapsed),
+        limit_seconds: state.configuration.as_ref()
+            .map(|configuration| crate::core::policy::RecordingLimits::seconds(&configuration.options)),
+        captures_microphone: state.configuration.as_ref()
+            .is_some_and(|configuration| configuration.options.captures_microphone),
+        captures_system_audio: state.configuration.as_ref()
+            .is_some_and(|configuration| configuration.options.captures_system_audio),
     }
 }
 

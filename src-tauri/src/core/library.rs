@@ -324,6 +324,47 @@ impl AssetLibrary {
         self.video_projects_url.join(format!("{}.json", asset.id))
     }
 
+    /// 錄 GIF 與短影片：the silent MP4 a recorded GIF was made from, kept on the
+    /// same card. It lives beside video projects so moving the library carries it.
+    fn source_video_url(&self, asset: &CaptureAsset) -> PathBuf {
+        self.video_projects_url.join(format!("{}.source.mp4", asset.id))
+    }
+
+    /// The kept MP4 of a recorded GIF, when there is one.
+    pub fn source_video(&self, id: &uuid::Uuid) -> Option<PathBuf> {
+        let asset = self.asset_by_id(id).filter(|asset| asset.kind == CaptureKind::Gif)?;
+        let path = self.source_video_url(asset);
+        std::fs::symlink_metadata(&path)
+            .is_ok_and(|metadata| metadata.is_file())
+            .then_some(path)
+    }
+
+    /// Keeps a copy of `source` as the original video of GIF `id`. The copy is
+    /// written under a temporary name and renamed, so a half-written file never
+    /// looks like a kept video.
+    pub fn attach_source_video(&self, id: &uuid::Uuid, source: &Path) -> Result<()> {
+        self.validate_storage_layout()?;
+        let asset = self
+            .asset_by_id(id)
+            .filter(|asset| asset.kind == CaptureKind::Gif)
+            .ok_or(AssetLibraryError::AssetNotFound)?;
+        ensure_or_create_directory(&self.video_projects_url)?;
+        let target = self.source_video_url(asset);
+        let temporary = tempfile::Builder::new()
+            .prefix(".source-video-")
+            .suffix(".tmp")
+            .tempfile_in(&self.video_projects_url)?;
+        let mut reader = std::fs::File::open(source)?;
+        let mut writer = temporary.as_file();
+        std::io::copy(&mut reader, &mut writer)?;
+        temporary.as_file().sync_all()?;
+        temporary
+            .persist(&target)
+            .map_err(|error| AssetLibraryError::Io(error.error))?;
+        sync_directory_after_commit(&self.video_projects_url, "source video");
+        Ok(())
+    }
+
     pub fn asset_availability(&self, id: &uuid::Uuid) -> Result<AssetAvailability> {
         self.validate_storage_layout()?;
         let asset = self
@@ -1600,6 +1641,8 @@ impl AssetLibrary {
             annotation_document,
             annotation_source,
             self.video_project_url(asset),
+            // A recorded GIF's kept MP4 goes with its card.
+            self.source_video_url(asset),
         ])
     }
 
@@ -4271,6 +4314,31 @@ mod tests {
             library.import_data(b"x", CaptureKind::Image, "../evil", 1, 1, None, None, None),
             Err(AssetLibraryError::InvalidFilename)
         ));
+    }
+
+    #[test]
+    fn a_recorded_gif_keeps_its_mp4_on_the_same_card_until_it_is_deleted() {
+        let (dir, root) = temp_root();
+        let mut library = AssetLibrary::open(root.clone()).unwrap();
+        let gif = library.import_data(b"GIF89a", CaptureKind::Gif, "gif", 4, 4, Some(1.0), None, None).unwrap();
+        let image = library.import_data(b"x", CaptureKind::Image, "png", 1, 1, None, None, None).unwrap();
+        assert_eq!(library.source_video(&gif.id), None, "nothing kept yet");
+        let mp4 = dir.path().join("recording.mp4");
+        std::fs::write(&mp4, b"silent mp4").unwrap();
+        assert!(library.attach_source_video(&image.id, &mp4).is_err(), "only GIFs keep an original video");
+        library.attach_source_video(&gif.id, &mp4).unwrap();
+        let kept = library.source_video(&gif.id).expect("the MP4 is kept");
+        assert_eq!(std::fs::read(&kept).unwrap(), b"silent mp4");
+        assert!(kept.starts_with(root.join("VideoProjects")), "it moves with the library");
+        assert_eq!(library.all_assets(false).len(), 2, "still one card for the GIF");
+        assert!(std::fs::read_dir(root.join("VideoProjects")).unwrap()
+            .all(|entry| !entry.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "no half-written copy left");
+
+        library.move_to_trash(&gif.id).unwrap();
+        assert!(kept.exists(), "Trash keeps both files so the card can come back");
+        library.permanently_delete(&gif.id).unwrap();
+        assert!(!kept.exists(), "deleting the card deletes its MP4 too");
+        assert_eq!(library.source_video(&gif.id), None);
     }
 
     #[test]

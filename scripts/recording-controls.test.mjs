@@ -94,7 +94,7 @@ function controls(options = {}) {
           };
         },
       },
-      "lucide-react": { GripVertical: "grip" },
+      "lucide-react": { GripVertical: "grip", Mic: "mic", Volume2: "speaker" },
       "../i18n": { t: value => value, onLanguageChange(callback) {
         languageChanged = callback; return () => { languageChanged = null; };
       } },
@@ -242,6 +242,36 @@ test("paused controls preserve elapsed time and expose Resume and explicit Stop"
   resume.props.onClick();
   assert.equal(h.calls().resumed, 1);
   assert.ok(tree.includes("Stop Recording"));
+  h.component.unmount();
+});
+
+test("AzuMeowSnap: the last ten seconds before the length cap count down in red", async () => {
+  const h = controls(); await h.ready();
+  const timer = () => nodes(h.component.render()).find(node => node?.props?.role === "timer");
+  h.state({ ...recording, elapsed: 19.2, elapsedLabel: "00:19", limitSeconds: 30 });
+  assert.deepEqual(timer().props.children, ["00:19"]);
+  assert.equal(timer().props["data-azu-near-limit"], undefined);
+  h.state({ ...recording, elapsed: 21.5, elapsedLabel: "00:21", limitSeconds: 30 });
+  assert.deepEqual(timer().props.children, ["00:09"], "counts down to the cap");
+  assert.equal(timer().props["data-azu-near-limit"], true);
+  assert.match(timer().props.title, /9 seconds/);
+  h.state({ ...recording, elapsed: 31, elapsedLabel: "00:31", limitSeconds: 30 });
+  assert.deepEqual(timer().props.children, ["00:00"], "never below zero while it saves");
+  h.state({ ...recording, elapsed: 595, elapsedLabel: "09:55", limitSeconds: null });
+  assert.deepEqual(timer().props.children, ["09:55"], "no cap, no countdown");
+  h.component.unmount();
+});
+
+test("AzuMeowSnap: recorded sound is shown on the control bar", async () => {
+  const h = controls(); await h.ready();
+  const sound = () => nodes(h.component.render()).find(node => node?.props?.["data-azu-recording-sound"] !== undefined);
+  const labels = () => nodes(h.component.render()).filter(node => node?.props?.role === "img").map(node => node.props["aria-label"]);
+  h.state({ ...recording });
+  assert.equal(sound(), undefined, "silent recordings show nothing");
+  h.state({ ...recording, capturesMicrophone: true });
+  assert.deepEqual(labels(), ["Recording the microphone"]);
+  h.state({ ...recording, capturesMicrophone: true, capturesSystemAudio: true });
+  assert.deepEqual(labels(), ["Recording the microphone", "Recording the computer's sound"]);
   h.component.unmount();
 });
 

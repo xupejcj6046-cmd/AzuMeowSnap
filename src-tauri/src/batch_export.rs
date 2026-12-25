@@ -142,9 +142,63 @@ pub async fn export_selected_assets(
     }).await.map_err(|_| "Export stopped unexpectedly.".to_string())?
 }
 
+/// 錄 GIF 與短影片：the export name of a recorded GIF's kept MP4: the GIF's
+/// own name with `.mp4`, so the two sit side by side in the folder.
+fn source_video_filename(id: uuid::Uuid, gif_filename: &str) -> String {
+    let gif = export_filename(id, CaptureKind::Gif, gif_filename);
+    let stem = Path::new(&gif).file_stem().and_then(|stem| stem.to_str()).unwrap_or("recording");
+    format!("{stem}.mp4")
+}
+
+/// Saves the silent MP4 kept with a recorded GIF into a folder the user picks.
+#[tauri::command]
+pub async fn export_source_video(
+    window: WebviewWindow,
+    app: AppHandle,
+    id: String,
+) -> Result<Option<BatchExportResult>, String> {
+    if window.label() != "library" { return Err("Only the library can export files.".into()); }
+    let parsed = uuid::Uuid::parse_str(&id).map_err(|_| "Invalid selection.".to_string())?;
+    {
+        let state = app.state::<AppState>();
+        let mut context = state.library.lock().unwrap();
+        let library = context.library().map_err(|error| error.to_string())?;
+        if library.source_video(&parsed).is_none() {
+            return Err("This GIF has no original video.".into());
+        }
+    }
+    let dialog_app = app.clone();
+    let folder = tauri::async_runtime::spawn_blocking(move || {
+        dialog_app.dialog().file().blocking_pick_folder().and_then(|path| path.into_path().ok())
+    }).await.map_err(|error| format!("Could not open the folder picker: {error}"))?;
+    let Some(folder) = folder else { return Ok(None); };
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_destination_folder(&folder)?;
+        let state = app.state::<AppState>();
+        let (filename, mut source) = {
+            let mut context = state.library.lock().unwrap();
+            let library = context.library().map_err(|error| error.to_string())?;
+            let asset = library.asset_by_id(&parsed).ok_or("The capture could not be found.")?;
+            let path = library.source_video(&parsed).ok_or("This GIF has no original video.")?;
+            (source_video_filename(asset.id, &asset.filename), File::open(path).map_err(|error| error.to_string())?)
+        };
+        Ok(Some(match copy_without_overwrite(&mut source, &folder, &filename) {
+            Ok(()) => BatchExportResult { exported: 1, failed: Vec::new() },
+            Err(_) => BatchExportResult { exported: 0, failed: vec![filename] },
+        }))
+    }).await.map_err(|_| "Export stopped unexpectedly.".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_kept_video_is_named_after_its_gif() {
+        let id = uuid::Uuid::nil();
+        assert_eq!(source_video_filename(id, "動畫 12-25.gif"), "動畫 12-25.mp4");
+        assert_eq!(source_video_filename(id, "CON.gif"), "00000000-0000-0000-0000-000000000000.mp4");
+    }
+
     #[test]
     fn existing_file_is_never_overwritten() {
         let folder = tempfile::tempdir().unwrap();

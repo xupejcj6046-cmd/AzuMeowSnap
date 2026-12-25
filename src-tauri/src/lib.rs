@@ -12,6 +12,8 @@ mod support_info;
 mod dock_settings;
 mod startup_settings;
 mod azu_registration;
+mod azu_recording_limits;
+mod azu_record_again;
 #[cfg(windows)]
 pub use azu_registration::{azu_uninstall, UNINSTALL_ARG};
 mod azu_upload;
@@ -320,6 +322,7 @@ pub fn run() {
             azu_upload::azu_set_upload_options,
             azu_upload::azu_open_upload_key_page,
             azu_start_capture,
+            azu_start_recording,
             azu_registration::azu_registration_status,
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
@@ -363,6 +366,7 @@ pub fn run() {
             commands::batch_permanently_delete,
             commands::batch_set_favorite,
             batch_export::export_selected_assets,
+            batch_export::export_source_video,
             commands::copy_asset,
             commands::copy_asset_file,
             commands::open_asset,
@@ -803,6 +807,30 @@ fn tray_menu_entries(language: &str) -> [(&'static str, &'static str); 3] {
     ]
 }
 
+/// 錄 GIF 與短影片：系統匣的「錄影」和「照上次的範圍錄」（跟介面字典一樣）
+fn record_menu_labels(language: &str) -> (&'static str, &'static str) {
+    match language {
+        "zh-Hans" | "zh-CN" => ("录屏", "按上次的范围录"),
+        "ja" => ("録画", "前回と同じ範囲を録画"),
+        "zh-Hant" => ("錄影", "照上次的範圍錄"),
+        "de" => ("Aufnehmen", "Gleichen Bereich erneut aufnehmen"),
+        "ko" => ("녹화", "지난번 영역으로 녹화"),
+        "fr" => ("Enregistrer", "Réenregistrer la même zone"),
+        "ru" => ("Запись", "Записать ту же область"),
+        "es" => ("Grabar", "Grabar la misma zona otra vez"),
+        "pt-BR" => ("Gravar", "Gravar a mesma área de novo"),
+        "it" => ("Registra", "Registra di nuovo la stessa area"),
+        "th" => ("บันทึกหน้าจอ", "บันทึกพื้นที่เดิมอีกครั้ง"),
+        "vi" => ("Ghi hình", "Ghi lại cùng vùng lần trước"),
+        "id" => ("Rekam", "Rekam area yang sama lagi"),
+        "tr" => ("Kaydet", "Aynı alanı yeniden kaydet"),
+        "pl" => ("Nagrywanie", "Nagraj ten sam obszar ponownie"),
+        "nl" => ("Opnemen", "Hetzelfde gebied opnieuw opnemen"),
+        "uk" => ("Запис", "Записати ту саму область"),
+        _ => ("Record", "Record the Same Area Again"),
+    }
+}
+
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn linux_tray_recording_labels(language: &str) -> (&'static str, &'static str, &'static str) {
     match language {
@@ -1037,6 +1065,11 @@ fn build_tray_menu(
         tray_menu_entries(language);
     let open_library = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
     let capture = MenuItem::with_id(app, capture_id, capture_label, true, None::<&str>)?;
+    let (record_label, record_again_label) = record_menu_labels(language);
+    // During a recording the same item stops and saves it, like the record key.
+    let record = MenuItem::with_id(app, "record", record_label, true, None::<&str>)?;
+    // 錄 GIF 與短影片：with nothing recorded yet it simply asks for an area.
+    let record_again = MenuItem::with_id(app, "record-again", record_again_label, true, None::<&str>)?;
     let delays = CAPTURE_DELAYS
         .iter()
         .map(|seconds| {
@@ -1054,7 +1087,7 @@ fn build_tray_menu(
     delay_refs.extend(delays.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>));
     let delayed = Submenu::with_id_and_items(app, "delayed-capture", delayed_capture_menu_label(language), true, &delay_refs)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_library, &capture, &delayed, &quit])?;
+    let menu = Menu::with_items(app, &[&open_library, &capture, &delayed, &record, &record_again, &quit])?;
     #[cfg(target_os = "linux")]
     if phase != TrayRecordingPhase::Idle {
         let (recording_label, pause_label, stop_label) = linux_tray_recording_labels(language);
@@ -1081,7 +1114,8 @@ fn build_tray_menu(
                 true,
                 None::<&str>,
             )?,
-            3,
+            // Above Quit, below Record and Record the Same Area Again
+            5,
         )?;
     }
     Ok(menu)
@@ -1271,6 +1305,11 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 cancel_delayed_capture(app);
                 schedule_capture_start(app, "tray");
             }
+            "record" => toggle_recording(app, "tray"),
+            "record-again" => {
+                // While recording, it stops like the record item.
+                if recording_is_idle(app) { azu_record_again::record_same_area_again(app, "tray"); } else { toggle_recording(app, "tray"); }
+            }
             id if delayed_capture_seconds(id).is_some() => {
                 schedule_delayed_capture(app, delayed_capture_seconds(id).unwrap_or(3));
             }
@@ -1326,6 +1365,74 @@ fn schedule_capture_start(app: &tauri::AppHandle, source: &'static str) {
     schedule_capture_mode(app, source, state::CaptureMode::Screenshot);
 }
 
+/// What the record key, tray item and library button do right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordPress {
+    /// Nothing is recording: choose an area to record.
+    Start,
+    /// A recording is running or paused: stop and save it.
+    Stop,
+    /// Starting, counting down or saving: a second press must not start or stop twice.
+    Ignore,
+}
+
+fn record_press(flow: &state::RecordingFlow) -> RecordPress {
+    if flow.is_starting || flow.is_finalizing || flow.is_transitioning {
+        RecordPress::Ignore
+    } else if flow.is_recording || flow.is_paused {
+        RecordPress::Stop
+    } else {
+        RecordPress::Start
+    }
+}
+
+/// Nothing is recording, starting or saving, so "record the same area again" may start.
+fn recording_is_idle(app: &tauri::AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|state| record_press(&state.recording.lock().unwrap()) == RecordPress::Start)
+}
+
+pub(crate) fn toggle_recording(app: &tauri::AppHandle, source: &'static str) {
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let (press, session_id) = {
+        let recording = state.recording.lock().unwrap();
+        (record_press(&recording), recording.session_id)
+    };
+    match press {
+        RecordPress::Start => {
+            cancel_delayed_capture(app);
+            schedule_capture_mode(app, source, state::CaptureMode::Record);
+        }
+        RecordPress::Stop => {
+            let app = app.clone();
+            std::mem::drop(tauri::async_runtime::spawn(async move {
+                let result = commands::perform_recording_shortcut(
+                    app, session_id, shortcut_settings::ShortcutAction::RecordingStop, false).await;
+                if let Err(error) = result {
+                    log::warn!("[{source}] record key could not stop the recording: {error}");
+                }
+            }));
+        }
+        RecordPress::Ignore => log::info!("[{source}] record key ignored while a recording starts or saves"),
+    }
+}
+
+#[tauri::command]
+fn azu_start_recording(window: tauri::WebviewWindow, app: tauri::AppHandle, same_area: Option<bool>) -> Result<(), String> {
+    if window.label() != "library" {
+        return Err("Only the library can start a recording.".into());
+    }
+    // 錄 GIF 與短影片：the small arrow beside the library's Record button
+    // records the last area again; it falls back to choosing an area when
+    // nothing was recorded yet or the screens changed.
+    if same_area == Some(true) && recording_is_idle(&app) {
+        azu_record_again::record_same_area_again(&app, "library-arrow");
+    } else {
+        toggle_recording(&app, "library-button");
+    }
+    Ok(())
+}
+
 fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::ShortcutAction, source: &'static str) {
     use shortcut_settings::ShortcutAction;
     match action {
@@ -1333,8 +1440,10 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
             cancel_delayed_capture(app);
             schedule_capture_start(app, source)
         }
-        // AzuMeowSnap hides Record and OCR: hotkeys and --record/--ocr do nothing.
-        ShortcutAction::Record | ShortcutAction::Ocr => {
+        // 錄 GIF 與短影片：同一個錄影鍵，閒著時開始、錄影中再按一次停止並存檔
+        ShortcutAction::Record => toggle_recording(app, source),
+        // AzuMeowSnap still hides OCR: its hotkey and --ocr do nothing.
+        ShortcutAction::Ocr => {
             log::info!("[shortcut] {action:?} is hidden in AzuMeowSnap ({source})");
         }
         ShortcutAction::RecordingPauseResume | ShortcutAction::RecordingStop => {
@@ -1508,6 +1617,24 @@ fn windows_tray_relaunch_label(language: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{tray_labels, tray_menu_entries};
+
+    #[test]
+    fn the_record_key_starts_then_stops_and_is_ignored_while_starting_or_saving() {
+        use super::{record_press, RecordPress};
+        let idle = crate::state::RecordingFlow::default();
+        assert_eq!(record_press(&idle), RecordPress::Start);
+        let recording = crate::state::RecordingFlow { is_recording: true, ..Default::default() };
+        assert_eq!(record_press(&recording), RecordPress::Stop, "the same key stops it");
+        let paused = crate::state::RecordingFlow { is_paused: true, ..Default::default() };
+        assert_eq!(record_press(&paused), RecordPress::Stop);
+        for busy in [
+            crate::state::RecordingFlow { is_starting: true, ..Default::default() },
+            crate::state::RecordingFlow { is_recording: true, is_finalizing: true, ..Default::default() },
+            crate::state::RecordingFlow { is_recording: true, is_transitioning: true, ..Default::default() },
+        ] {
+            assert_eq!(record_press(&busy), RecordPress::Ignore, "a second press never starts or saves twice");
+        }
+    }
 
     #[cfg(any(windows, target_os = "linux"))]
     #[test]

@@ -3,7 +3,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {getCurrentWebview} from "@tauri-apps/api/webview";
-import {ChevronLeft, ChevronRight, ImagePlus, Plus} from "lucide-react";
+import {ChevronDown, ChevronLeft, ChevronRight, ImagePlus, Plus} from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   api,
@@ -20,6 +20,7 @@ import {
   type AssetAvailability,
   type ErrorDto,
   type GifConversionStateDto,
+  type GifQuality,
   type LibraryStatusDto,
   type NoticeDto,
   type RecordingSaveJob,
@@ -292,6 +293,37 @@ export function LibraryWindow() {
     try { await api.azuStartCapture(); }
     catch { setError({ message: t("Couldn't start the screenshot. Try the shortcut instead."), recovery: null }); }
   }, []);
+  const startRecording = useCallback(async (sameArea = false) => {
+    try { await api.azuStartRecording(sameArea); }
+    catch { setError({ message: t("Couldn't start the recording. Try the shortcut instead."), recovery: null }); }
+  }, []);
+  // 錄 GIF 與短影片：the small arrow beside Record offers "Record the Same Area Again".
+  const [recordMenuOpen, setRecordMenuOpen] = useState(false);
+  const recordSplitRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!recordMenuOpen) return;
+    const closeOutside = (event: MouseEvent) => {
+      if (!recordSplitRef.current?.contains(event.target as Node)) setRecordMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setRecordMenuOpen(false); };
+    document.addEventListener("mousedown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [recordMenuOpen]);
+  const saveSourceVideo = useCallback(async (id: string) => {
+    try {
+      const result = await api.exportSourceVideo(id);
+      if (!result) return;
+      if (result.exported > 0) showLocalNotice(t("Saved a copy in the folder you chose"));
+      else setError({ message: t("Couldn't save a copy there. Try another folder."), recovery: null });
+    } catch {
+      setError({ message: t("Couldn't save a copy there. Try another folder."), recovery: null });
+    }
+  }, [showLocalNotice]);
+
   const saveCopy = useCallback(async (id: string) => {
     try {
       const result = await api.exportSelectedAssets([id]);
@@ -796,11 +828,11 @@ export function LibraryWindow() {
     },
     [closeMenu],
   );
-  const startGifConversion = useCallback((id: string) => {
+  const startGifConversion = useCallback((id: string, quality?: GifQuality) => {
     setGifConversions((current) => ({ ...current, [id]: {
       id, isConverting: true, phase: "preparing", progress: null, error: null,
     } }));
-    void api.convertToGif(id).catch((error: unknown) => {
+    void api.convertToGif(id, quality).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);
       setGifConversions((current) => ({ ...current, [id]: {
         id, isConverting: false, phase: "failed", progress: null, error: message,
@@ -977,7 +1009,23 @@ export function LibraryWindow() {
           disabled={assetAvailability[asset.id] === "missing"}
           onClick={run(() => void api.revealAsset(asset.id).catch(() => setError({ message: "Couldn't open folder", recovery: null })))}
         />
-        {asset.gifEligible && (
+        {asset.hasSourceVideo && !showingTrash && <MenuRow
+          icon="folder"
+          label={t("Save the Original MP4 (No Sound)…")}
+          disabled={assetAvailability[asset.id] !== undefined && assetAvailability[asset.id] !== "ready"}
+          onClick={run(() => void saveSourceVideo(asset.id))}
+        />}
+        {asset.gifEligible && asset.hasSourceVideo && !showingTrash && (["high", "medium", "low"] as const).map(quality => (
+          <MenuRow
+            key={quality}
+            icon="sparkles.rectangle.stack"
+            label={gifConversionIds.has(asset.id) ? t("Creating GIF…") : t(quality === "high" ? "Convert Again: High Quality"
+              : quality === "medium" ? "Convert Again: Medium Quality" : "Convert Again: Low Quality")}
+            disabled={gifConversionIds.has(asset.id)}
+            onClick={run(() => startGifConversion(asset.id, quality))}
+          />
+        ))}
+        {asset.gifEligible && !asset.hasSourceVideo && (
           <MenuRow
             icon="sparkles.rectangle.stack"
             label={gifConversionIds.has(asset.id) ? t("Creating GIF…") : t("Convert to GIF")}
@@ -1258,6 +1306,14 @@ export function LibraryWindow() {
 
           <div className="library-control-panel__actions">
             {destination==="captures"&&!showingTrash&&<button type="button" className="kiri-button kiri-button--primary" title={t("Drag over the part of the screen you want")} onClick={()=>void startCapture()}><KiriIcon name="camera.viewfinder" size={15}/>{t("Take a Screenshot")}</button>}
+            {destination==="captures"&&!showingTrash&&<span className="azu-record-split" ref={recordSplitRef}>
+              <button type="button" className="kiri-button kiri-button--secondary azu-record-button" title={t("Drag over the area to record, then press Start Recording. Press again while recording to stop.")} onClick={()=>{ setRecordMenuOpen(false); void startRecording(); }}><KiriIcon name="record.circle" size={15}/>{t("Record")}</button>
+              <button type="button" className="kiri-button kiri-button--secondary azu-record-more" aria-label={t("More ways to record")} title={t("More ways to record")} aria-haspopup="menu" aria-expanded={recordMenuOpen} onClick={()=>setRecordMenuOpen(open=>!open)}><ChevronDown size={14} aria-hidden="true"/></button>
+              {recordMenuOpen&&<div className="kiri-card-menu azu-record-menu" role="menu" aria-label={t("More ways to record")}>
+                <MenuRow icon="record.circle" label={t("Record the Same Area Again")} onClick={()=>{ setRecordMenuOpen(false); void startRecording(true); }}/>
+                <p className="azu-record-menu__hint">{t("Starts in 3 seconds with the last area and settings. The first time, choose an area.")}</p>
+              </div>}
+            </span>}
             {destination === "captures" && libraryStatus?.availability === "ready" && <>
               <button type="button" className="kiri-button kiri-button--secondary"
                 aria-pressed={selectionMode || selectionIds.length > 0}
@@ -2281,6 +2337,13 @@ function AssetCard(props: {
             <div style={{ position: "absolute", left: 8, bottom: 8, background: "rgba(0,0,0,0.6)", color: "#fff", borderRadius: 6, padding: "2px 6px", fontSize: 13, fontWeight: 600 }}>
               GIF
             </div>
+            {asset.hasSourceVideo && (
+              // 錄 GIF 與短影片：the silent MP4 it was recorded from rides on this card.
+              <div className="azu-card-source-video" title={t("The original video has no sound.")}
+                style={{ position: "absolute", right: 8, bottom: 8, background: "rgba(0,0,0,0.6)", color: "#fff", borderRadius: 6, padding: "2px 6px", fontSize: 12, fontWeight: 600 }}>
+                {t("Has original video")}
+              </div>
+            )}
           </div>
         ))}
       </div>
