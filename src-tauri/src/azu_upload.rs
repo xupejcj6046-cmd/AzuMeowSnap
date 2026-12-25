@@ -25,7 +25,13 @@ const KEY_BODY_LEN: usize = 40;
 pub const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// The whole upload, sending included, must finish in this time. A fixed 30
+/// seconds failed every large capture on a slow line (12 MB at 3 Mbps takes
+/// about 32 seconds), so each started MB adds 10 seconds.
+fn upload_timeout(bytes: usize) -> Duration {
+    const MB: usize = 1024 * 1024;
+    Duration::from_secs(30 + 10 * bytes.div_ceil(MB) as u64)
+}
 pub const HOLDS: [&str; 11] = [
     "1h", "6h", "1d", "3d", "7d", "14d", "30d", "90d", "180d", "365d", "keep",
 ];
@@ -79,6 +85,16 @@ impl UploadResult {
             CopyKind::Url => &self.url,
             CopyKind::Page => self.page.as_deref().unwrap_or(&self.url),
             CopyKind::Bbcode => self.bbcode.as_deref().unwrap_or(&self.url),
+        }
+    }
+
+    /// The notice for what `pick` really copied: a missing BBCode or page link
+    /// falls back to the image URL, and the notice says so.
+    pub fn copied_notice(&self, kind: CopyKind) -> &'static str {
+        match kind {
+            CopyKind::Bbcode if self.bbcode.is_some() => "Uploaded, BBCode Copied",
+            CopyKind::Page if self.page.is_some() => "Uploaded, File Page Link Copied",
+            _ => "Uploaded, Link Copied",
         }
     }
 }
@@ -313,7 +329,6 @@ fn client(base: &str) -> Result<reqwest::Client, String> {
     builder
         .https_only(base.starts_with("https://"))
         .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(UPLOAD_TIMEOUT)
         .retry(reqwest::retry::never())
         .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("AzuMeowSnap/", env!("CARGO_PKG_VERSION")))
@@ -398,8 +413,10 @@ pub async fn upload_png(
     let digest = sha256_hex(&body);
     let length = body.len();
     let url = format!("{base}/api/upload?kind=image&hold={hold}");
+    let timeout = upload_timeout(length);
     let response = client(base)?
         .post(url)
+        .timeout(timeout)
         .header(reqwest::header::AUTHORIZATION, format!("Bearer {key}"))
         .header(reqwest::header::CONTENT_TYPE, mime)
         .header("X-Content-SHA256", digest)
@@ -409,7 +426,7 @@ pub async fn upload_png(
         .map_err(|error| {
             log::warn!("[azu-upload] request failed: timeout={} connect={}", error.is_timeout(), error.is_connect());
             if error.is_timeout() {
-                "上傳逾時（30 秒），沒有傳完。請稍後再試。".to_string()
+                format!("上傳逾時（{} 秒），沒有傳完。截圖已存進素材庫，請稍後再試。", timeout.as_secs())
             } else if error.is_connect() {
                 "連不上 azu-cat.com，請檢查網路。".to_string()
             } else {
@@ -459,6 +476,7 @@ pub fn spawn_capture_upload(app: AppHandle, png: Vec<u8>, monitor: Option<tauri:
             let options = load_options_strict(&app)?;
             let result = upload_png(&base_url(), &key, &options.hold, png).await?;
             let text = result.pick(options.copy).to_string();
+            let notice = result.copied_notice(options.copy);
             if clipboard_before.is_some() && clipboard_sequence() != clipboard_before {
                 return Err(format!(
                     "已上傳。剪貼簿裡已經是別的內容，沒有覆蓋。網址：{}",
@@ -467,7 +485,7 @@ pub fn spawn_capture_upload(app: AppHandle, png: Vec<u8>, monitor: Option<tauri:
             }
             crate::platform::write_text_to_clipboard(&text)
                 .map_err(|_| format!("已上傳，但複製網址失敗：{}", result.url))?;
-            Ok::<_, String>(())
+            Ok::<_, String>(notice)
         }
         .await;
         UPLOADING.store(false, Ordering::Release);
@@ -486,9 +504,9 @@ pub fn spawn_capture_upload(app: AppHandle, png: Vec<u8>, monitor: Option<tauri:
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         match outcome {
-            Ok(()) => crate::state::emit_notice_on_monitor(
+            Ok(notice) => crate::state::emit_notice_on_monitor(
                 &app,
-                "Uploaded, Link Copied".into(),
+                notice.into(),
                 "checkmark.circle.fill".into(),
                 monitor,
             ),
@@ -687,6 +705,34 @@ mod tests {
         // Port 9 has no listener: the hold check must fail before any request.
         let error = runtime().block_on(upload_png("http://127.0.0.1:9", &key, "forever", vec![1])).unwrap_err();
         assert!(error.contains("保存時間"), "{error}");
+    }
+
+    #[test]
+    fn large_captures_get_more_time_than_small_ones() {
+        const MB: usize = 1024 * 1024;
+        assert_eq!(upload_timeout(1), Duration::from_secs(40));
+        assert_eq!(upload_timeout(MB), Duration::from_secs(40));
+        // 12 MB at 3 Mbps needs about 32 seconds; the old fixed 30 seconds cut it off.
+        let twelve = upload_timeout(12 * MB);
+        assert!(twelve >= Duration::from_secs(12 * 8 / 3 + 30), "{twelve:?}");
+        assert_eq!(upload_timeout(MAX_IMAGE_BYTES), Duration::from_secs(230));
+    }
+
+    #[test]
+    fn the_success_notice_names_what_was_really_copied() {
+        let full = UploadResult {
+            url: "https://azu-cat.com/i/x.png".into(),
+            page: Some("https://azu-cat.com/f/x".into()),
+            bbcode: Some("[img=https://azu-cat.com/i/x.png]".into()),
+        };
+        assert_eq!(full.copied_notice(CopyKind::Url), "Uploaded, Link Copied");
+        assert_eq!(full.copied_notice(CopyKind::Bbcode), "Uploaded, BBCode Copied");
+        assert_eq!(full.copied_notice(CopyKind::Page), "Uploaded, File Page Link Copied");
+        let bare = UploadResult { url: full.url.clone(), page: None, bbcode: None };
+        // pick() falls back to the image URL, so the notice must too.
+        assert_eq!(bare.pick(CopyKind::Bbcode), bare.url);
+        assert_eq!(bare.copied_notice(CopyKind::Bbcode), "Uploaded, Link Copied");
+        assert_eq!(bare.copied_notice(CopyKind::Page), "Uploaded, Link Copied");
     }
 
     #[test]

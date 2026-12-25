@@ -685,7 +685,12 @@ export function OverlayWindow() {
       }
       if (mod && e.key.toLowerCase() === "c") {
         e.preventDefault();
-        if (phaseRef.current === "annotating") void complete();
+        const ph = phaseRef.current;
+        // AzuMeowSnap: like Return, a fresh selection is copied before any annotation.
+        if (ph === "annotating" || (!e.repeat && ph === "selecting" && modeRef.current === "screenshot"
+          && selectionRef.current && isValidSelection(selectionRef.current, 3))) {
+          void complete();
+        }
         return;
       }
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "u") {

@@ -65,6 +65,8 @@ type TagEditState = {
   error: string | null;
 };
 const idleTagEdit: TagEditState = { draft: null, busy: false, error: null };
+// AzuMeowSnap: same limit as export_selected_assets in batch_export.rs.
+const MAX_EXPORT_FILES = 500;
 
 function thumbnailUrl(id: string, revision: number): string {
   return kiriResourceUrl("thumbnail", [id], { v: revision });
@@ -186,7 +188,8 @@ export function LibraryWindow() {
   const batchMutationLock = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportFailures, setExportFailures] = useState<string[]>([]);
-  const [exportError, setExportError] = useState(false);
+  // A message when nothing was exported; per-file failures use exportFailures.
+  const [exportError, setExportError] = useState<string | null>(null);
   // Drag-to-select (rubber band): pointer origin + current corner in the
   // scroll container's coordinates; null when not band-selecting.
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -272,6 +275,12 @@ export function LibraryWindow() {
     () => [...selection].filter((id) => visibleAssetIds.has(id)),
     [selection, visibleAssetIds],
   );
+  // Looked up once per render: thousands of selected captures must not scan
+  // the whole library for each one.
+  const selectionAllFavorites = useMemo(() => {
+    const byId = new Map(assets.map((asset) => [asset.id, asset]));
+    return selectionIds.length > 0 && selectionIds.every((id) => byId.get(id)?.isFavorite);
+  }, [assets, selectionIds]);
 
   const localNoticeSeq = useRef(0);
   const showLocalNotice = useCallback((title: string, symbol: IconName = "checkmark") => {
@@ -1334,29 +1343,36 @@ export function LibraryWindow() {
       )}
       {(exportFailures.length > 0 || exportError) && <div className="library-recovery-banner" role="alert">
         <div>
-          <strong>{t("Some selected files could not be exported.")}</strong>
+          <strong>{exportError ?? t("Some selected files could not be exported.")}</strong>
           {exportFailures.length > 0 && <ul>{exportFailures.map((name) => <li key={name}>{name}</li>)}</ul>}
         </div>
-        <button type="button" className="kiri-button kiri-button--secondary" onClick={() => { setExportFailures([]); setExportError(false); }}>{t("Close")}</button>
+        <button type="button" className="kiri-button kiri-button--secondary" onClick={() => { setExportFailures([]); setExportError(null); }}>{t("Close")}</button>
       </div>}
       {/* Grid */}
       {selectionIds.length > 0 && (
         <BatchActionBar
           count={selectionIds.length}
           showingTrash={showingTrash}
-          allFavorites={selectionIds.length > 0 && selectionIds.every((id) => assets.find((a) => a.id === id)?.isFavorite)}
+          allFavorites={selectionAllFavorites}
           busy={exportBusy || batchBusy}
           onExport={() => {
             if (batchMutationLock.current || exportBusy) return;
+            setExportFailures([]); setExportError(null);
+            if (selectionIds.length > MAX_EXPORT_FILES) {
+              // Say so before the folder picker: the backend refuses the whole batch.
+              setExportError(t("You can export up to 500 captures at a time. {n} are selected; export them in smaller batches.")
+                .replace("{n}", String(selectionIds.length)));
+              return;
+            }
             batchMutationLock.current = true;
-            setExportBusy(true); setExportFailures([]); setExportError(false);
+            setExportBusy(true);
             void api.exportSelectedAssets(selectionIds).then((result) => {
               if (!result) return;
               if (result.exported > 0) showLocalNotice(t("Exported {n} files").replace("{n}", String(result.exported)));
               setExportFailures(result.failed);
               const failed = new Set(result.failed);
               setSelection(new Set(assets.filter((asset) => failed.has(asset.filename)).map((asset) => asset.id)));
-            }).catch(() => setExportError(true)).finally(() => {
+            }).catch(() => setExportError(t("Couldn't export. No files were exported."))).finally(() => {
               batchMutationLock.current = false;
               setExportBusy(false);
             });
@@ -1383,7 +1399,7 @@ export function LibraryWindow() {
             void performBatch(() => api.batchMoveToTrash(selectionIds), t("Moved to Trash"), "Couldn't move these captures to Trash.");
           }}
           onToggleFavorite={() => {
-            const allFav = selectionIds.every((id) => assets.find((a) => a.id === id)?.isFavorite);
+            const allFav = selectionAllFavorites;
             void performBatch(async () => {
               await api.batchSetFavorite(selectionIds, !allFav);
               confirmFavorites(selectionIds, !allFav);
@@ -2472,7 +2488,7 @@ function AssetCard(props: {
           </button>
         </div>
         <span
-          title={`${asset.pixelWidth} × ${asset.pixelHeight} · ${t(asset.kind === "image" ? "Image" : asset.kind === "video" ? "Video" : "GIF")}${fileSize ? ` · ${t("File Size")}: ${fileSize}` : ""}`}
+          title={`${asset.pixelWidth} × ${asset.pixelHeight} · ${t(asset.kind === "image" ? "Image" : asset.kind === "video" ? "Video" : "GIF")}${fileSize ? ` · ${t("File Size")}: ${fileSize}` : ""}${asset.sourceApplication ? ` · ${t("Captured from")}: ${asset.sourceApplication}` : ""}`}
           style={{
             gridColumn: "1 / -1",
             overflow: "hidden",

@@ -114,8 +114,8 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
   };
   return { region, hoverRect, scrollStarts, confirmations,
     toolbar: () => nodes(render()).find(node => node?.type?.name === "Toolbar"),
-    key(key, repeat = false) {
-      harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(),
+    key(key, repeat = false, modifiers = {}) {
+      harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(), ...modifiers,
         preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}});
       render();
     },
@@ -266,6 +266,20 @@ test("only a fresh Enter confirms after text input has closed", async t => {
   h.key("Enter");
   await settleRequests();
   assert.equal(h.confirmations.length, 1, "a new Enter outside input still confirms the screenshot");
+});
+
+test("AzuMeowSnap: Ctrl+C copies a fresh selection like Return, but not before a region or on a held key", async t => {
+  const h = await overlay(t, {expectedCancellations: 1});
+  h.key("c", false, {ctrlKey: true});
+  await settleRequests();
+  assert.equal(h.confirmations.length, 0, "no region yet: nothing to copy");
+  h.click(400, 350);
+  h.key("c", true, {ctrlKey: true});
+  await settleRequests();
+  assert.equal(h.confirmations.length, 0, "a held Ctrl+C cannot finish the capture");
+  h.key("c", false, {ctrlKey: true});
+  await settleRequests();
+  assert.equal(h.confirmations.length, 1, "a framed region is copied without drawing first");
 });
 
 for (const [scale, devicePixelRatio] of [[1, 1], [2, 2], [2, 2.5]]) {

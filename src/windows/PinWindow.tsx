@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { Minus, Plus } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
-import { mediaUrl, onAssetContentChanged, onPinOnTop } from "../lib/ipc";
+import { api, mediaUrl, onAssetContentChanged, onPinOnTop } from "../lib/ipc";
 import { t } from "../i18n";
 import { KiriIcon } from "../components/KiriIcons";
 import { isTextComposition } from "../annotation/text-composition.js";
@@ -70,6 +70,8 @@ export function PinWindow({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const topState = useRef({onTop: true, generation: 0, busy: false});
   const [error, setError] = useState(false);
+  // AzuMeowSnap: Ctrl+C copies the pinned picture; the result shows briefly here.
+  const [copyStatus, setCopyStatus] = useState<"copied" | "failed" | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const [imageSize, setImageSize] = useState<{w: number; h: number} | null>(null);
@@ -151,11 +153,21 @@ export function PinWindow({ id }: { id: string }) {
       }
       if (closeShortcut) {
         event.preventDefault(); void getCurrentWindow().close();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        void api.copyAsset(id).then(() => setCopyStatus("copied"), () => setCopyStatus("failed"));
       }
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [closeViewMenu]);
+  }, [closeViewMenu, id]);
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timeout = setTimeout(() => setCopyStatus(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [copyStatus]);
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -229,6 +241,8 @@ export function PinWindow({ id }: { id: string }) {
         onClick={() => void getCurrentWindow().close()}><KiriIcon name="xmark" size={15} /></button>
     </div>
     {error && <p className="pin-window__error" role="alert">{t("Could not change window pinning on this desktop.")}</p>}
+    {!error && copyStatus && <p className="pin-window__error" role="status">
+      {t(copyStatus === "copied" ? "Copied to Clipboard" : "Couldn't copy this capture.")}</p>}
     <main className="pin-window__image" onPointerDown={event => {
       if (event.defaultPrevented || event.button !== 0 || event.pointerType === "touch" || viewport.space || viewport.panning
         || isImageViewportScrollbar(event, viewport.containerRef.current)) return;

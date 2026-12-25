@@ -60,7 +60,7 @@ function pinWindow(options = {}) {
     "@tauri-apps/api/window": {getCurrentWindow: () => window},
     "@tauri-apps/api/dpi": {PhysicalSize: class { constructor(width, height) { this.width = width; this.height = height; } },
       PhysicalPosition: class { constructor(x, y) { this.x = x; this.y = y; } }},
-    "../lib/ipc": {mediaUrl: () => "image:test", onAssetContentChanged: async callback => { changed = callback; return () => { changed = null; }; },
+    "../lib/ipc": {api: {copyAsset: options.copyAsset ?? (async () => {})}, mediaUrl: () => "image:test", onAssetContentChanged: async callback => { changed = callback; return () => { changed = null; }; },
       onPinOnTop: async callback => { pinned = callback; return () => { pinned = null; }; }},
     "./pin-window.css": {},
     "lucide-react": {Minus: "icon", Plus: "icon"},
@@ -536,6 +536,28 @@ test("window-close keys ignore IME, handled keys and repeats; a held Escape cann
   assert.equal(h.keyboard({key: "Escape", repeat: true}).defaultPrevented, true);
   assert.equal(h.closes(), 0);
   h.keyboard({key: "Escape"}); assert.equal(h.closes(), 1);
+  h.component.unmount();
+});
+
+test("AzuMeowSnap: Ctrl+C copies the pinned capture once per press and says so", async () => {
+  const copies = [];
+  let fail = false;
+  const h = await loadedPin({copyAsset: async id => { copies.push(id); if (fail) throw new Error("clipboard busy"); }});
+  const status = () => nodes(h.component.render()).find(node => node?.props?.role === "status");
+  for (const extra of [{isComposing: true}, {defaultPrevented: true}, {repeat: true}, {shiftKey: true}, {altKey: true}]) {
+    h.keyboard({key: "c", ctrlKey: true, ...extra});
+  }
+  h.keyboard({key: "c"});
+  assert.deepEqual(copies, [], "only a fresh, plain Ctrl+C copies");
+  assert.equal(h.keyboard({key: "c", ctrlKey: true}).defaultPrevented, true);
+  await settleRequests();
+  assert.deepEqual(copies, ["test-image"]);
+  assert.ok(nodes(status()).includes("Copied to Clipboard"));
+  fail = true;
+  h.keyboard({key: "C", ctrlKey: true});
+  await settleRequests();
+  assert.ok(nodes(status()).includes("Couldn't copy this capture."));
+  assert.equal(h.closes(), 0, "copying never closes the pin");
   h.component.unmount();
 });
 

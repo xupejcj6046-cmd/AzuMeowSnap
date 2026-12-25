@@ -1014,5 +1014,10 @@
   "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).": "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).",
   "v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.": "v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.",
   "There isn't enough free disk space for the update. Free up some space, then try again.": "There isn't enough free disk space for the update. Free up some space, then try again.",
-  "The downloaded update didn't pass verification. Download the new version from the Releases page instead.": "The downloaded update didn't pass verification. Download the new version from the Releases page instead."
+  "The downloaded update didn't pass verification. Download the new version from the Releases page instead.": "The downloaded update didn't pass verification. Download the new version from the Releases page instead.",
+  "You can export up to 500 captures at a time. {n} are selected; export them in smaller batches.": "You can export up to 500 captures at a time. {n} are selected; export them in smaller batches.",
+  "Couldn't export. No files were exported.": "Couldn't export. No files were exported.",
+  "Uploaded, BBCode Copied": "Uploaded, BBCode Copied",
+  "Uploaded, File Page Link Copied": "Uploaded, File Page Link Copied",
+  "Captured from": "Captured from"
 }

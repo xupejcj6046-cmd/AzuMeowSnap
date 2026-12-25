@@ -1014,5 +1014,10 @@
   "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).": "阿梓喵截还在运行，图标在任务栏右边（没看到就按 ^）。",
   "v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.": "v%@ 上次在这台电脑上没能正常启动，已经换回原来的版本。需要的话可以再试一次。",
   "There isn't enough free disk space for the update. Free up some space, then try again.": "磁盘空间不够，放不下这次更新。请先清出一些空间再重试。",
-  "The downloaded update didn't pass verification. Download the new version from the Releases page instead.": "下载的更新没有通过检查，请改到 Releases 页面下载新版。"
+  "The downloaded update didn't pass verification. Download the new version from the Releases page instead.": "下载的更新没有通过检查，请改到 Releases 页面下载新版。",
+  "You can export up to 500 captures at a time. {n} are selected; export them in smaller batches.": "一次最多导出 500 张，现在选了 {n} 张，请分批导出。",
+  "Couldn't export. No files were exported.": "导出失败，一个文件都没有导出。",
+  "Uploaded, BBCode Copied": "已上传，巴哈代码已复制",
+  "Uploaded, File Page Link Copied": "已上传，azu-cat 文件页链接已复制",
+  "Captured from": "截自"
 }
