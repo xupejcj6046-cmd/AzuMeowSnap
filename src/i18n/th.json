@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "การเลื่อนอัตโนมัติหยุดแล้วเพราะเมาส์ขยับ เลื่อนเอง หรือเปิดการเลื่อนอัตโนมัติอีกครั้ง",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "หน้าต่างนี้ไม่ตอบสนองต่อการเลื่อนอัตโนมัติ วางเมาส์บนส่วนที่เลื่อนได้แล้วเลื่อนเอง",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "การเลื่อนอัตโนมัติหาตำแหน่งไม่เจอ เลื่อนขึ้นเล็กน้อย แล้วค่อยๆ เลื่อนลงเอง",
-  "Enter to finish · Esc to cancel": "Enter เพื่อเสร็จสิ้น · Esc เพื่อยกเลิก"
+  "Enter to finish · Esc to cancel": "Enter เพื่อเสร็จสิ้น · Esc เพื่อยกเลิก",
+  "Enter to finish · Cancel on the panel": "Enter เพื่อเสร็จสิ้น · ยกเลิกที่แผงควบคุม",
+  "Another app is using Esc. To stop, choose Cancel here.": "แอปอื่นกำลังใช้ Esc อยู่ หากต้องการหยุด ให้กด ยกเลิก ที่นี่"
 }

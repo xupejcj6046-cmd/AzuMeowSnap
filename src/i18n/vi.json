@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Tự cuộn đã dừng vì chuột di chuyển. Hãy cuộn bằng tay hoặc bật lại Tự cuộn.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Cửa sổ này không phản hồi khi tự cuộn. Đặt chuột lên phần có thể cuộn rồi cuộn bằng tay.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Tự cuộn bị mất vị trí. Cuộn lên một chút, rồi cuộn xuống chậm bằng tay.",
-  "Enter to finish · Esc to cancel": "Enter để xong · Esc để hủy"
+  "Enter to finish · Esc to cancel": "Enter để xong · Esc để hủy",
+  "Enter to finish · Cancel on the panel": "Enter để xong · Hủy ở bảng điều khiển",
+  "Another app is using Esc. To stop, choose Cancel here.": "Ứng dụng khác đang dùng Esc. Để dừng, hãy chọn Hủy tại đây."
 }

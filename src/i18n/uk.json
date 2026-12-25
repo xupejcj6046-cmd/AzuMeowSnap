@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Автопрокручування зупинено: миша зрушила. Прокручуйте вручну або знову ввімкніть автопрокручування.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Це вікно не відреагувало на автопрокручування. Наведіть мишу на частину, що прокручується, і прокручуйте вручну.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Автопрокручування загубило місце. Прокрутіть трохи вгору, а потім повільно вниз вручну.",
-  "Enter to finish · Esc to cancel": "Enter — завершити · Esc — скасувати"
+  "Enter to finish · Esc to cancel": "Enter — завершити · Esc — скасувати",
+  "Enter to finish · Cancel on the panel": "Enter — завершити · Скасувати на панелі",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc зайнятий іншою програмою. Щоб зупинити, натисніть тут «Скасувати»."
 }

@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import "./scroll-capture-region.css";
 
 type Selection = { x: number; y: number; width: number; height: number };
+// escape: false when another app holds Esc, so only the panel can cancel.
+type Props = Selection & { escape?: boolean };
 const readViewport = () => ({
   width: window.innerWidth, height: window.innerHeight,
   scale: Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1,
@@ -11,7 +13,7 @@ const readViewport = () => ({
 // The native window is nonactivating and ignores pointer input. Every painted
 // rectangle stays outside the captured pixels, including on X11 without native
 // capture exclusion. The transparent hole contains no element or border.
-export function ScrollCaptureRegionWindow(selection: Selection) {
+export function ScrollCaptureRegionWindow({ escape = true, ...selection }: Props) {
   const [viewport, setViewport] = useState(readViewport);
   useEffect(() => {
     const resize = () => setViewport(readViewport());
@@ -50,7 +52,8 @@ export function ScrollCaptureRegionWindow(selection: Selection) {
       <div key={`border-${index}`} className="kiri-scroll-region__border" style={style} />)}
     {hintTop !== null && hintWidth > 0 && <div className="kiri-scroll-region__hint-slot"
       style={{ left: hintLeft, top: hintTop, width: hintWidth, height: 28 }}>
-      <span className="kiri-scroll-region__hint">{t("Enter to finish · Esc to cancel")}</span>
+      <span className="kiri-scroll-region__hint">{escape ? t("Enter to finish · Esc to cancel")
+        : t("Enter to finish · Cancel on the panel")}</span>
     </div>}
   </div>;
 }

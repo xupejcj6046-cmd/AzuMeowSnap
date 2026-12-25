@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "你移动了鼠标，自动滚动已暂停。可以手动滚动，或重新打开“自动滚动”。",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "这个窗口没有响应，自动滚动滚不动。请把鼠标移到可以滚动的地方，手动用滚轮滚动。",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "自动滚动对不上画面。请往回滚一点，再手动慢慢向下滚动。",
-  "Enter to finish · Esc to cancel": "Enter 完成 · Esc 取消"
+  "Enter to finish · Esc to cancel": "Enter 完成 · Esc 取消",
+  "Enter to finish · Cancel on the panel": "Enter 完成 · 取消请点面板上的“取消”",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc 被其他程序占用了。要取消请点这里的“取消”。"
 }

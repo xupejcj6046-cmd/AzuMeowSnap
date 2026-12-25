@@ -124,7 +124,8 @@ function App() {
       return <ScrollCaptureWindow sessionId={params.get("sessionId") ?? ""} compact={params.get("compact") === "1"} />;
     case "scroll-capture-region":
       return <ScrollCaptureRegionWindow x={Number(params.get("x"))} y={Number(params.get("y"))}
-        width={Number(params.get("width"))} height={Number(params.get("height"))} />;
+        width={Number(params.get("width"))} height={Number(params.get("height"))}
+        escape={params.get("esc") !== "0"} />;
     case "recording-region":
       return <RecordingRegionWindow />;
     case "ripple":

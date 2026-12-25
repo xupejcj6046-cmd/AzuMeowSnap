@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Le défilement automatique s’est arrêté car la souris a bougé. Faites défiler à la main ou réactivez-le.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Cette fenêtre n’a pas réagi au défilement automatique. Placez la souris sur la partie qui défile et faites défiler à la main.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Le défilement automatique a perdu sa position. Remontez un peu, puis redescendez lentement à la main.",
-  "Enter to finish · Esc to cancel": "Entrée pour terminer · Échap pour annuler"
+  "Enter to finish · Esc to cancel": "Entrée pour terminer · Échap pour annuler",
+  "Enter to finish · Cancel on the panel": "Entrée pour terminer · Annuler dans le panneau",
+  "Another app is using Esc. To stop, choose Cancel here.": "Une autre app utilise Échap. Pour arrêter, choisissez Annuler ici."
 }

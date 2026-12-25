@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Fare hareket ettiği için otomatik kaydırma durdu. Elle kaydırın veya otomatik kaydırmayı yeniden açın.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Bu pencere otomatik kaydırmaya yanıt vermedi. Fareyi kayan bölümün üzerine getirip elle kaydırın.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Otomatik kaydırma yerini kaybetti. Biraz yukarı kaydırın, sonra elle yavaşça aşağı kaydırın.",
-  "Enter to finish · Esc to cancel": "Bitirmek için Enter · İptal için Esc"
+  "Enter to finish · Esc to cancel": "Bitirmek için Enter · İptal için Esc",
+  "Enter to finish · Cancel on the panel": "Bitirmek için Enter · İptal panelde",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc başka bir uygulama tarafından kullanılıyor. Durdurmak için buradan İptal'i seçin."
 }

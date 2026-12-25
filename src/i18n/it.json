@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Lo scorrimento automatico si è fermato perché il mouse si è mosso. Scorri a mano o riattivalo.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Questa finestra non ha risposto allo scorrimento automatico. Porta il mouse sulla parte che scorre e scorri a mano.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Lo scorrimento automatico ha perso il punto. Torna su un po’, poi scorri lentamente in basso a mano.",
-  "Enter to finish · Esc to cancel": "Invio per finire · Esc per annullare"
+  "Enter to finish · Esc to cancel": "Invio per finire · Esc per annullare",
+  "Enter to finish · Cancel on the panel": "Invio per finire · Annulla nel pannello",
+  "Another app is using Esc. To stop, choose Cancel here.": "Un’altra app sta usando Esc. Per fermarti, scegli Annulla qui."
 }

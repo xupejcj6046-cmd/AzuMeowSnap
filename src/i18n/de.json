@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatisches Scrollen wurde angehalten, weil sich die Maus bewegt hat. Scrollen Sie selbst oder schalten Sie es wieder ein.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Dieses Fenster hat nicht auf automatisches Scrollen reagiert. Halten Sie die Maus über den scrollbaren Bereich und scrollen Sie selbst.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatisches Scrollen hat den Anschluss verloren. Scrollen Sie ein Stück nach oben und dann langsam selbst nach unten.",
-  "Enter to finish · Esc to cancel": "Enter zum Beenden · Esc zum Abbrechen"
+  "Enter to finish · Esc to cancel": "Enter zum Beenden · Esc zum Abbrechen",
+  "Enter to finish · Cancel on the panel": "Enter zum Beenden · Abbrechen im Bedienfeld",
+  "Another app is using Esc. To stop, choose Cancel here.": "Eine andere App verwendet Esc. Zum Beenden hier „Abbrechen“ wählen."
 }

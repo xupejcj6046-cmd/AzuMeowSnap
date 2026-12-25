@@ -71,6 +71,7 @@ export interface ScrollCaptureStatusDto {
   autoSupported?: boolean;
   /** 要讓使用者知道的事（自動捲動停了、還沒捲到等）。 */
   notice?: string | null;
+  escapeUnavailable?: boolean;
 }
 
 export interface OcrRecognitionDto {

@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatisch scrollen is gestopt omdat de muis bewoog. Scrol zelf of zet het weer aan.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Dit venster reageerde niet op automatisch scrollen. Zet de muis op het deel dat scrolt en scrol zelf.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatisch scrollen is de weg kwijt. Scrol een stukje terug omhoog en daarna zelf langzaam omlaag.",
-  "Enter to finish · Esc to cancel": "Enter om te voltooien · Esc om te annuleren"
+  "Enter to finish · Esc to cancel": "Enter om te voltooien · Esc om te annuleren",
+  "Enter to finish · Cancel on the panel": "Enter om te voltooien · Annuleren in het paneel",
+  "Another app is using Esc. To stop, choose Cancel here.": "Een andere app gebruikt Esc. Kies hier Annuleren om te stoppen."
 }

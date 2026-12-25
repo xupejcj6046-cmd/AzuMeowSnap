@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "你動了滑鼠，自動捲動先停了。可以自己捲，或再打開「自動捲動」。",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "這個視窗沒有反應，自動捲動捲不動。請把滑鼠移到會捲動的地方，自己用滾輪捲。",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "自動捲動接不上畫面。請往回捲一點，再自己慢慢往下捲。",
-  "Enter to finish · Esc to cancel": "Enter 完成・Esc 取消"
+  "Enter to finish · Esc to cancel": "Enter 完成・Esc 取消",
+  "Enter to finish · Cancel on the panel": "Enter 完成・取消請按面板上的「取消」",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc 被別的程式佔用了。要取消請按這裡的「取消」。"
 }

@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "마우스가 움직여서 자동 스크롤을 멈췄습니다. 직접 스크롤하거나 자동 스크롤을 다시 켜세요.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "이 창은 자동 스크롤에 반응하지 않았습니다. 스크롤되는 부분에 마우스를 올리고 직접 스크롤하세요.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "자동 스크롤이 위치를 놓쳤습니다. 조금 위로 되돌린 뒤 직접 천천히 아래로 스크롤하세요.",
-  "Enter to finish · Esc to cancel": "Enter 완료 · Esc 취소"
+  "Enter to finish · Esc to cancel": "Enter 완료 · Esc 취소",
+  "Enter to finish · Cancel on the panel": "Enter 완료 · 취소는 패널의 '취소'",
+  "Another app is using Esc. To stop, choose Cancel here.": "다른 앱이 Esc를 사용 중입니다. 멈추려면 여기서 '취소'를 누르세요."
 }

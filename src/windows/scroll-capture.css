@@ -101,6 +101,15 @@
   overflow-wrap: anywhere;
 }
 
+.kiri-scroll-capture__esc-note {
+  flex: none;
+  margin: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: #f0cf8a;
+  overflow-wrap: anywhere;
+}
+
 .kiri-scroll-capture__progress {
   display: block;
   flex: none;

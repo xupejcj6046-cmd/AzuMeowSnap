@@ -447,6 +447,19 @@ test("scrolling by hand lists the three steps and how much has been stitched", a
   assert.equal(h.node("kiri-primary-button kiri-scroll-capture__done").props.disabled, false);
 });
 
+test("when another app holds Esc the panel says to use Cancel instead", async t => {
+  const note = "Another app is using Esc. To stop, choose Cancel here.";
+  const h = panel(t);
+  await h.ready();
+  await h.update({ segments: 0 });
+  assert.equal(h.node("kiri-scroll-capture__esc-note"), undefined);
+  assert.equal(h.node("kiri-scroll-capture__cancel").props.title, "Cancel (Esc)");
+  await h.update({ escapeUnavailable: true });
+  assert.deepEqual(text(h.node("kiri-scroll-capture__esc-note")), [note]);
+  assert.equal(h.node("kiri-scroll-capture__cancel").props.title, "Cancel");
+  assert.equal(h.node("kiri-scroll-capture__cancel").props.disabled, false, "Cancel stays the way out");
+});
+
 test("Done before any scrolling explains what to do instead of saving one frame", async t => {
   const refusal = "No scrolling detected yet. Move the mouse into the frame and scroll down slowly.";
   const h = panel(t, { finish: () => Promise.reject(new Error(refusal)) });

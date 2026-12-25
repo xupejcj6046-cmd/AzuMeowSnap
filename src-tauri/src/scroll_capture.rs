@@ -54,7 +54,6 @@ fn notice_for(message: &str) -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StartupStage {
     Cancelled,
-    EscapeRegistration,
     SourceSelection,
     OverlayTransition,
     RegionWindow,
@@ -74,7 +73,6 @@ impl StartupStage {
     fn label(self) -> &'static str {
         match self {
             Self::Cancelled => "cancelled",
-            Self::EscapeRegistration => "register-escape",
             Self::SourceSelection => "select-source",
             Self::OverlayTransition => "close-overlay",
             Self::RegionWindow => "create-region-window",
@@ -116,7 +114,6 @@ impl StartupFailure {
     fn message(&self) -> &'static str {
         match self.stage {
             StartupStage::Cancelled => INACTIVE,
-            StartupStage::EscapeRegistration => "Could not register Escape for scrolling capture.",
             StartupStage::SourceSelection
                 if self
                     .detail
@@ -376,6 +373,8 @@ pub struct ScrollStatus {
     auto_supported: bool,
     /// 要使用者知道的事（自動捲動停了、還沒捲到等），接上新內容就清掉。
     notice: Option<&'static str>,
+    /// Esc 被別的程式佔走了：面板要說改按「取消」。
+    escape_unavailable: bool,
 }
 /// One atomic native-pixel preview: its image and document coordinates must
 /// always move together, even when encoding lags behind the latest viewport.
@@ -410,6 +409,7 @@ impl ScrollStatus {
             auto_scroll: false,
             auto_supported: false,
             notice: None,
+            escape_unavailable: false,
         }
     }
 }
@@ -786,12 +786,20 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
         if control.requests.lock().unwrap().cancelled {
             return Err(StartupFailure::cancelled());
         }
+        // Another app can hold Esc as a system-wide key (12/25: Claude's
+        // screen control does). Cancel still works from the panel, so start
+        // anyway and tell the user to use the button instead.
         let shortcut = Shortcut::new(None, Code::Escape);
+        let mut escape_ok = true;
         if !app.global_shortcut().is_registered(shortcut) {
-            app.global_shortcut()
-                .register(shortcut)
-                .map_err(|error| StartupFailure::new(StartupStage::EscapeRegistration, error))?;
-            owned.escape = true;
+            match app.global_shortcut().register(shortcut) {
+                Ok(()) => owned.escape = true,
+                Err(error) => {
+                    log::warn!("[scroll] Esc is held by another app, cancel with the panel: {error}");
+                    escape_ok = false;
+                    control.status.lock().unwrap().escape_unavailable = true;
+                }
+            }
         }
         // Enter is only a shortcut for Done: the button still works without it.
         let enter = Shortcut::new(None, Code::Enter);
@@ -837,8 +845,12 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
                 REGION,
                 WebviewUrl::App(
                     format!(
-                        "index.html?window=scroll-capture-region&x={}&y={}&width={}&height={}",
-                        selection.x, selection.y, selection.width, selection.height
+                        "index.html?window=scroll-capture-region&x={}&y={}&width={}&height={}{}",
+                        selection.x,
+                        selection.y,
+                        selection.width,
+                        selection.height,
+                        if escape_ok { "" } else { "&esc=0" }
                     )
                     .into(),
                 ),
@@ -2290,19 +2302,25 @@ mod tests {
     }
 
     #[test]
-    fn startup_retains_existing_selection_and_escape_messages() {
+    fn the_panel_learns_when_another_app_holds_escape() {
+        let mut status = ScrollStatus::new(uuid::Uuid::nil());
+        let json = serde_json::to_value(&status).unwrap();
+        assert_eq!(json["escapeUnavailable"], serde_json::json!(false));
+        status.escape_unavailable = true;
+        let json = serde_json::to_value(&status).unwrap();
+        assert_eq!(json["escapeUnavailable"], serde_json::json!(true));
+        // A held Esc is no longer a reason the capture cannot start.
+        assert!(StartupFailure::detail(StartupStage::SourceSelection, "x")
+            .notice(false)
+            .is_some_and(|notice| !notice.contains("Escape")));
+    }
+
+    #[test]
+    fn startup_retains_existing_selection_messages() {
         let selection = "Select a scrolling area fully inside one application window.";
         assert_eq!(
             StartupFailure::detail(StartupStage::SourceSelection, selection).notice(false),
             Some(selection)
-        );
-        assert_eq!(
-            StartupFailure::detail(
-                StartupStage::EscapeRegistration,
-                "RegisterHotKey failed: 1409"
-            )
-            .notice(false),
-            Some("Could not register Escape for scrolling capture.")
         );
         assert_eq!(
             StartupFailure::detail(StartupStage::SourceSelection, "source lookup timed out")

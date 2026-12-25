@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Gulir otomatis berhenti karena mouse bergerak. Gulir sendiri, atau nyalakan lagi Gulir otomatis.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Jendela ini tidak merespons gulir otomatis. Letakkan mouse di bagian yang bisa digulir, lalu gulir sendiri.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Gulir otomatis kehilangan posisinya. Gulir ke atas sedikit, lalu gulir ke bawah perlahan secara manual.",
-  "Enter to finish · Esc to cancel": "Enter untuk selesai · Esc untuk batal"
+  "Enter to finish · Esc to cancel": "Enter untuk selesai · Esc untuk batal",
+  "Enter to finish · Cancel on the panel": "Enter untuk selesai · Batal di panel",
+  "Another app is using Esc. To stop, choose Cancel here.": "Aplikasi lain sedang memakai Esc. Untuk berhenti, pilih Batal di sini."
 }

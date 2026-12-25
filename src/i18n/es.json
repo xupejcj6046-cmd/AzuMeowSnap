@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "El desplazamiento automático se detuvo porque moviste el ratón. Desplázate a mano o vuelve a activarlo.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Esta ventana no respondió al desplazamiento automático. Pon el ratón sobre la parte que se desplaza y hazlo a mano.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "El desplazamiento automático perdió su posición. Sube un poco y luego baja despacio a mano.",
-  "Enter to finish · Esc to cancel": "Intro para terminar · Esc para cancelar"
+  "Enter to finish · Esc to cancel": "Intro para terminar · Esc para cancelar",
+  "Enter to finish · Cancel on the panel": "Intro para terminar · Cancelar en el panel",
+  "Another app is using Esc. To stop, choose Cancel here.": "Otra app está usando Esc. Para parar, elige Cancelar aquí."
 }

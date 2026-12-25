@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Автопрокрутка остановлена: мышь сдвинулась. Прокручивайте вручную или снова включите автопрокрутку.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "Это окно не откликнулось на автопрокрутку. Наведите мышь на прокручиваемую часть и прокручивайте вручную.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Автопрокрутка потеряла место. Прокрутите немного вверх, а затем медленно вниз вручную.",
-  "Enter to finish · Esc to cancel": "Enter — завершить · Esc — отменить"
+  "Enter to finish · Esc to cancel": "Enter — завершить · Esc — отменить",
+  "Enter to finish · Cancel on the panel": "Enter — завершить · Отмена на панели",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc занят другим приложением. Чтобы остановить, нажмите здесь «Отмена»."
 }

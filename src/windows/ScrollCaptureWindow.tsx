@@ -394,6 +394,8 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
             <li>{t("When you reach the end, choose Done or press Enter")}</li>
           </ol>}
       </div>}
+      {!compact && guiding && status?.escapeUnavailable && <p className="kiri-scroll-capture__esc-note">
+        {t("Another app is using Esc. To stop, choose Cancel here.")}</p>}
       {!compact && status && status.width > 0 && <output className="kiri-scroll-capture__progress"
         aria-live="polite">{fmt("Stitched %d parts · %d px tall", segments, status.height)}</output>}
       <div className="kiri-scroll-capture__status" role="status" aria-live="polite"
@@ -404,7 +406,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
       <footer className="kiri-scroll-capture__actions">
         <button type="button" className="kiri-scroll-capture__cancel"
           disabled={!canCancel} onClick={() => void cancel()}
-          aria-label={t("Cancel")} title={t("Cancel (Esc)")}>
+          aria-label={t("Cancel")} title={status?.escapeUnavailable ? t("Cancel") : t("Cancel (Esc)")}>
           <KiriIcon name="xmark" size={15} />
           <span>{t("Cancel")}</span>
         </button>

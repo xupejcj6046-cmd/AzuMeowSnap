@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "This window didn't respond to auto scroll. Put the mouse over the part that scrolls and scroll by hand.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.",
-  "Enter to finish · Esc to cancel": "Enter to finish · Esc to cancel"
+  "Enter to finish · Esc to cancel": "Enter to finish · Esc to cancel",
+  "Enter to finish · Cancel on the panel": "Enter to finish · Cancel on the panel",
+  "Another app is using Esc. To stop, choose Cancel here.": "Another app is using Esc. To stop, choose Cancel here."
 }

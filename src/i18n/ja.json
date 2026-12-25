@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "マウスが動いたため自動スクロールを止めました。手動でスクロールするか、自動スクロールをもう一度オンにしてください。",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "このウィンドウは自動スクロールに反応しませんでした。スクロールする部分にマウスを置いて、手動でスクロールしてください。",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "自動スクロールが位置を見失いました。少し上に戻してから、手動でゆっくり下へスクロールしてください。",
-  "Enter to finish · Esc to cancel": "Enter で完了・Esc でキャンセル"
+  "Enter to finish · Esc to cancel": "Enter で完了・Esc でキャンセル",
+  "Enter to finish · Cancel on the panel": "Enter で完了・キャンセルはパネルの「キャンセル」で",
+  "Another app is using Esc. To stop, choose Cancel here.": "Esc は別のアプリが使用中です。止めるにはここの「キャンセル」を選んでください。"
 }

@@ -1115,5 +1115,7 @@
   "Auto scroll stopped because the mouse moved. Scroll by hand, or turn Auto scroll back on.": "Automatyczne przewijanie zatrzymało się, bo mysz się poruszyła. Przewijaj ręcznie albo włącz je ponownie.",
   "This window did not scroll by itself. Put the mouse over the part that scrolls and scroll by hand.": "To okno nie zareagowało na automatyczne przewijanie. Ustaw mysz nad przewijaną częścią i przewijaj ręcznie.",
   "Auto scroll lost its place. Scroll back up a little, then scroll down slowly by hand.": "Automatyczne przewijanie zgubiło miejsce. Przewiń trochę w górę, a potem powoli w dół ręcznie.",
-  "Enter to finish · Esc to cancel": "Enter – zakończ · Esc – anuluj"
+  "Enter to finish · Esc to cancel": "Enter – zakończ · Esc – anuluj",
+  "Enter to finish · Cancel on the panel": "Enter – zakończ · Anuluj w panelu",
+  "Another app is using Esc. To stop, choose Cancel here.": "Inna aplikacja używa klawisza Esc. Aby przerwać, wybierz tutaj Anuluj."
 }

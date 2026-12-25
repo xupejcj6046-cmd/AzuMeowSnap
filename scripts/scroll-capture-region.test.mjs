@@ -60,6 +60,16 @@ test("the hint moves below a top-edge selection and disappears when no outside s
   assert.equal(nodes(full.render()).filter(node => node?.props?.className === "kiri-scroll-region__mask").length, 0);
 });
 
+// 12/25：別的程式佔用 Esc 時，框旁提示改說用面板上的「取消」。
+test("the hint points at the panel's Cancel when another app holds Esc", t => {
+  const hintText = h => [nodes(h.render()).find(node => node?.props?.className === "kiri-scroll-region__hint")?.props.children]
+    .flat(Infinity).join("");
+  const selection = { x: 200, y: 150, width: 400, height: 300 };
+  assert.equal(hintText(region(t, selection)), "Enter to finish · Esc to cancel");
+  assert.equal(hintText(region(t, { ...selection, escape: false })), "Enter to finish · Cancel on the panel");
+  assert.equal(hintText(region(t, { ...selection, escape: true })), "Enter to finish · Esc to cancel");
+});
+
 test("viewport changes recompute the transparent hole and hint without stale full-screen extents", t => {
   const h = region(t, { x: 100, y: 10, width: 400, height: 300 }); h.render();
   const tree = h.resize(450, 310, 1.5);
@@ -99,4 +109,5 @@ test("the lazy route passes display-local logical query coordinates into the pas
   const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
   assert.match(main, /case "scroll-capture-region":\s*return <ScrollCaptureRegionWindow/);
   for (const name of ["x", "y", "width", "height"]) assert.ok(main.includes(`${name}={Number(params.get("${name}"))}`));
+  assert.ok(main.includes(`escape={params.get("esc") !== "0"}`), "only an explicit esc=0 turns the Esc hint off");
 });
