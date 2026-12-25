@@ -1039,6 +1039,7 @@ impl Stitcher {
             self.dropped = frame.dropped_frames;
         }
         let previous_viewport_top = self.document.origin() + i64::from(self.document.viewport().0);
+        let previous_height = self.document.dimensions().1;
         let update = self
             .document
             .push(rgba(frame)?)
@@ -1052,7 +1053,13 @@ impl Stitcher {
         self.limited = update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.
-        let grew = matches!(update, ScrollUpdate::Extended { top, bottom } if top > 0 || bottom > 0);
+        // Count by real growth, not by update kind: the first move often also
+        // trims a fixed edge (12/25 test window) and reports Reframed while
+        // the stitched image did get longer.
+        let grew = !matches!(
+            update,
+            ScrollUpdate::Started | ScrollUpdate::Unmatched | ScrollUpdate::LimitReached
+        ) && self.document.dimensions().1 > previous_height;
         if grew {
             self.segments += 1;
         }
@@ -2181,46 +2188,42 @@ fn panel_frame_in(
         work,
     );
     let (work_right, work_bottom) = (work.x + work.width, work.y + work.height);
-    for (width, height, compact) in SIZES {
+    let outside = |width: f64, height: f64| {
         let candidates = [
             (selection.x + selection.width + GAP, selection.y),
             (selection.x - width - GAP, selection.y),
             (selection.x, selection.y + selection.height + GAP),
             (selection.x, selection.y - height - GAP),
         ];
-        for (x, y) in candidates {
+        candidates.into_iter().find_map(|(x, y)| {
             let x = x.clamp(work.x, (work_right - width).max(work.x));
             let y = y.clamp(work.y, (work_bottom - height).max(work.y));
-            if width <= work.width
+            (width <= work.width
                 && height <= work.height
                 && (x + width + GAP <= selection.x
                     || x >= selection.x + selection.width + GAP
                     || y + height + GAP <= selection.y
-                    || y >= selection.y + selection.height + GAP)
-            {
-                return Some((
-                    Rect::new(screen.x + x, screen.y + y, width, height),
-                    compact,
-                ));
-            }
-        }
-    }
-    if allow_inside {
-        for (width, height, compact) in SIZES {
-            if width + GAP * 2.0 <= work.width && height + GAP * 2.0 <= work.height {
-                return Some((
-                    Rect::new(
-                        screen.x + work_right - width - GAP,
-                        screen.y + work_bottom - height - GAP,
-                        width,
-                        height,
-                    ),
-                    compact,
-                ));
-            }
-        }
-    }
-    None
+                    || y >= selection.y + selection.height + GAP))
+                .then_some((x, y))
+        })
+    };
+    let inside = |width: f64, height: f64| {
+        (allow_inside && width + GAP * 2.0 <= work.width && height + GAP * 2.0 <= work.height)
+            .then_some((work_right - width - GAP, work_bottom - height - GAP))
+    };
+    // 12/25：預覽比「不蓋到框」重要。框外只塞得下小控制列時，先把有預覽的
+    // 面板放進框裡（面板不會被截進去），兩邊都放不下才用小控制列。
+    let (full, compact) = SIZES.split_at(2);
+    let place = |sizes: &[(f64, f64, bool)], spot: &dyn Fn(f64, f64) -> Option<(f64, f64)>| {
+        sizes.iter().find_map(|&(width, height, compact)| {
+            spot(width, height)
+                .map(|(x, y)| (Rect::new(screen.x + x, screen.y + y, width, height), compact))
+        })
+    };
+    place(full, &outside)
+        .or_else(|| place(full, &inside))
+        .or_else(|| place(compact, &outside))
+        .or_else(|| place(compact, &inside))
 }
 
 #[cfg(test)]
@@ -2746,6 +2749,27 @@ mod tests {
     }
 
     #[test]
+    fn room_for_only_the_small_bar_outside_puts_the_preview_panel_inside() {
+        // 12/25 實測：框 1910×841、框外下方只剩 162 px，原本選了沒有預覽的小控制列。
+        let screen = Rect::new(0.0, 0.0, 1920.0, 1080.0);
+        let work = Rect::new(0.0, 0.0, 1920.0, 1032.0);
+        let selection = Rect::new(5.0, 32.0, 1910.0, 841.0);
+        let (panel, compact) = panel_frame_in(screen, work, selection, true).unwrap();
+        assert!(!compact, "the preview wins over staying outside the frame");
+        assert_eq!(panel, Rect::new(1590.0, 622.0, 320.0, 400.0));
+        // Without capture exclusion the panel must stay outside: the small bar.
+        let (outside, compact) = panel_frame_in(screen, work, selection, false).unwrap();
+        assert!(compact);
+        assert_eq!((outside.width, outside.height), (220.0, 76.0));
+        assert!(outside.y >= selection.y + selection.height, "{outside:?}");
+        // A full-size panel that fits outside is still preferred to the inside.
+        let (beside, compact) =
+            panel_frame_in(screen, work, Rect::new(5.0, 32.0, 1400.0, 841.0), true).unwrap();
+        assert!(!compact);
+        assert!(beside.x >= 1415.0, "{beside:?}");
+    }
+
+    #[test]
     fn the_work_area_is_clipped_to_the_screen_or_ignored_when_unusable() {
         let screen = Rect::new(-1920.0, 0.0, 1920.0, 1080.0);
         assert_eq!(
@@ -3094,6 +3118,63 @@ mod tests {
         stitcher.accept(make_frame(), &session).unwrap();
         assert!(!stitcher.first_frame_timed_out(Duration::from_secs(60)));
         assert_eq!(stitcher.document.image().unwrap(), saved);
+    }
+
+    #[test]
+    fn growth_that_also_trims_a_fixed_edge_still_counts_as_a_segment() {
+        let id = uuid::Uuid::new_v4();
+        let session = Session {
+            id,
+            requests: Mutex::new(Requests::default()),
+            status: Mutex::new(ScrollStatus::new(id)),
+            panel_geometry: test_panel_geometry(),
+            window_labels: vec![PANEL.to_string(), REGION.to_string()],
+            region_showable: AtomicBool::new(false),
+            panel_showable: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
+            cleanup_complete: AtomicBool::new(false),
+            auto_supported: false,
+            auto: AtomicBool::new(false),
+            auto_generation: AtomicU64::new(0),
+        };
+        let page = RgbaImage::from_fn(192, 900, |x, y| {
+            let mut value = (u64::from(y) + 7).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 5).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([(value >> 3) as u8, (value >> 11) as u8, (value >> 19) as u8, 255])
+        });
+        // A window with a fixed 6 px bar on top: it never scrolls.
+        let frame_at = |top, sequence| {
+            let mut view = image::imageops::crop_imm(&page, 0, top, 192, 240).to_image();
+            for y in 0..6 {
+                for x in 0..192 {
+                    view.put_pixel(x, y, image::Rgba([40, 40, 40, 255]));
+                }
+            }
+            let mut pixels = view.into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width: 192,
+                height: 240,
+                stride: 192 * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let mut stitcher = Stitcher::new(192, 240).unwrap();
+        stitcher.accept(frame_at(100, 1), &session).unwrap();
+        let first_height = stitcher.document.dimensions().1;
+        stitcher.accept(frame_at(220, 2), &session).unwrap();
+        assert!(stitcher.connected);
+        assert!(stitcher.document.dimensions().1 > first_height);
+        assert_eq!(stitcher.segments, 1, "trimming the fixed bar must not hide the growth");
+        assert_eq!(session.status.lock().unwrap().segments, 1);
+        stitcher.accept(frame_at(340, 3), &session).unwrap();
+        assert_eq!(stitcher.segments, 2);
     }
 
     #[test]
