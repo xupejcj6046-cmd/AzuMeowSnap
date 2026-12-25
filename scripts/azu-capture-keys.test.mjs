@@ -51,6 +51,12 @@ test("the F hint says what F does in every language, and E's button reads natura
   assert.equal(JSON.parse(read("../src/i18n/zh-Hans.json"))["Done and Open Editor"], "完成并打开编辑器");
 });
 
+test("the shortcut list in Settings names F, E, S and C", () => {
+  const settings = read("../src/settings/ShortcutsSettings.tsx");
+  assert.match(settings, /\["Capture the whole screen", \["F"\]\], \["Done and Open Editor", \["E"\]\], \["Scrolling Screenshot", \["S"\]\],\s*\["Include the mouse cursor in screenshots", \["C"\]\],/);
+  assert.equal(zhHant["Capture the whole screen"], "截整個螢幕");
+});
+
 test("S starts a scrolling capture of the chosen area, like the toolbar button", () => {
   assert.match(overlay, /\} else if \(key === "s" && ph === "selecting" && chosen\) \{\s*e\.preventDefault\(\);\s*void startScrollCaptureRef\.current\(\);/);
   assert.match(overlay, /startScrollCaptureRef\.current = startScrollCapture;/);

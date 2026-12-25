@@ -1086,5 +1086,6 @@
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: xong khi thả chuột · Alt+Print Screen: cửa sổ phía trước · Shift+Print Screen: quay MP4 · Ctrl+Shift+Print Screen: quay GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Nếu ShareX vẫn giữ một phím, sẽ ghi rõ ở đây; hãy tắt phím đó trong ShareX trước rồi bấm lại.",
   "Take Over Keys": "Lấy phím tắt",
-  "Done and Open Editor": "Xong và mở trình chỉnh sửa"
+  "Done and Open Editor": "Xong và mở trình chỉnh sửa",
+  "Capture the whole screen": "Chụp toàn màn hình"
 }

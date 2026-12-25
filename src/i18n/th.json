@@ -1086,5 +1086,6 @@
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: เสร็จเมื่อปล่อย · Alt+Print Screen: หน้าต่างด้านหน้า · Shift+Print Screen: อัด MP4 · Ctrl+Shift+Print Screen: อัด GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ถ้า ShareX ยังใช้ปุ่มใดอยู่ จะแจ้งไว้ตรงนี้ ให้ปิดปุ่มนั้นใน ShareX ก่อน แล้วกดอีกครั้ง",
   "Take Over Keys": "รับปุ่มลัด",
-  "Done and Open Editor": "เสร็จและเปิดตัวแก้ไข"
+  "Done and Open Editor": "เสร็จและเปิดตัวแก้ไข",
+  "Capture the whole screen": "จับภาพทั้งหน้าจอ"
 }

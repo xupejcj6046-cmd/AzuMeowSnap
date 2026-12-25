@@ -1086,5 +1086,6 @@
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: finito al rilascio · Alt+Print Screen: finestra in primo piano · Maiusc+Print Screen: registra MP4 · Ctrl+Maiusc+Print Screen: registra GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Se ShareX usa ancora un tasto, viene indicato; disattivalo prima in ShareX, poi premi di nuovo.",
   "Take Over Keys": "Prendi i tasti",
-  "Done and Open Editor": "Fine e apri l'editor"
+  "Done and Open Editor": "Fine e apri l'editor",
+  "Capture the whole screen": "Cattura l'intero schermo"
 }

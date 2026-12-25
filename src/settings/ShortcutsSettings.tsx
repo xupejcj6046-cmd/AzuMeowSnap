@@ -360,6 +360,9 @@ function ShortcutReference() {
       ["Select", ["V"]], ["Pen", ["P"]], ["Rectangle", ["R"]], ["Line", ["L"]], ["Arrow", ["A"]], ["Text", ["T"]],
       ["Label bubble", ["B"]], ["Numbered callout", ["N"]], ["Mosaic", ["M"]], ["Watermark", ["W"]],
       ["Crop saved image", ["C"]], ["Finish screenshot / save image", ["Enter"]],
+      // 選範圍畫面的單鍵（12/25 接手 ShareX ①③）
+      ["Capture the whole screen", ["F"]], ["Done and Open Editor", ["E"]], ["Scrolling Screenshot", ["S"]],
+      ["Include the mouse cursor in screenshots", ["C"]],
       ["Undo", [mod, "Z"]], ["Redo", [shift, mod, "Z"]], ["Delete selected annotation", ["Delete", "/", "⌫"]],
       ["Copy screenshot while annotating", [mod, "C"]], ["Copy color before annotating", [mod, "C"]],
       ["Cancel capture / close image editor", ["Esc"]], ["Cancel countdown", ["Esc"]],

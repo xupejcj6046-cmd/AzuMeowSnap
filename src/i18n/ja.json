@@ -1086,5 +1086,6 @@
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen：離すと完了 · Alt+Print Screen：前面のウィンドウ · Shift+Print Screen：MP4 を録画 · Ctrl+Shift+Print Screen：GIF を録画",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX が使っているキーはそう表示されます。ShareX でそのキーを外してから、もう一度押してください。",
   "Take Over Keys": "引き継ぐ",
-  "Done and Open Editor": "完了してエディターを開く"
+  "Done and Open Editor": "完了してエディターを開く",
+  "Capture the whole screen": "画面全体をキャプチャ"
 }

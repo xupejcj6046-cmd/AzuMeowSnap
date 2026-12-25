@@ -1086,5 +1086,6 @@
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: bırakınca biter · Alt+Print Screen: öndeki pencere · Shift+Print Screen: MP4 kaydet · Ctrl+Shift+Print Screen: GIF kaydet",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX hâlâ bir tuşu kullanıyorsa burada yazar; önce ShareX'te o tuşu kapatın, sonra tekrar basın.",
   "Take Over Keys": "Kısayolları devral",
-  "Done and Open Editor": "Bitti ve düzenleyiciyi aç"
+  "Done and Open Editor": "Bitti ve düzenleyiciyi aç",
+  "Capture the whole screen": "Tüm ekranı yakala"
 }
