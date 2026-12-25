@@ -9,6 +9,8 @@ import { configureVideoPlaybackOrigin } from "./lib/kiri-resource-url.js";
 // AzuMeowSnap: uncaught interface errors go to the local log; the error
 // report only gets code E1005 (the text never leaves the computer).
 function reportFrontendError(message: string, stack: string) {
+  // WebView2 reports a harmless ResizeObserver notice as an error; it is not one.
+  if (/^ResizeObserver loop/.test(message)) return;
   void invoke("azu_report_frontend_error", { message, stack }).catch(() => undefined);
 }
 window.addEventListener("error", (event) => {

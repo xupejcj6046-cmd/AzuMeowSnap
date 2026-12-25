@@ -301,6 +301,8 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
       open: "Couldn't open the update page. Try again.",
       manual: "Kiri can't update itself in this folder. Download the new version from the Releases page.",
       unsaved: "Close the editor and viewer windows and finish any capture or recording, then install the update.",
+      disk: "There isn't enough free disk space for the update. Free up some space, then try again.",
+      verify: "The downloaded update didn't pass verification. Download the new version from the Releases page instead.",
     };
     status = t(errors[updateState.action]);
     if (updateState.action === "download" && updateState.downloaded) {
@@ -320,12 +322,12 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
     if (updateState.kind === "downloaded") return void installUpdate();
     if (updateState.kind === "readyToRestart") return void restartUpdatedApp();
     if (updateState.kind === "error") {
-      if (updateState.action === "download") return void downloadUpdate();
+      if (updateState.action === "download" || updateState.action === "disk") return void downloadUpdate();
       // The failed install used the download up: check and download again.
       if (updateState.action === "install") return void checkForUpdates();
       if (updateState.action === "unsaved") return void installUpdate();
       if (updateState.action === "relaunch") return void restartUpdatedApp();
-      if (updateState.action === "open" || updateState.action === "manual") return void openRecoveryPage();
+      if (updateState.action === "open" || updateState.action === "manual" || updateState.action === "verify") return void openRecoveryPage();
     }
     return void checkForUpdates();
   };
@@ -342,7 +344,7 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
             ? t(updateState.kind === "relaunching" ? "Restarting…" : "Restart and Finish Update")
             : updateState.kind === "available"
               ? t(updateState.canInstall ? "Download Update" : "Open Releases Page")
-              : updateState.kind === "error" && updateState.action === "manual"
+              : updateState.kind === "error" && (updateState.action === "manual" || updateState.action === "verify")
                 ? t("Open Releases Page")
               : updateState.kind === "error"
                 ? t(updateState.action === "download" && updateState.downloaded ? "Resume Download" : "Retry")

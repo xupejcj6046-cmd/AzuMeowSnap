@@ -32,7 +32,8 @@ type UpdateDetails = {
 };
 
 /** `manual`: this folder cannot update itself; the Releases page is the way. */
-type UpdateAction = "check" | "download" | "install" | "relaunch" | "open" | "manual" | "unsaved";
+/** `disk`, `verify`: download failures that retrying the same way does not fix. */
+type UpdateAction = "check" | "download" | "install" | "relaunch" | "open" | "manual" | "unsaved" | "disk" | "verify";
 
 type UpdateState =
   | { kind: "idle" }
@@ -63,6 +64,12 @@ function isManual(error: unknown) {
 
 function isUnsaved(error: unknown) {
   return error instanceof Error && error.name === "UnsavedWorkError";
+}
+
+/** AzuMeowSnap: the native download error code (`disk`, `verify`, …), if any. */
+function downloadFailure(error: unknown): "disk" | "verify" | null {
+  const code = error instanceof Error ? error.message : "";
+  return code === "disk" || code === "verify" ? code : null;
 }
 
 export function useAppUpdater() {
@@ -201,6 +208,12 @@ export function useAppUpdater() {
     } catch (error) {
       if (isManual(error)) {
         setUpdateState({ kind: "error", action: "manual", details });
+        return;
+      }
+      // Not enough space, or the file did not match the signed list: say which.
+      const failure = downloadFailure(error);
+      if (failure) {
+        setUpdateState({ kind: "error", action: failure, details });
         return;
       }
       // Only native cache metadata establishes resumable progress. Signature

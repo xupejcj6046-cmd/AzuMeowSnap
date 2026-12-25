@@ -68,6 +68,10 @@ test("the moved setup still runs the same two commands, once per press, and show
 test("the registry logic is untouched: only the words of its messages changed", () => {
   const rust = read("../src-tauri/src/azu_registration.rs");
   assert.ok(!rust.includes("一鍵登記"));
+  // Error messages use the button's words too ("開啟", not the old "登記").
+  const messages = [...rust.matchAll(/"([^"]*[\u4e00-\u9fff][^"]*)"/g)].map((match) => match[1]);
+  assert.deepEqual(messages.filter((text) => text.includes("登記")), []);
+  assert.ok(messages.includes("開機啟動沒有開啟成功。"));
   assert.match(rust, /再按一次「兩個都開啟」/);
   assert.match(rust, /snipping::write\(Some\(0\)\)\?;/);
   assert.match(rust, /shortcut_settings::replace\(app, ShortcutAction::Capture, Some\(PRINT_SCREEN\)\)/);

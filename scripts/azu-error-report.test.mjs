@@ -91,6 +91,10 @@ test("frontend errors send only text to the local log command, never to the netw
   const fe = glue.slice(glue.indexOf("pub fn azu_report_frontend_error"));
   assert.match(fe, /log::error!/);
   assert.match(fe, /error_at\(CODE_FRONTEND, ""\)/);
+  // A harmless WebView2 notice is not an error; the log stops growing after a limit.
+  const report = main.slice(main.indexOf("function reportFrontendError"));
+  assert.ok(report.indexOf("/^ResizeObserver loop/.test(message)) return;") < report.indexOf("invoke("));
+  assert.match(fe, /match frontend_log\(seen\)/);
 });
 
 test("every new string has a Traditional Chinese translation", () => {

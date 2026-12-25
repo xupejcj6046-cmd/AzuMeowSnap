@@ -68,9 +68,9 @@ fn read_backup_at(path: &Path) -> Result<Option<RegistrationBackup>, String> {
     match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
-            .map_err(|_| "登記前的備份檔壞了，沒有還原。".to_string()),
+            .map_err(|_| "開啟前的備份檔壞了，沒有還原。".to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err("讀不到登記前的備份檔。".into()),
+        Err(_) => Err("讀不到開啟前的備份檔。".into()),
     }
 }
 
@@ -79,7 +79,7 @@ fn write_backup(app: &AppHandle, backup: &RegistrationBackup) -> Result<(), Stri
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|_| "無法建立設定資料夾。".to_string())?;
     }
-    crate::state::save_preference_at(&path, backup).map_err(|_| "無法寫入登記前的備份。".to_string())
+    crate::state::save_preference_at(&path, backup).map_err(|_| "無法寫入開啟前的備份。".to_string())
 }
 
 fn remove_backup(app: &AppHandle) -> Result<(), String> {
@@ -166,7 +166,7 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
         ),
         Err(error) => {
             log::warn!("[registration] startup failed: {error}");
-            problems.push("開機啟動沒有登記成功。".to_string());
+            problems.push("開機啟動沒有開啟成功。".to_string());
         }
     }
 

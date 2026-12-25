@@ -21,6 +21,9 @@ pub const CODE_BANNER: &str = "E1000";
 pub const CODE_FRONTEND: &str = "E1005";
 /// Frontend errors recorded per run, at most (the rest only go to the log).
 const FRONTEND_MAX: u32 = 3;
+/// Frontend errors written to the log per run, at most: a page that keeps
+/// throwing must not grow the log without end (each entry is up to ~5 KB).
+const FRONTEND_LOG_MAX: u32 = 50;
 
 static FRONTEND_COUNT: AtomicU32 = AtomicU32::new(0);
 
@@ -128,17 +131,48 @@ pub fn azu_report_open_issue() -> Result<(), String> {
 #[tauri::command]
 pub fn azu_report_frontend_error(message: String, stack: String) {
     let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>();
-    log::error!("[frontend] {}\n{}", cut(&message, 1000), cut(&stack, 4000));
-    if FRONTEND_COUNT.fetch_add(1, Ordering::Relaxed) < FRONTEND_MAX {
+    let seen = FRONTEND_COUNT.fetch_add(1, Ordering::Relaxed);
+    match frontend_log(seen) {
+        FrontendLog::Full => log::error!("[frontend] {}\n{}", cut(&message, 1000), cut(&stack, 4000)),
+        FrontendLog::LastNote => log::error!("[frontend] {FRONTEND_LOG_MAX} errors this run; further ones are not logged"),
+        FrontendLog::Skip => {}
+    }
+    if seen < FRONTEND_MAX {
         if let Some(rep) = azu_report::global() {
             rep.error_at(CODE_FRONTEND, "");
         }
     }
 }
 
+#[derive(Debug, PartialEq)]
+enum FrontendLog {
+    Full,
+    LastNote,
+    Skip,
+}
+
+/// What to log for the frontend error numbered `seen` (from 0) in this run.
+fn frontend_log(seen: u32) -> FrontendLog {
+    match seen {
+        n if n < FRONTEND_LOG_MAX => FrontendLog::Full,
+        n if n == FRONTEND_LOG_MAX => FrontendLog::LastNote,
+        _ => FrontendLog::Skip,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frontend_errors_stop_filling_the_log_after_a_limit() {
+        assert_eq!(frontend_log(0), FrontendLog::Full);
+        assert_eq!(frontend_log(FRONTEND_LOG_MAX - 1), FrontendLog::Full);
+        assert_eq!(frontend_log(FRONTEND_LOG_MAX), FrontendLog::LastNote, "says once that the rest are left out");
+        assert_eq!(frontend_log(FRONTEND_LOG_MAX + 1), FrontendLog::Skip);
+        assert_eq!(frontend_log(u32::MAX), FrontendLog::Skip);
+        assert!(FRONTEND_MAX <= FRONTEND_LOG_MAX, "every reported error is also in the log");
+    }
 
     #[test]
     fn modes_roundtrip() {

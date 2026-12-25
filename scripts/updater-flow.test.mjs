@@ -233,6 +233,26 @@ test('settings opens on About while the undone-update notice is showing', () => 
     'v%@ 上次在這台電腦沒有順利開啟，已經換回原本的版本。要的話可以再試一次。');
 });
 
+test('a full disk and a file that fails verification each say what to do', async () => {
+  for (const [code, message, label, retries] of [
+    ['disk', "There isn't enough free disk space for the update. Free up some space, then try again.", 'Retry', true],
+    ['verify', "The downloaded update didn't pass verification. Download the new version from the Releases page instead.", 'Open Releases Page', false],
+    ['network', "Couldn't download the update. Try again.", 'Retry', true],
+  ]) {
+    const h = updaterHarness(true, false, false, { visible: true, download: () => Promise.reject(new Error(code)) });
+    h.render(); await settleRequests(); h.render(); await settleRequests();
+    h.button().props.onClick(); await settleRequests();
+    assert.equal(h.downloads(), 1);
+    assert.ok(statusOf(h).includes(message), code);
+    assert.ok(nodes(h.button()).includes(label), code);
+    h.button().props.onClick(); await settleRequests();
+    assert.equal(h.downloads(), retries ? 2 : 1, `${code}: retry downloads again only when it can help`);
+    assert.equal(h.releaseOpens(), retries ? 0 : 1);
+    assert.deepEqual(h.installs, []);
+    h.unmount(); await settleRequests();
+  }
+});
+
 for (const [platform, windows] of [['macOS', false]]) {
   test(`${platform}: a found update is announced and only opens the Releases page`, async () => {
     const h = updaterHarness(windows, false, false, { visible: true });
