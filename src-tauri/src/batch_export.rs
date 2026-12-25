@@ -51,12 +51,29 @@ fn export_filename(id: uuid::Uuid, kind: CaptureKind, filename: &str) -> String 
     format!("{}.{extension}", id.to_string().to_lowercase())
 }
 
+/// `name (2).png`, the name shortened so the number still fits in 255 characters
+fn numbered_name(stem: &str, suffix: u32, extension: &str) -> String {
+    let fits = |name: &str| name.len() <= 255 && name.encode_utf16().count() <= 255;
+    let mut stem = stem.to_string();
+    loop {
+        let name = format!("{stem} ({suffix}).{extension}");
+        if fits(&name) || stem.is_empty() {
+            return name;
+        }
+        stem.pop();
+        // a shortened name must not end in a space or a dot either
+        while stem.ends_with([' ', '.']) {
+            stem.pop();
+        }
+    }
+}
+
 fn copy_without_overwrite(source: &mut File, folder: &Path, filename: &str) -> io::Result<()> {
     let path = Path::new(filename);
     let stem = path.file_stem().and_then(|part| part.to_str()).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid filename"))?;
     let extension = path.extension().and_then(|part| part.to_str()).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid extension"))?;
     for suffix in 1..=1000 {
-        let name = if suffix == 1 { filename.to_string() } else { format!("{stem} ({suffix}).{extension}") };
+        let name = if suffix == 1 { filename.to_string() } else { numbered_name(stem, suffix, extension) };
         let destination = folder.join(name);
         let mut output = match OpenOptions::new().write(true).create_new(true).open(&destination) {
             Ok(file) => file,
@@ -137,6 +154,31 @@ mod tests {
         copy_without_overwrite(&mut File::open(source_path).unwrap(), folder.path(), "capture.png").unwrap();
         assert_eq!(std::fs::read(folder.path().join("capture.png")).unwrap(), b"old");
         assert_eq!(std::fs::read(folder.path().join("capture (2).png")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn a_long_name_is_shortened_to_fit_the_number() {
+        let folder = tempfile::tempdir().unwrap();
+        let source_path = folder.path().join("source");
+        std::fs::write(&source_path, b"new").unwrap();
+        // 255 個字元的檔名本身可以用，加上「 (2)」就太長
+        for (index, stem) in ["a".repeat(251), "截".repeat(251), format!("{} {}", "b".repeat(240), "c".repeat(10))].into_iter().enumerate() {
+            let output = folder.path().join(format!("out-{index}"));
+            std::fs::create_dir(&output).unwrap();
+            let name = format!("{stem}.png");
+            assert_eq!(name.encode_utf16().count(), 255);
+            std::fs::write(output.join(&name), b"old").unwrap();
+            copy_without_overwrite(&mut File::open(&source_path).unwrap(), &output, &name).unwrap();
+            assert_eq!(std::fs::read(output.join(&name)).unwrap(), b"old");
+            let copied: Vec<_> = std::fs::read_dir(&output).unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|file| *file != name).collect();
+            assert_eq!(copied.len(), 1, "{copied:?}");
+            assert!(copied[0].ends_with(" (2).png") && copied[0].encode_utf16().count() <= 255, "{copied:?}");
+            assert_eq!(std::fs::read(output.join(&copied[0])).unwrap(), b"new");
+        }
+        assert_eq!(numbered_name("short", 3, "png"), "short (3).png");
+        assert!(!numbered_name(&format!("{}  ", "x".repeat(250)), 2, "png").contains("  ("));
     }
 
     #[test]

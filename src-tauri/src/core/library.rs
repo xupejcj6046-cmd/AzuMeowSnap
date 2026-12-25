@@ -1823,7 +1823,8 @@ fn renamed_asset_filename(asset: &CaptureAsset, title: Option<&str>) -> Result<S
 /// one entry failing this rule would make the whole library refuse to open.
 pub(crate) fn is_portable_asset_filename(filename: &str) -> bool {
     let Some((stem, extension)) = filename.rsplit_once('.') else { return false };
-    let device = filename.split('.').next().unwrap_or_default().to_uppercase();
+    // Windows also opens the device for `CON .png`: spaces before the first dot do not count
+    let device = filename.split('.').next().unwrap_or_default().trim_end_matches(' ').to_uppercase();
     let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || ["COM", "LPT"].iter().any(|prefix| device.strip_prefix(prefix)
             .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")));
@@ -3109,6 +3110,7 @@ mod tests {
             "", ".png", "a.", "noextension", "a.png.", "a.png ", "a:b.png", "a.png:x", "a<b.png", "a>b.png",
             "a\"b.png", "a|b.png", "a?b.png", "a*b.png", "a/b.png", "a\\b.png", "a\nb.png", "a\u{7f}b.png",
             "CON.png", "con.txt.png", "PRN.png", "AUX.png", "NUL.png", "COM1.png", "lpt9.png", "COM¹.png", &long,
+            "CON .png", "nul  .txt.png", "COM1 .mp4",
         ] {
             assert!(!is_portable_asset_filename(name), "{name:?}");
         }
