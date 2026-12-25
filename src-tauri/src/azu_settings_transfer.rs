@@ -207,6 +207,13 @@ fn current(app: &AppHandle) -> Snapshot {
 
 /// Applies a checked snapshot. Returns what could not be applied.
 fn apply(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> {
+    let mut problems = apply_without_shortcuts(app, snapshot);
+    problems.extend(apply_shortcuts(&mut NativeShortcuts(app), snapshot));
+    problems
+}
+
+/// Everything but the shortcuts. Returns what could not be applied.
+fn apply_without_shortcuts(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> {
     let mut problems = Vec::new();
 
     if crate::state::save_language(app, &snapshot.language).is_ok() {
@@ -231,9 +238,23 @@ fn apply(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> {
     if azu_upload::save_options(app, &upload).is_err() {
         problems.push("上傳設定沒有存成功。".to_string());
     }
-
-    problems.extend(apply_shortcuts(&mut NativeShortcuts(app), snapshot));
     problems
+}
+
+/// What the import says when it is done. The shortcuts that were not applied
+/// are listed together, each with its reason.
+fn import_message(others: &[String], shortcuts: &[String]) -> String {
+    if others.is_empty() && shortcuts.is_empty() {
+        return format!("已匯入設定，原本的設定已備份，可以按「還原匯入前的設定」改回來。\n{KEY_NOTICE}");
+    }
+    let mut lines = vec!["已匯入部分設定：".to_string()];
+    lines.extend(others.iter().cloned());
+    if !shortcuts.is_empty() {
+        lines.push("這幾個快捷鍵沒套用，原因：".to_string());
+        lines.extend(shortcuts.iter().map(|problem| format!("・{problem}")));
+    }
+    lines.push("原本的設定已備份，可以按「還原匯入前的設定」改回來。".to_string());
+    lines.join("\n")
 }
 
 /// Where imported shortcuts are assigned. Tests use a fake so they never touch
@@ -263,7 +284,8 @@ fn action_label(action: ShortcutAction) -> &'static str {
 }
 
 /// True when the key would be taken away from typing in every program: no
-/// Ctrl, Alt or Win, and not one of the few keys that never type text.
+/// Ctrl, Alt or Win, and not one of the keys that never type text. F1 to F12
+/// are allowed alone (decided 12/25), Escape and the media keys are not.
 fn blocks_typing(shortcut: Shortcut) -> bool {
     use Code::*;
     if shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER) {
@@ -271,7 +293,32 @@ fn blocks_typing(shortcut: Shortcut) -> bool {
     }
     !matches!(
         shortcut.key,
-        PrintScreen | Pause | F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20 | F21 | F22 | F23 | F24
+        PrintScreen
+            | Pause
+            | F1
+            | F2
+            | F3
+            | F4
+            | F5
+            | F6
+            | F7
+            | F8
+            | F9
+            | F10
+            | F11
+            | F12
+            | F13
+            | F14
+            | F15
+            | F16
+            | F17
+            | F18
+            | F19
+            | F20
+            | F21
+            | F22
+            | F23
+            | F24
     )
 }
 
@@ -327,12 +374,29 @@ fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<S
     let mut problems = Vec::new();
     for (action, _, key, before) in failed {
         let label = action_label(action);
-        let kept = before.as_deref().filter(|before| slots.replace(action, Some(*before)).is_ok());
-        problems.push(match (key, kept) {
-            (Some(key), Some(kept)) => format!(
+        // The old key may now belong to the other action of this app: say so,
+        // it is not another program that took it
+        let taken_by = before.as_deref().and_then(|before| {
+            SHORTCUTS
+                .iter()
+                .map(|(other, _)| *other)
+                .find(|other| *other != action && slots.current(*other).as_deref() == Some(before))
+        });
+        let kept = before
+            .as_deref()
+            .filter(|_| taken_by.is_none())
+            .filter(|before| slots.replace(action, Some(*before)).is_ok());
+        problems.push(match (key, kept, taken_by) {
+            (Some(key), Some(kept), _) => format!(
                 "{} 可能被別的程式佔用，「{label}」沒有換，還是用原本的 {}。",
                 key_label(&key),
                 key_label(kept)
+            ),
+            (key, _, Some(other)) => format!(
+                "{}「{label}」原本的 {} 已經給「{}」用了，所以「{label}」現在沒有快捷鍵，請到「快捷鍵」分頁重新設定。",
+                key.map(|key| format!("{} 可能被別的程式佔用。", key_label(&key))).unwrap_or_default(),
+                key_label(before.as_deref().unwrap_or_default()),
+                action_label(other)
             ),
             _ => format!("「{label}」快捷鍵沒有設定成功（可能被別的程式佔用），請到「快捷鍵」分頁重新設定。"),
         });
@@ -445,14 +509,10 @@ pub async fn azu_import_settings(window: WebviewWindow) -> Result<TransferStatus
     // Back up first; without a backup nothing is changed.
     write_file(&config_dir(&app)?.join(BACKUP_FILE), &to_json(&current(&app))?)
         .map_err(|_| "匯入前備份目前的設定失敗，沒有匯入。".to_string())?;
-    let mut problems = keep_typing_keys(&NativeShortcuts(&app), &mut snapshot);
-    problems.extend(apply(&app, &snapshot));
-    let message = if problems.is_empty() {
-        format!("已匯入設定，原本的設定已備份，可以按「還原匯入前的設定」改回來。\n{KEY_NOTICE}")
-    } else {
-        format!("已匯入部分設定：\n{}\n原本的設定已備份，可以按「還原匯入前的設定」改回來。", problems.join("\n"))
-    };
-    status(&app, Some(message))
+    let mut shortcuts = keep_typing_keys(&NativeShortcuts(&app), &mut snapshot);
+    let others = apply_without_shortcuts(&app, &snapshot);
+    shortcuts.extend(apply_shortcuts(&mut NativeShortcuts(&app), &snapshot));
+    status(&app, Some(import_message(&others, &shortcuts)))
 }
 
 #[tauri::command]
@@ -552,6 +612,41 @@ mod tests {
     }
 
     #[test]
+    fn an_old_key_now_used_by_the_library_is_named_as_the_reason() {
+        // 「截圖」的新鍵被別的程式佔用，原本的 F9 已經給了「開啟素材庫」
+        let mut slots = FakeSlots::new(Some("F9"), Some("F10"), &["PrintScreen"]);
+        let problems = apply_shortcuts(&mut slots, &wanting(Some("PrintScreen"), Some("F9")));
+        assert_eq!(slots.get(ShortcutAction::Capture), None);
+        assert_eq!(slots.get(ShortcutAction::Library), Some("F9"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("Print Screen 可能被別的程式佔用"), "{problems:?}");
+        assert!(problems[0].contains("「截圖」原本的 F9 已經給「開啟素材庫」用了"), "{problems:?}");
+        assert!(problems[0].contains("重新設定"), "{problems:?}");
+        assert!(!problems[0].contains("還是用原本的"), "{problems:?}");
+    }
+
+    #[test]
+    fn the_import_lists_the_shortcuts_it_did_not_apply_together() {
+        assert!(import_message(&[], &[]).starts_with("已匯入設定"));
+        let message = import_message(
+            &["上傳設定沒有存成功。".into()],
+            &["E 沒有搭配 Ctrl、Alt 或 Win，會擋到打字。「截圖」沒有套用。".into()],
+        );
+        let lines: Vec<_> = message.lines().collect();
+        assert_eq!(
+            lines,
+            [
+                "已匯入部分設定：",
+                "上傳設定沒有存成功。",
+                "這幾個快捷鍵沒套用，原因：",
+                "・E 沒有搭配 Ctrl、Alt 或 Win，會擋到打字。「截圖」沒有套用。",
+                "原本的設定已備份，可以按「還原匯入前的設定」改回來。",
+            ]
+        );
+        assert!(!import_message(&["語言沒有存成功。".into()], &[]).contains("快捷鍵沒套用"));
+    }
+
+    #[test]
     fn a_shortcut_with_nothing_to_fall_back_to_says_to_set_it_again() {
         let mut slots = FakeSlots::new(None, Some("F10"), &["PrintScreen"]);
         let problems = apply_shortcuts(&mut slots, &wanting(Some("PrintScreen"), Some("F10")));
@@ -563,14 +658,15 @@ mod tests {
     #[test]
     fn imported_shortcuts_that_block_typing_need_ctrl_alt_or_win() {
         for key in [
-            "KeyE", "Digit1", "Space", "Enter", "Backspace", "Tab", "ArrowUp", "Numpad1", "Comma", "F1", "F5", "F12",
-            "Escape", "MediaPlayPause", "shift+KeyE", "shift+F5", "shift+Digit1",
+            "KeyE", "Digit1", "Space", "Enter", "Backspace", "Tab", "ArrowUp", "Numpad1", "Comma",
+            "Escape", "MediaPlayPause", "shift+KeyE", "shift+Digit1", "shift+Space", "shift+Enter",
         ] {
             assert!(blocks_typing(shortcut_settings::parse(key).unwrap()), "{key}");
         }
+        // F1 to F12 never type text, decided 12/25 that they may be used alone
         for key in [
-            "PrintScreen", "Pause", "F13", "F18", "F24", "shift+PrintScreen", "control+KeyE", "alt+KeyE", "super+KeyE",
-            "control+shift+KeyA", "alt+F5", "super+Space",
+            "PrintScreen", "Pause", "F1", "F5", "F12", "shift+F5", "F13", "F18", "F24", "shift+PrintScreen",
+            "control+KeyE", "alt+KeyE", "super+KeyE", "control+shift+KeyA", "alt+F5", "super+Space",
         ] {
             assert!(!blocks_typing(shortcut_settings::parse(key).unwrap()), "{key}");
         }
