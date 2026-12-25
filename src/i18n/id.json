@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Tangkapan layar berubah setelah editor dibuka.",
   "Scrolling down automatically…": "Menggulir ke bawah otomatis…",
   "Auto scroll": "Gulir otomatis",
-  "It stops and saves by itself at the end.": "Berhenti dan menyimpan sendiri saat sampai di akhir.",
   "Move the mouse into the frame": "Pindahkan mouse ke dalam bingkai",
   "Scroll down slowly with the mouse wheel": "Gulir ke bawah perlahan dengan roda mouse",
   "Stitched %d parts · %d px tall": "%d bagian tersambung · tinggi %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Gulir otomatis tidak bisa menggerakkan halaman ini. Jika semuanya sudah muat di bingkai, simpan sebagai tangkapan layar biasa. Jika hanya sebagian jendela yang bisa digulir, letakkan mouse di sana dan gulir sendiri.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Gulir otomatis berhenti karena Ctrl, Shift, Alt, atau tombol Windows sedang ditekan. Gulir sendiri, atau nyalakan lagi Gulir otomatis.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Gulir otomatis berhenti karena jendela lain muncul di bawah mouse atau di depan. Gulir sendiri, atau nyalakan lagi Gulir otomatis.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows hanya menggulir jendela yang ada di depan, jadi Gulir otomatis tidak bisa menjangkau jendela ini. Gulir sendiri.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Gulir otomatis tidak bisa memindahkan mouse ke dalam bingkai. Gulir sendiri.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Batas panjang tercapai (%d px). Bagian di bawahnya belum ditangkap. Simpan area tertangkap atau batalkan.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Gulir otomatis berhenti setelah menggulir sangat lama tanpa sampai di akhir. Pilih “Selesai” untuk menyimpan yang sudah ditangkap, atau lanjutkan menggulir sendiri.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ sekali lagi untuk selesai · Esc untuk batal",
   "Press %@ again to finish · Cancel on the panel": "%@ sekali lagi untuk selesai · Batal di panel",
   "Choose Done on the panel · Esc to cancel": "Pilih “Selesai” di panel · Esc untuk batal",
-  "Finish or cancel on the panel": "Selesai atau batal di panel"
+  "Finish or cancel on the panel": "Selesai atau batal di panel",
+  "Trial": "Uji coba",
+  "It stops by itself at the end of the page.": "Berhenti sendiri saat sampai di akhir halaman.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows diatur untuk hanya menggulir jendela yang ada di depan, jadi Gulir otomatis tidak dipakai. Gulir sendiri.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Gulir otomatis berhenti di bagian yang tampaknya akhir halaman. Periksa pratinjau, lalu pilih “Selesai” untuk menyimpan, atau lanjutkan menggulir sendiri.",
+  "The current image in the frame is not available. Try again, or cancel.": "Gambar saat ini di dalam bingkai tidak tersedia. Coba lagi, atau batalkan.",
+  "Save as a normal screenshot": "Simpan sebagai tangkapan biasa"
 }

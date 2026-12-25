@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Ảnh chụp màn hình đã thay đổi sau khi mở trình chỉnh sửa.",
   "Scrolling down automatically…": "Đang tự cuộn xuống…",
   "Auto scroll": "Tự cuộn",
-  "It stops and saves by itself at the end.": "Đến cuối sẽ tự dừng và lưu.",
   "Move the mouse into the frame": "Đưa chuột vào trong khung",
   "Scroll down slowly with the mouse wheel": "Cuộn xuống chậm bằng con lăn chuột",
   "Stitched %d parts · %d px tall": "Đã ghép %d đoạn · cao %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Tự cuộn không cuộn được trang này. Nếu mọi thứ đã nằm gọn trong khung, hãy lưu thành ảnh chụp màn hình thường. Nếu chỉ một phần cửa sổ cuộn được, hãy đặt chuột ở đó và cuộn bằng tay.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Tự cuộn đã dừng vì Ctrl, Shift, Alt hoặc phím Windows đang được giữ. Hãy cuộn bằng tay hoặc bật lại Tự cuộn.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Tự cuộn đã dừng vì có cửa sổ khác nằm dưới chuột hoặc lên phía trước. Hãy cuộn bằng tay hoặc bật lại Tự cuộn.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows chỉ cuộn cửa sổ ở phía trước nên Tự cuộn không tới được cửa sổ này. Hãy cuộn bằng tay.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Tự cuộn không đưa được chuột vào trong khung. Hãy cuộn bằng tay.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Đã đạt giới hạn độ dài (%d px). Phần bên dưới chưa được chụp. Hãy lưu vùng đã chụp hoặc hủy.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Tự cuộn đã dừng vì cuộn rất lâu mà vẫn chưa tới cuối. Chọn “Xong” để lưu phần đã chụp, hoặc tiếp tục cuộn bằng tay.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "Nhấn %@ lần nữa để xong · Esc để hủy",
   "Press %@ again to finish · Cancel on the panel": "Nhấn %@ lần nữa để xong · Hủy ở bảng điều khiển",
   "Choose Done on the panel · Esc to cancel": "Chọn “Xong” ở bảng điều khiển · Esc để hủy",
-  "Finish or cancel on the panel": "Xong hoặc hủy ở bảng điều khiển"
+  "Finish or cancel on the panel": "Xong hoặc hủy ở bảng điều khiển",
+  "Trial": "Dùng thử",
+  "It stops by itself at the end of the page.": "Đến cuối trang sẽ tự dừng.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows đang đặt chỉ cuộn cửa sổ ở phía trước nên không dùng Tự cuộn. Hãy cuộn bằng tay.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Tự cuộn đã dừng ở chỗ có vẻ là cuối trang. Xem lại bản xem trước rồi chọn “Xong” để lưu, hoặc tiếp tục cuộn bằng tay.",
+  "The current image in the frame is not available. Try again, or cancel.": "Không lấy được hình hiện tại trong khung. Hãy thử lại hoặc hủy.",
+  "Save as a normal screenshot": "Lưu thành ảnh chụp thường"
 }

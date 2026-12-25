@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "ภาพหน้าจอเปลี่ยนไปหลังจากเปิดตัวแก้ไข",
   "Scrolling down automatically…": "กำลังเลื่อนลงอัตโนมัติ…",
   "Auto scroll": "เลื่อนอัตโนมัติ",
-  "It stops and saves by itself at the end.": "เมื่อถึงท้ายสุดจะหยุดและบันทึกให้เอง",
   "Move the mouse into the frame": "เลื่อนเมาส์เข้าไปในกรอบ",
   "Scroll down slowly with the mouse wheel": "ค่อยๆ เลื่อนลงด้วยล้อเมาส์",
   "Stitched %d parts · %d px tall": "ต่อแล้ว %d ส่วน · สูง %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "การเลื่อนอัตโนมัติเลื่อนหน้านี้ไม่ได้ หากทุกอย่างอยู่ในกรอบแล้ว ให้บันทึกเป็นภาพหน้าจอปกติ หากเลื่อนได้เพียงบางส่วนของหน้าต่าง ให้วางเมาส์ตรงนั้นแล้วเลื่อนเอง",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "การเลื่อนอัตโนมัติหยุดแล้วเพราะมีการกด Ctrl, Shift, Alt หรือปุ่ม Windows ค้างไว้ เลื่อนเอง หรือเปิดการเลื่อนอัตโนมัติอีกครั้ง",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "การเลื่อนอัตโนมัติหยุดแล้วเพราะมีหน้าต่างอื่นมาอยู่ใต้เมาส์หรือขึ้นมาอยู่ด้านหน้า เลื่อนเอง หรือเปิดการเลื่อนอัตโนมัติอีกครั้ง",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows เลื่อนเฉพาะหน้าต่างที่อยู่ด้านหน้า การเลื่อนอัตโนมัติจึงไปไม่ถึงหน้าต่างนี้ โปรดเลื่อนเอง",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "การเลื่อนอัตโนมัติย้ายเมาส์เข้าไปในกรอบไม่ได้ โปรดเลื่อนเอง",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "ถึงขีดจำกัดความยาวแล้ว (%d px) ส่วนที่อยู่ด้านล่างยังไม่ได้จับ บันทึกพื้นที่ที่จับได้ หรือยกเลิก",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "การเลื่อนอัตโนมัติหยุดแล้วเพราะเลื่อนไปนานมากแต่ยังไม่ถึงท้ายสุด เลือก “เสร็จสิ้น” เพื่อบันทึกส่วนที่จับได้ หรือเลื่อนต่อเอง",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "กด %@ อีกครั้งเพื่อเสร็จสิ้น · Esc เพื่อยกเลิก",
   "Press %@ again to finish · Cancel on the panel": "กด %@ อีกครั้งเพื่อเสร็จสิ้น · ยกเลิกที่แผงควบคุม",
   "Choose Done on the panel · Esc to cancel": "เลือก “เสร็จสิ้น” ที่แผงควบคุม · Esc เพื่อยกเลิก",
-  "Finish or cancel on the panel": "เสร็จสิ้นหรือยกเลิกที่แผงควบคุม"
+  "Finish or cancel on the panel": "เสร็จสิ้นหรือยกเลิกที่แผงควบคุม",
+  "Trial": "ทดลองใช้",
+  "It stops by itself at the end of the page.": "เมื่อถึงท้ายหน้าจะหยุดเอง",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows ตั้งค่าให้เลื่อนเฉพาะหน้าต่างที่อยู่ด้านหน้า จึงไม่ใช้การเลื่อนอัตโนมัติ โปรดเลื่อนเอง",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "การเลื่อนอัตโนมัติหยุดตรงที่ดูเหมือนเป็นท้ายหน้า ตรวจดูตัวอย่างก่อน แล้วเลือก “เสร็จสิ้น” เพื่อบันทึก หรือเลื่อนต่อเอง",
+  "The current image in the frame is not available. Try again, or cancel.": "ไม่สามารถรับภาพปัจจุบันในกรอบได้ ลองอีกครั้ง หรือยกเลิก",
+  "Save as a normal screenshot": "บันทึกเป็นภาพหน้าจอปกติ"
 }

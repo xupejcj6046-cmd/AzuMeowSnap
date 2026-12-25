@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Знімок екрана змінився після відкриття редактора.",
   "Scrolling down automatically…": "Автоматичне прокручування вниз…",
   "Auto scroll": "Автопрокручування",
-  "It stops and saves by itself at the end.": "Наприкінці воно зупиниться й збереже знімок саме.",
   "Move the mouse into the frame": "Наведіть мишу на рамку",
   "Scroll down slowly with the mouse wheel": "Повільно прокручуйте вниз коліщатком миші",
   "Stitched %d parts · %d px tall": "Склеєно частин: %d · висота %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Автопрокручування не змогло зрушити цю сторінку. Якщо все вже вміщується в рамку, збережіть як звичайний знімок екрана. Якщо прокручується лише частина вікна, наведіть на неї мишу й прокручуйте вручну.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Автопрокручування зупинено: було натиснуто Ctrl, Shift, Alt або клавішу Windows. Прокручуйте вручну або знову ввімкніть автопрокручування.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Автопрокручування зупинено: під мишею чи на передньому плані з’явилося інше вікно. Прокручуйте вручну або знову ввімкніть автопрокручування.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows прокручує лише вікно на передньому плані, тож автопрокручування не дістає до цього вікна. Прокручуйте вручну.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Автопрокручуванню не вдалося перемістити мишу в рамку. Прокручуйте вручну.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Досягнуто ліміту довжини (%d px). Нижню частину не захоплено. Збережіть захоплену область або скасуйте.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Автопрокручування зупинено: дуже довге прокручування так і не дійшло до кінця. Виберіть «Готово», щоб зберегти захоплене, або прокручуйте далі вручну.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ ще раз — завершити · Esc — скасувати",
   "Press %@ again to finish · Cancel on the panel": "%@ ще раз — завершити · Скасувати на панелі",
   "Choose Done on the panel · Esc to cancel": "Виберіть «Готово» на панелі · Esc — скасувати",
-  "Finish or cancel on the panel": "Завершити або скасувати на панелі"
+  "Finish or cancel on the panel": "Завершити або скасувати на панелі",
+  "Trial": "Тест",
+  "It stops by itself at the end of the page.": "Наприкінці сторінки воно зупиниться саме.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows налаштовано прокручувати лише вікно на передньому плані, тож автопрокручування не використовується. Прокручуйте вручну.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Автопрокручування зупинилося там, де сторінка, схоже, закінчується. Перегляньте попередній перегляд і виберіть «Готово», щоб зберегти, або прокручуйте далі вручну.",
+  "The current image in the frame is not available. Try again, or cancel.": "Поточне зображення в рамці недоступне. Спробуйте ще раз або скасуйте.",
+  "Save as a normal screenshot": "Зберегти як звичайний знімок"
 }

@@ -80,6 +80,16 @@
   cursor: default;
 }
 
+/* 12/26：自動捲動先標成試用、預設關。 */
+.kiri-scroll-capture__trial {
+  padding: 0 5px;
+  border: 1px solid var(--kiri-surface-border);
+  border-radius: var(--kiri-radius-badge, 6px);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--kiri-secondary-label);
+}
+
 .kiri-scroll-capture__guide {
   flex: none;
   font-size: 11px;

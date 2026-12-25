@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "La captura de pantalla cambió después de abrir el editor.",
   "Scrolling down automatically…": "Desplazando hacia abajo automáticamente…",
   "Auto scroll": "Desplazamiento automático",
-  "It stops and saves by itself at the end.": "Al llegar al final se detiene y guarda por sí solo.",
   "Move the mouse into the frame": "Mueve el ratón dentro del marco",
   "Scroll down slowly with the mouse wheel": "Desplázate despacio hacia abajo con la rueda del ratón",
   "Stitched %d parts · %d px tall": "Tramos unidos: %d · Alto: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "El desplazamiento automático no pudo mover esta página. Si todo ya cabe en el marco, guárdalo como una captura normal. Si solo se desplaza una parte de la ventana, pon el ratón allí y desplázate a mano.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "El desplazamiento automático se detuvo porque Ctrl, Mayús, Alt o la tecla Windows estaba pulsada. Desplázate a mano o vuelve a activarlo.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "El desplazamiento automático se detuvo porque otra ventana quedó bajo el ratón o pasó al frente. Desplázate a mano o vuelve a activarlo.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows solo desplaza la ventana que está al frente, así que el desplazamiento automático no llega a esta. Desplázate a mano.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "El desplazamiento automático no pudo mover el ratón dentro del marco. Desplázate a mano.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Se alcanzó el límite de longitud (%d px). La parte de abajo no se capturó. Guarda el área capturada o cancela.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "El desplazamiento automático se detuvo tras un desplazamiento muy largo sin llegar al final. Elige “Listo” para guardar lo capturado o sigue desplazándote a mano.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ otra vez para terminar · Esc para cancelar",
   "Press %@ again to finish · Cancel on the panel": "%@ otra vez para terminar · Cancelar en el panel",
   "Choose Done on the panel · Esc to cancel": "Elige “Listo” en el panel · Esc para cancelar",
-  "Finish or cancel on the panel": "Terminar o cancelar en el panel"
+  "Finish or cancel on the panel": "Terminar o cancelar en el panel",
+  "Trial": "Prueba",
+  "It stops by itself at the end of the page.": "Se detiene solo al llegar al final de la página.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows está configurado para desplazar solo la ventana que está al frente, así que no se usa el desplazamiento automático. Desplázate a mano.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "El desplazamiento automático se detuvo donde parece que termina la página. Revisa la vista previa y elige “Listo” para guardar, o sigue desplazándote a mano.",
+  "The current image in the frame is not available. Try again, or cancel.": "No se puede obtener la imagen actual del marco. Inténtalo de nuevo o cancela.",
+  "Save as a normal screenshot": "Guardar como captura normal"
 }

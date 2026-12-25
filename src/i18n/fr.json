@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "La capture d’écran a changé après l’ouverture de l’éditeur.",
   "Scrolling down automatically…": "Défilement automatique vers le bas…",
   "Auto scroll": "Défilement automatique",
-  "It stops and saves by itself at the end.": "Il s’arrête et enregistre tout seul à la fin.",
   "Move the mouse into the frame": "Placez la souris dans le cadre",
   "Scroll down slowly with the mouse wheel": "Faites défiler lentement vers le bas avec la molette",
   "Stitched %d parts · %d px tall": "Parties assemblées : %d · Hauteur : %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Le défilement automatique n’a pas pu faire bouger cette page. Si tout tient déjà dans le cadre, enregistrez-le comme une capture d’écran normale. Si seule une partie de la fenêtre défile, placez-y la souris et faites défiler à la main.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Le défilement automatique s’est arrêté car Ctrl, Maj, Alt ou la touche Windows était enfoncée. Faites défiler à la main ou réactivez-le.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Le défilement automatique s’est arrêté car une autre fenêtre est passée sous la souris ou au premier plan. Faites défiler à la main ou réactivez-le.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows ne fait défiler que la fenêtre au premier plan : le défilement automatique ne peut pas atteindre celle-ci. Faites défiler à la main.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Le défilement automatique n’a pas pu placer la souris dans le cadre. Faites défiler à la main.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Limite de longueur atteinte (%d px). La partie en dessous n’a pas été capturée. Enregistrez la zone capturée ou annulez.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Le défilement automatique s’est arrêté après un très long défilement sans atteindre la fin. Choisissez « Terminé » pour enregistrer ce qui a été capturé, ou continuez à la main.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ de nouveau pour terminer · Échap pour annuler",
   "Press %@ again to finish · Cancel on the panel": "%@ de nouveau pour terminer · Annuler dans le panneau",
   "Choose Done on the panel · Esc to cancel": "Choisissez « Terminé » dans le panneau · Échap pour annuler",
-  "Finish or cancel on the panel": "Terminer ou annuler dans le panneau"
+  "Finish or cancel on the panel": "Terminer ou annuler dans le panneau",
+  "Trial": "Essai",
+  "It stops by itself at the end of the page.": "Il s’arrête tout seul en bas de la page.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows est réglé pour ne faire défiler que la fenêtre au premier plan : le défilement automatique n’est donc pas utilisé. Faites défiler à la main.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Le défilement automatique s’est arrêté là où la page semble se terminer. Vérifiez l’aperçu, puis choisissez « Terminé » pour enregistrer, ou continuez à la main.",
+  "The current image in the frame is not available. Try again, or cancel.": "L’image actuelle du cadre n’est pas disponible. Réessayez ou annulez.",
+  "Save as a normal screenshot": "Enregistrer comme capture normale"
 }

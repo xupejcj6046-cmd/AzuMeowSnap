@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Düzenleyici açıldıktan sonra ekran görüntüsü değişti.",
   "Scrolling down automatically…": "Otomatik olarak aşağı kaydırılıyor…",
   "Auto scroll": "Otomatik kaydırma",
-  "It stops and saves by itself at the end.": "Sona gelince kendiliğinden durur ve kaydeder.",
   "Move the mouse into the frame": "Fareyi çerçevenin içine getirin",
   "Scroll down slowly with the mouse wheel": "Fare tekerleğiyle yavaşça aşağı kaydırın",
   "Stitched %d parts · %d px tall": "%d parça birleştirildi · %d px yükseklik",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Otomatik kaydırma bu sayfayı hareket ettiremedi. Her şey zaten çerçeveye sığıyorsa normal ekran görüntüsü olarak kaydedin. Pencerenin yalnızca bir kısmı kayıyorsa fareyi oraya getirip elle kaydırın.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Ctrl, Shift, Alt veya Windows tuşu basılı olduğu için otomatik kaydırma durdu. Elle kaydırın veya otomatik kaydırmayı yeniden açın.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Farenin altına veya öne başka bir pencere geldiği için otomatik kaydırma durdu. Elle kaydırın veya otomatik kaydırmayı yeniden açın.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows yalnızca öndeki pencereyi kaydırıyor; bu yüzden otomatik kaydırma bu pencereye ulaşamıyor. Elle kaydırın.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Otomatik kaydırma fareyi çerçevenin içine taşıyamadı. Elle kaydırın.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Uzunluk sınırına ulaşıldı (%d px). Alttaki kısım yakalanmadı. Yakalanan alanı kaydedin veya iptal edin.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Çok uzun kaydırmaya rağmen sona ulaşılamadığı için otomatik kaydırma durdu. Yakalananı kaydetmek için “Bitti”yi seçin veya elle kaydırmaya devam edin.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "Bitirmek için yeniden %@ · İptal için Esc",
   "Press %@ again to finish · Cancel on the panel": "Bitirmek için yeniden %@ · İptal panelde",
   "Choose Done on the panel · Esc to cancel": "Paneldeki “Bitti”yi seçin · İptal için Esc",
-  "Finish or cancel on the panel": "Bitirmek ve iptal panelde"
+  "Finish or cancel on the panel": "Bitirmek ve iptal panelde",
+  "Trial": "Deneme",
+  "It stops by itself at the end of the page.": "Sayfanın sonuna gelince kendiliğinden durur.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows yalnızca öndeki pencereyi kaydıracak şekilde ayarlı; bu yüzden otomatik kaydırma kullanılmıyor. Elle kaydırın.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Otomatik kaydırma, sayfanın sonu gibi görünen yerde durdu. Önizlemeyi kontrol edin, ardından kaydetmek için “Bitti”yi seçin veya elle kaydırmaya devam edin.",
+  "The current image in the frame is not available. Try again, or cancel.": "Çerçevedeki güncel görüntü alınamıyor. Yeniden deneyin veya iptal edin.",
+  "Save as a normal screenshot": "Normal ekran görüntüsü olarak kaydet"
 }

@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "エディタを開いた後にスクリーンショットが変更されました。",
   "Scrolling down automatically…": "自動で下へスクロールしています…",
   "Auto scroll": "自動スクロール",
-  "It stops and saves by itself at the end.": "最後まで来ると自動で止まって保存します。",
   "Move the mouse into the frame": "マウスを枠の中に移動",
   "Scroll down slowly with the mouse wheel": "マウスホイールでゆっくり下へスクロール",
   "Stitched %d parts · %d px tall": "%d 区間をつなぎました・高さ %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "自動スクロールではこのページを動かせませんでした。全体がもう枠に収まっているなら、通常のスクリーンショットとして保存できます。ウィンドウの一部だけがスクロールする場合は、そこにマウスを置いて手動でスクロールしてください。",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Ctrl、Shift、Alt または Windows キーが押されていたため自動スクロールを止めました。手動でスクロールするか、自動スクロールをもう一度オンにしてください。",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "別のウィンドウがマウスの下に来たか前面に出たため、自動スクロールを止めました。手動でスクロールするか、自動スクロールをもう一度オンにしてください。",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows が前面のウィンドウだけをスクロールする設定のため、自動スクロールはこのウィンドウに届きません。手動でスクロールしてください。",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "自動スクロールでマウスを枠の中に移動できませんでした。手動でスクロールしてください。",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "長さの上限（%d px）に達しました。この下は撮影されていません。撮影済み範囲を保存するか、キャンセルしてください。",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "かなり長くスクロールしても最後に届かないため、自動スクロールを止めました。「完了」で撮影済みの部分を保存するか、手動でスクロールを続けてください。",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ をもう一度押して完了・Esc でキャンセル",
   "Press %@ again to finish · Cancel on the panel": "%@ をもう一度押して完了・キャンセルはパネルの「キャンセル」で",
   "Choose Done on the panel · Esc to cancel": "パネルの「完了」で終了・Esc でキャンセル",
-  "Finish or cancel on the panel": "完了とキャンセルはパネルで"
+  "Finish or cancel on the panel": "完了とキャンセルはパネルで",
+  "Trial": "試用",
+  "It stops by itself at the end of the page.": "ページの最後まで来ると自動で止まります。",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows が前面のウィンドウだけをスクロールする設定のため、自動スクロールは使いません。手動でスクロールしてください。",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "ページの最後らしい所で自動スクロールを止めました。プレビューを確認して「完了」で保存するか、手動でスクロールを続けてください。",
+  "The current image in the frame is not available. Try again, or cancel.": "枠内の今の画面を取得できません。もう一度試すか、キャンセルしてください。",
+  "Save as a normal screenshot": "通常のスクリーンショットとして保存"
 }

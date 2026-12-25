@@ -1389,7 +1389,8 @@ pub(crate) fn save_preference_at(
     Ok(())
 }
 
-/// 捲動截圖預設由喵截自己往下捲（12/25 接手 ShareX 的用法）。
+/// 捲動截圖的「自動捲動」選擇。12/26 第二次審查後改成試用、預設關閉：
+/// 使用者自己打開過才會記成開。
 pub fn scroll_auto_path(app: &AppHandle) -> PathBuf {
     app.path()
         .app_config_dir()
@@ -1397,13 +1398,17 @@ pub fn scroll_auto_path(app: &AppHandle) -> PathBuf {
         .join("azu-scroll-auto.json")
 }
 
-/// No file yet (first use) keeps the default, automatic like ShareX. A file
-/// that cannot be read or holds anything but `true` starts by hand: a choice
-/// to turn it off must never be lost to a broken file (12/26 review).
+/// Automatic scrolling is a trial (12/26 second review): it starts by hand
+/// unless the user turned it on and that choice was saved. No file yet, a
+/// file that cannot be read, or anything but `true` all start by hand.
 pub fn load_scroll_auto(app: &AppHandle) -> bool {
-    match std::fs::read(scroll_auto_path(app)) {
-        Ok(data) => parse_scroll_auto(Some(&data)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => parse_scroll_auto(None),
+    load_scroll_auto_at(&scroll_auto_path(app))
+}
+
+pub(crate) fn load_scroll_auto_at(path: &std::path::Path) -> bool {
+    match std::fs::read(path) {
+        Ok(data) => parse_scroll_auto(&data),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => {
             log::warn!("[scroll] could not read the automatic scrolling choice: {error}");
             false
@@ -1411,8 +1416,8 @@ pub fn load_scroll_auto(app: &AppHandle) -> bool {
     }
 }
 
-pub(crate) fn parse_scroll_auto(data: Option<&[u8]>) -> bool {
-    data.is_none_or(|data| serde_json::from_slice::<bool>(data).unwrap_or(false))
+pub(crate) fn parse_scroll_auto(data: &[u8]) -> bool {
+    serde_json::from_slice::<bool>(data).unwrap_or(false)
 }
 
 pub fn save_scroll_auto(app: &AppHandle, on: bool) -> std::io::Result<()> {
@@ -1422,14 +1427,28 @@ pub fn save_scroll_auto(app: &AppHandle, on: bool) -> std::io::Result<()> {
 #[cfg(test)]
 mod scroll_auto_tests {
     #[test]
-    fn automatic_scrolling_is_on_at_first_use_and_off_when_the_choice_is_unclear() {
+    fn automatic_scrolling_is_a_trial_off_at_first_use_and_off_when_the_choice_is_unclear() {
         use super::parse_scroll_auto as parse;
-        assert!(parse(None), "no file yet: automatic, like ShareX");
-        assert!(parse(Some(b"true")));
-        assert!(!parse(Some(b"false")));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("azu-scroll-auto.json");
+        assert!(!super::load_scroll_auto_at(&path), "no file yet: by hand (trial, 12/26)");
+        assert!(parse(b"true"));
+        assert!(!parse(b"false"));
         for broken in [&b""[..], b"0", b"\"false\"", b"null", b"{}", b"\xff"] {
-            assert!(!parse(Some(broken)), "{broken:?}");
+            assert!(!parse(broken), "{broken:?}");
         }
+        std::fs::write(&path, b"\xff").unwrap();
+        assert!(!super::load_scroll_auto_at(&path), "a broken file starts by hand");
+    }
+
+    #[test]
+    fn a_saved_choice_to_turn_automatic_scrolling_on_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("azu-scroll-auto.json");
+        super::save_preference_at(&path, &true).unwrap();
+        assert!(super::load_scroll_auto_at(&path), "turned on before: stays on");
+        super::save_preference_at(&path, &false).unwrap();
+        assert!(!super::load_scroll_auto_at(&path));
     }
 }
 

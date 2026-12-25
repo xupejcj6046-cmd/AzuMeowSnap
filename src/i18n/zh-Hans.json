@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "编辑器打开后，这张截图发生了变化。",
   "Scrolling down automatically…": "正在自动向下滚动…",
   "Auto scroll": "自动滚动",
-  "It stops and saves by itself at the end.": "滚到底会自动停下并保存。",
   "Move the mouse into the frame": "把鼠标移到框内",
   "Scroll down slowly with the mouse wheel": "用滚轮慢慢向下滚动",
   "Stitched %d parts · %d px tall": "已拼接 %d 段 · 长度 %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "自动滚动滚不动这一页。如果整页都已经在框内，就保存为普通截图；如果窗口只有一部分能滚动，请把鼠标移到那里手动滚动。",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "你按住了 Ctrl、Shift、Alt 或 Windows 键，自动滚动已暂停。可以手动滚动，或重新打开“自动滚动”。",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "有其他窗口出现在鼠标下方或切到了最前面，自动滚动已暂停。可以手动滚动，或重新打开“自动滚动”。",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows 设置为只滚动最前面的窗口，自动滚动无法滚动这个窗口。请手动用滚轮滚动。",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "自动滚动无法把鼠标移到框内。请手动用滚轮滚动。",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "已达到长度上限（%d px），下面的内容没有截到。可以保存已截区域，或取消。",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "滚了很久还没到底，自动滚动已暂停。按“完成”保存已截到的部分，或手动继续滚动。",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "再按一次 %@ 完成 · Esc 取消",
   "Press %@ again to finish · Cancel on the panel": "再按一次 %@ 完成 · 取消请点面板上的“取消”",
   "Choose Done on the panel · Esc to cancel": "点面板上的“完成”结束 · Esc 取消",
-  "Finish or cancel on the panel": "完成或取消请点面板上的按钮"
+  "Finish or cancel on the panel": "完成或取消请点面板上的按钮",
+  "Trial": "试用",
+  "It stops by itself at the end of the page.": "滚到页面底部会自动停下。",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows 设置为只滚动最前面的窗口，所以这次不使用自动滚动。请手动用滚轮滚动。",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "自动滚动停在了看起来像页面底部的位置。先看一下预览，没问题就按“完成”保存，或手动继续滚动。",
+  "The current image in the frame is not available. Try again, or cancel.": "获取不到框内当前的画面。请重试，或点击取消。",
+  "Save as a normal screenshot": "保存为普通截图"
 }

@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Zrzut ekranu zmienił się po otwarciu edytora.",
   "Scrolling down automatically…": "Automatyczne przewijanie w dół…",
   "Auto scroll": "Automatyczne przewijanie",
-  "It stops and saves by itself at the end.": "Na końcu samo się zatrzyma i zapisze.",
   "Move the mouse into the frame": "Przesuń mysz do ramki",
   "Scroll down slowly with the mouse wheel": "Powoli przewijaj w dół kółkiem myszy",
   "Stitched %d parts · %d px tall": "Połączono fragmenty: %d · wysokość %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Automatyczne przewijanie nie poruszyło tej strony. Jeśli wszystko już mieści się w ramce, zapisz to jako zwykły zrzut ekranu. Jeśli przewija się tylko część okna, ustaw tam mysz i przewijaj ręcznie.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Automatyczne przewijanie zatrzymało się, bo był wciśnięty Ctrl, Shift, Alt lub klawisz Windows. Przewijaj ręcznie albo włącz je ponownie.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Automatyczne przewijanie zatrzymało się, bo pod myszą lub na wierzchu pojawiło się inne okno. Przewijaj ręcznie albo włącz je ponownie.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows przewija tylko okno na wierzchu, więc automatyczne przewijanie nie dosięga tego okna. Przewijaj ręcznie.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Automatyczne przewijanie nie mogło przenieść myszy do ramki. Przewijaj ręcznie.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Osiągnięto limit długości (%d px). Część poniżej nie została przechwycona. Zapisz przechwycony obszar albo anuluj.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Automatyczne przewijanie zatrzymało się po bardzo długim przewijaniu bez dotarcia do końca. Wybierz „Gotowe”, aby zapisać to, co przechwycono, albo przewijaj dalej ręcznie.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ ponownie – zakończ · Esc – anuluj",
   "Press %@ again to finish · Cancel on the panel": "%@ ponownie – zakończ · Anuluj w panelu",
   "Choose Done on the panel · Esc to cancel": "Wybierz „Gotowe” w panelu · Esc – anuluj",
-  "Finish or cancel on the panel": "Zakończ lub anuluj w panelu"
+  "Finish or cancel on the panel": "Zakończ lub anuluj w panelu",
+  "Trial": "Test",
+  "It stops by itself at the end of the page.": "Na końcu strony samo się zatrzyma.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows przewija tylko okno na wierzchu, więc automatyczne przewijanie nie jest używane. Przewijaj ręcznie.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Automatyczne przewijanie zatrzymało się tam, gdzie strona wydaje się kończyć. Sprawdź podgląd, a potem wybierz „Gotowe”, aby zapisać, albo przewijaj dalej ręcznie.",
+  "The current image in the frame is not available. Try again, or cancel.": "Bieżący obraz w ramce jest niedostępny. Spróbuj ponownie lub anuluj.",
+  "Save as a normal screenshot": "Zapisz jako zwykły zrzut"
 }

@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "The screenshot changed after the editor opened.",
   "Scrolling down automatically…": "Scrolling down automatically…",
   "Auto scroll": "Auto scroll",
-  "It stops and saves by itself at the end.": "It stops and saves by itself at the end.",
   "Move the mouse into the frame": "Move the mouse into the frame",
   "Scroll down slowly with the mouse wheel": "Scroll down slowly with the mouse wheel",
   "Stitched %d parts · %d px tall": "Parts stitched: %d · Height: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Auto scroll could not move the mouse into the frame. Scroll by hand.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "Press %@ again to finish · Esc to cancel",
   "Press %@ again to finish · Cancel on the panel": "Press %@ again to finish · Cancel on the panel",
   "Choose Done on the panel · Esc to cancel": "Choose Done on the panel · Esc to cancel",
-  "Finish or cancel on the panel": "Finish or cancel on the panel"
+  "Finish or cancel on the panel": "Finish or cancel on the panel",
+  "Trial": "Trial",
+  "It stops by itself at the end of the page.": "It stops by itself at the end of the page.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.",
+  "The current image in the frame is not available. Try again, or cancel.": "The current image in the frame is not available. Try again, or cancel.",
+  "Save as a normal screenshot": "Save as a normal screenshot"
 }

@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Снимок экрана изменился после открытия редактора.",
   "Scrolling down automatically…": "Автоматическая прокрутка вниз…",
   "Auto scroll": "Автопрокрутка",
-  "It stops and saves by itself at the end.": "В конце она остановится и сохранит снимок сама.",
   "Move the mouse into the frame": "Наведите мышь на рамку",
   "Scroll down slowly with the mouse wheel": "Медленно прокручивайте вниз колесом мыши",
   "Stitched %d parts · %d px tall": "Склеено частей: %d · высота %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Автопрокрутка не смогла сдвинуть эту страницу. Если всё уже помещается в рамку, сохраните как обычный снимок. Если прокручивается только часть окна, наведите на неё мышь и прокручивайте вручную.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Автопрокрутка остановлена: были нажаты Ctrl, Shift, Alt или клавиша Windows. Прокручивайте вручную или снова включите автопрокрутку.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Автопрокрутка остановлена: под мышью или на переднем плане оказалось другое окно. Прокручивайте вручную или снова включите автопрокрутку.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows прокручивает только окно на переднем плане, поэтому автопрокрутка не может достать до этого окна. Прокручивайте вручную.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Автопрокрутке не удалось переместить мышь в рамку. Прокручивайте вручную.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Достигнут предел длины (%d px). Ниже ничего не захвачено. Сохраните захваченную область или отмените.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Автопрокрутка остановлена: очень долгая прокрутка так и не дошла до конца. Выберите «Готово», чтобы сохранить захваченное, или продолжайте вручную.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ ещё раз — завершить · Esc — отменить",
   "Press %@ again to finish · Cancel on the panel": "%@ ещё раз — завершить · Отмена на панели",
   "Choose Done on the panel · Esc to cancel": "Выберите «Готово» на панели · Esc — отменить",
-  "Finish or cancel on the panel": "Завершить или отменить на панели"
+  "Finish or cancel on the panel": "Завершить или отменить на панели",
+  "Trial": "Тест",
+  "It stops by itself at the end of the page.": "В конце страницы она остановится сама.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "В Windows включена прокрутка только окна на переднем плане, поэтому автопрокрутка не используется. Прокручивайте вручную.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Автопрокрутка остановилась там, где страница, похоже, заканчивается. Проверьте предпросмотр и выберите «Готово», чтобы сохранить, или продолжайте вручную.",
+  "The current image in the frame is not available. Try again, or cancel.": "Текущее изображение в рамке недоступно. Попробуйте ещё раз или отмените.",
+  "Save as a normal screenshot": "Сохранить как обычный снимок"
 }

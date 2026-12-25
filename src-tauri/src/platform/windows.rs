@@ -62,18 +62,26 @@ pub(crate) fn set_cursor_position(x: i32, y: i32) -> bool {
     unsafe { SetCursorPos(x, y) }.is_ok()
 }
 
-/// The top-level window that mouse input at this point reaches, and whether
-/// it is one of 喵截's own. A click-through window of ours (the region guide)
-/// is skipped the way input skips it, so the window below it is returned.
-pub(crate) fn root_window_at(x: i32, y: i32) -> Option<(isize, bool)> {
+/// The native handle of one of 喵截's own windows. Asks the UI thread, so
+/// never call it while holding a lock the UI thread may wait for.
+pub(crate) fn window_handle(window: &tauri::WebviewWindow) -> Option<isize> {
+    window.hwnd().ok().map(|hwnd| hwnd.0 as isize)
+}
+
+/// The top-level window that mouse input at this point reaches, and the
+/// process that owns it. Only `skip`, the click-through region guide, is
+/// passed over the way input passes over it; any other window of 喵截's own is
+/// returned as it is, so the caller refuses it (12/26 second review).
+pub(crate) fn root_window_at(x: i32, y: i32, skip: Option<isize>) -> Option<(isize, u32)> {
     use windows::Win32::Foundation::{POINT, RECT};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetWindow, GetWindowLongPtrW, GetWindowRect, WindowFromPoint, GA_ROOT,
         GWL_EXSTYLE, GW_HWNDNEXT, WS_EX_TRANSPARENT,
     };
-    let own = unsafe { GetCurrentProcessId() };
+    // An unusual z-order must not keep the wheel check busy: give up and
+    // let the caller switch to scrolling by hand.
+    const MAX_BELOW: usize = 256;
     let owner = |hwnd: HWND| {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
@@ -87,11 +95,14 @@ pub(crate) fn root_window_at(x: i32, y: i32) -> Option<(isize, bool)> {
     }
     let root = unsafe { GetAncestor(hit, GA_ROOT) };
     let mut root = if root.is_invalid() { hit } else { root };
-    if owner(root) == own && click_through(root) {
+    if skip.is_some_and(|skip| skip == root.0 as isize) {
         // Walk down the z-order like input does past a click-through window.
         let mut next = root;
         root = HWND::default();
-        while let Ok(below) = unsafe { GetWindow(next, GW_HWNDNEXT) } {
+        for _ in 0..MAX_BELOW {
+            let Ok(below) = (unsafe { GetWindow(next, GW_HWNDNEXT) }) else {
+                break;
+            };
             if below.is_invalid() {
                 break;
             }
@@ -110,6 +121,7 @@ pub(crate) fn root_window_at(x: i32, y: i32) -> Option<(isize, bool)> {
                 .is_ok_and(|()| cloaked != 0);
             if hidden
                 || click_through(below)
+                || skip == Some(below.0 as isize)
                 || unsafe { GetWindowRect(below, &mut rect) }.is_err()
                 || !(rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom)
             {
@@ -122,7 +134,7 @@ pub(crate) fn root_window_at(x: i32, y: i32) -> Option<(isize, bool)> {
             return None;
         }
     }
-    Some((root.0 as isize, owner(root) == own))
+    Some((root.0 as isize, owner(root)))
 }
 
 pub(crate) fn foreground_window() -> isize {
@@ -136,10 +148,10 @@ pub(crate) fn modifier_keys_held() -> bool {
     held.control || held.alt || held.shift || held.meta
 }
 
-/// True when Windows sends the wheel to the window under the mouse
-/// ("Scroll inactive windows when I hover over them"). Otherwise it goes to
-/// the window in front; an unreadable setting is treated the same way.
-pub(crate) fn wheel_follows_mouse() -> bool {
+/// Some(true) when Windows sends the wheel to the window under the mouse
+/// ("Scroll inactive windows when I hover over them"), Some(false) when it
+/// goes to the window in front, None when the setting cannot be read.
+pub(crate) fn wheel_follows_mouse() -> Option<bool> {
     use windows::Win32::UI::WindowsAndMessaging::{
         SystemParametersInfoW, MOUSEWHEEL_ROUTING_MOUSE_POS, SPI_GETMOUSEWHEELROUTING,
         SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -153,7 +165,7 @@ pub(crate) fn wheel_follows_mouse() -> bool {
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         )
     };
-    read.is_ok() && routing == MOUSEWHEEL_ROUTING_MOUSE_POS
+    read.is_ok().then_some(routing == MOUSEWHEEL_ROUTING_MOUSE_POS)
 }
 
 /// One wheel notch per input, so applications that handle a single

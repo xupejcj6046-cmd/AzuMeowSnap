@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Lo screenshot è cambiato dopo l'apertura dell'editor.",
   "Scrolling down automatically…": "Scorrimento automatico verso il basso…",
   "Auto scroll": "Scorrimento automatico",
-  "It stops and saves by itself at the end.": "Alla fine si ferma e salva da solo.",
   "Move the mouse into the frame": "Porta il mouse dentro la cornice",
   "Scroll down slowly with the mouse wheel": "Scorri lentamente verso il basso con la rotellina",
   "Stitched %d parts · %d px tall": "Parti unite: %d · Altezza: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Lo scorrimento automatico non è riuscito a muovere questa pagina. Se è già tutto nella cornice, salvalo come screenshot normale. Se scorre solo una parte della finestra, porta lì il mouse e scorri a mano.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Lo scorrimento automatico si è fermato perché era premuto Ctrl, Maiusc, Alt o il tasto Windows. Scorri a mano o riattivalo.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Lo scorrimento automatico si è fermato perché un’altra finestra è finita sotto il mouse o in primo piano. Scorri a mano o riattivalo.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows scorre solo la finestra in primo piano, quindi lo scorrimento automatico non arriva a questa. Scorri a mano.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Lo scorrimento automatico non è riuscito a portare il mouse dentro la cornice. Scorri a mano.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Raggiunto il limite di lunghezza (%d px). La parte sotto non è stata acquisita. Salva l’area acquisita o annulla.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Lo scorrimento automatico si è fermato dopo uno scorrimento molto lungo senza arrivare alla fine. Scegli “Fine” per salvare ciò che è stato acquisito, o continua a scorrere a mano.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ di nuovo per finire · Esc per annullare",
   "Press %@ again to finish · Cancel on the panel": "%@ di nuovo per finire · Annulla nel pannello",
   "Choose Done on the panel · Esc to cancel": "Scegli “Fine” nel pannello · Esc per annullare",
-  "Finish or cancel on the panel": "Finisci o annulla nel pannello"
+  "Finish or cancel on the panel": "Finisci o annulla nel pannello",
+  "Trial": "Prova",
+  "It stops by itself at the end of the page.": "Si ferma da solo alla fine della pagina.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows è impostato per scorrere solo la finestra in primo piano, quindi lo scorrimento automatico non viene usato. Scorri a mano.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Lo scorrimento automatico si è fermato dove la pagina sembra finire. Controlla l'anteprima, poi scegli “Fine” per salvare, o continua a scorrere a mano.",
+  "The current image in the frame is not available. Try again, or cancel.": "L'immagine attuale nel riquadro non è disponibile. Riprova o annulla.",
+  "Save as a normal screenshot": "Salva come screenshot normale"
 }

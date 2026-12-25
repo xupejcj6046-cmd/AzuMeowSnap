@@ -38,8 +38,14 @@ const AUTO_LOST: &str =
 // 12/26 審查：滾輪只能送到使用者選的那個視窗，其餘情況一律停下改手動。
 const AUTO_KEY_HELD: &str = "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.";
 const AUTO_WINDOW_CHANGED: &str = "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.";
-const AUTO_NOT_IN_FRONT: &str =
-    "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.";
+// 12/26 決策：Windows「捲動非使用中的視窗」關掉（或讀不到）時一律手動。
+const AUTO_ROUTING_OFF: &str =
+    "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.";
+// 12/26 第二次審查：看起來到底了、卻沒有新畫面能證明時，不自動存。
+const AUTO_END_UNCONFIRMED: &str = "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.";
+// 「存成一般截圖」存框裡目前那一張；拿不到就照實講。
+const SINGLE_UNAVAILABLE: &str =
+    "The current image in the frame is not available. Try again, or cancel.";
 const AUTO_CURSOR_FAILED: &str =
     "Auto scroll could not move the mouse into the frame. Scroll by hand.";
 // 12/26 審查：到長度上限不再默默存成截斷的圖；面板把 %d 換成目前的高度。
@@ -57,7 +63,7 @@ const NOTHING_CAPTURED: &str = "No scrolling content has been captured yet.";
 fn notice_for(message: &str) -> Option<&'static str> {
     [
         NOT_SCROLLED, RECONNECT, SAVE_FAILED, SOURCE_FAILED, FINISHING, KEEP_STILL,
-        NOTHING_CAPTURED,
+        NOTHING_CAPTURED, LIMIT_REACHED, SINGLE_UNAVAILABLE,
     ]
     .into_iter()
     .find(|known| message.contains(known))
@@ -1088,6 +1094,9 @@ struct Stitcher {
     detail_follows_top: bool,
     /// 真的接上新內容的次數；0 表示只看過框選那一格。
     segments: u32,
+    /// 最後收到的那一張原始畫面（不管接不接得上）：「存成一般截圖」存的
+    /// 就是它，不經過拼接（12/26 第二次審查）。
+    latest: Option<RgbaImage>,
 }
 impl Stitcher {
     fn new(width: u32, height: u32) -> Result<Self, String> {
@@ -1103,6 +1112,7 @@ impl Stitcher {
             dropped: 0,
             detail_follows_top: true,
             segments: 0,
+            latest: None,
         })
     }
     fn accept(&mut self, frame: ScrollFrame, session: &Session) -> Result<(), String> {
@@ -1125,10 +1135,16 @@ impl Stitcher {
         }
         let previous_viewport_top = self.document.origin() + i64::from(self.document.viewport().0);
         let previous_added = self.document.added_rows();
-        let update = self
-            .document
-            .push(rgba(frame)?)
-            .map_err(|e| e.to_string())?;
+        let image = rgba(frame)?;
+        // Only a frame the document took counts as what the frame shows.
+        let previous = self.latest.replace(image.clone());
+        let update = match self.document.push(image) {
+            Ok(update) => update,
+            Err(error) => {
+                self.latest = previous;
+                return Err(error.to_string());
+            }
+        };
         if update != ScrollUpdate::Unchanged {
             self.last_motion = Instant::now();
         }
@@ -1176,7 +1192,9 @@ impl Stitcher {
         status.frames = self.document.frame_count();
         status.revision = self.revision;
         status.segments = self.segments;
-        if grew {
+        // New content makes older scrolling hints stale, but not the note
+        // that the switch could not be saved (12/26 second review).
+        if grew && status.notice != Some(AUTO_NOT_REMEMBERED) {
             status.notice = None;
         }
         if matches!(
@@ -1229,59 +1247,86 @@ impl Stitcher {
 /// the user wants to take over.
 const MOUSE_JITTER: i32 = 30;
 
-/// What one wheel notch would reach right now.
+/// What one wheel notch at a point would reach right now.
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct WheelView {
     cursor: (i32, i32),
-    /// Top-level window that mouse input at the cursor reaches.
+    /// Top-level window that mouse input at the point reaches.
     window: Option<isize>,
+    /// The process that owns that window (0 when there is none).
+    pid: u32,
     /// That window is 喵截's own (the panel): never a scroll target.
     own: bool,
     foreground: isize,
     keys_held: bool,
 }
 
-/// Fixed when the cursor is first placed. Every later notch must reach the
-/// same window, with the same window in front (12/26 review: Alt+Tab or a
-/// popup over the frame must never receive the wheel).
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Read as soon as the frame shows the source again after the selection
+/// overlay closed, before any start delay. Only this window, with this
+/// window in front, may ever receive the wheel in this automatic run
+/// (12/26 second review: Alt+Tab or a popup during the 400 ms wait was
+/// taken for the target).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct WheelTarget {
-    placed: (i32, i32),
+struct WheelExpect {
     window: isize,
+    pid: u32,
     foreground: isize,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Fixed when the cursor is first placed. Every later notch must reach the
+/// same window, with the same window in front.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WheelTarget {
+    placed: (i32, i32),
+    expect: WheelExpect,
+}
+
 fn far(a: (i32, i32), b: (i32, i32)) -> bool {
     (a.0 - b.0).abs() + (a.1 - b.1).abs() > MOUSE_JITTER
 }
 
-/// The scroll target, read once the cursor is inside the frame.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn wheel_target(view: WheelView, wheel_follows_mouse: bool) -> Result<WheelTarget, &'static str> {
+/// The window the wheel may reach, read where the first notch would go.
+/// With "Scroll inactive windows" off (or unreadable) Windows routes the
+/// wheel by focus, which these checks do not follow: scroll by hand
+/// instead, even when the window under the frame is in front (12/26).
+fn wheel_expectation(
+    view: Option<WheelView>,
+    wheel_follows_mouse: Option<bool>,
+) -> Result<WheelExpect, &'static str> {
+    if wheel_follows_mouse != Some(true) {
+        return Err(AUTO_ROUTING_OFF);
+    }
+    let view = view.ok_or(AUTO_WINDOW_CHANGED)?;
+    let window = view.window.filter(|_| !view.own).ok_or(AUTO_WINDOW_CHANGED)?;
+    Ok(WheelExpect {
+        window,
+        pid: view.pid,
+        foreground: view.foreground,
+    })
+}
+
+/// The scroll target once the cursor is inside the frame: still the window
+/// and front window recorded at the start, and no modifier key held.
+fn wheel_target(view: WheelView, expect: WheelExpect) -> Result<WheelTarget, &'static str> {
     if view.keys_held {
         return Err(AUTO_KEY_HELD);
     }
-    let Some(window) = view.window.filter(|_| !view.own) else {
+    if view.own
+        || view.window != Some(expect.window)
+        || view.pid != expect.pid
+        || view.foreground != expect.foreground
+    {
         return Err(AUTO_WINDOW_CHANGED);
-    };
-    // With "Scroll inactive windows" off, Windows sends the wheel to the
-    // window in front, which then has to be the one under the frame.
-    if !wheel_follows_mouse && view.foreground != window {
-        return Err(AUTO_NOT_IN_FRONT);
     }
     Ok(WheelTarget {
         placed: view.cursor,
-        window,
-        foreground: view.foreground,
+        expect,
     })
 }
 
 /// Why the next notch must not be sent, if anything changed since the
 /// target was fixed. Checked again right before every single notch.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn wheel_blocked(
     target: WheelTarget,
     now: WheelView,
@@ -1295,14 +1340,18 @@ fn wheel_blocked(
     if far(now.cursor, target.placed) || !wheel_point_usable(selection, panel, now.cursor) {
         return Some(AUTO_MOUSE_MOVED);
     }
-    if now.own || now.window != Some(target.window) || now.foreground != target.foreground {
+    let expect = target.expect;
+    if now.own
+        || now.window != Some(expect.window)
+        || now.pid != expect.pid
+        || now.foreground != expect.foreground
+    {
         return Some(AUTO_WINDOW_CHANGED);
     }
     None
 }
 
 /// Where the first notch goes from.
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Placement {
     /// The cursor is already well inside the frame.
@@ -1314,7 +1363,6 @@ enum Placement {
 /// The cursor is moved into the frame only when the user has not touched
 /// the mouse since this automatic run began, or just clicked the panel's
 /// switch. Otherwise it would be pulled back from where the user took it.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn placement(
     started_at: Option<(i32, i32)>,
     cursor: (i32, i32),
@@ -1377,14 +1425,118 @@ fn send_notches(
     WheelOutcome::Sent
 }
 
+/// Where 喵截's frame and panel are, in virtual-desktop physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DeskGeometry {
+    selection: PixelRect,
+    panel: Option<PixelRect>,
+    /// The click-through region guide, passed over when finding the window
+    /// under a point.
+    frame_window: Option<isize>,
+}
+
+/// What 自動捲動 reads from and sends to the desktop. Windows supplies the
+/// real one; tests use a scripted desk.
+trait WheelDesk {
+    /// Asks the UI thread: never called while holding the wheel gate.
+    fn geometry(&self) -> DeskGeometry;
+    fn cursor(&self) -> Option<(i32, i32)>;
+    /// What mouse input at `point` would reach now. Plain system queries,
+    /// safe inside the wheel gate.
+    fn view_at(&self, point: (i32, i32), skip: Option<isize>) -> Option<WheelView>;
+    fn wheel_follows_mouse(&self) -> Option<bool>;
+    fn move_cursor(&self, point: (i32, i32)) -> bool;
+    fn send(&self, step: i32) -> bool;
+}
+
+#[cfg(windows)]
+struct WindowsDesk<'a> {
+    app: &'a AppHandle,
+    session: &'a Session,
+}
+
+#[cfg(windows)]
+impl WheelDesk for WindowsDesk<'_> {
+    fn geometry(&self) -> DeskGeometry {
+        let geometry = self.session.panel_geometry;
+        let panel = self.app.get_webview_window(PANEL).and_then(|window| {
+            let position = window.outer_position().ok()?;
+            let size = window.outer_size().ok()?;
+            Some(PixelRect {
+                left: position.x,
+                top: position.y,
+                right: position.x.saturating_add(size.width as i32),
+                bottom: position.y.saturating_add(size.height as i32),
+            })
+        });
+        DeskGeometry {
+            selection: physical_rect(geometry.selection, geometry.backing_scale),
+            panel,
+            frame_window: self
+                .app
+                .get_webview_window(REGION)
+                .and_then(|window| platform::windows::window_handle(&window)),
+        }
+    }
+    fn cursor(&self) -> Option<(i32, i32)> {
+        platform::windows::cursor_position()
+    }
+    fn view_at(&self, point: (i32, i32), skip: Option<isize>) -> Option<WheelView> {
+        let under = platform::windows::root_window_at(point.0, point.1, skip);
+        Some(WheelView {
+            cursor: point,
+            window: under.map(|(window, _)| window),
+            pid: under.map_or(0, |(_, pid)| pid),
+            own: under.is_some_and(|(_, pid)| pid == std::process::id()),
+            foreground: platform::windows::foreground_window(),
+            keys_held: platform::windows::modifier_keys_held(),
+        })
+    }
+    fn wheel_follows_mouse(&self) -> Option<bool> {
+        platform::windows::wheel_follows_mouse()
+    }
+    fn move_cursor(&self, point: (i32, i32)) -> bool {
+        platform::windows::set_cursor_position(point.0, point.1)
+    }
+    fn send(&self, step: i32) -> bool {
+        platform::windows::send_mouse_wheel(step)
+    }
+}
+
+/// Automatic scrolling is Windows only; elsewhere it never starts.
+#[cfg(not(windows))]
+struct NoDesk;
+
+#[cfg(not(windows))]
+impl WheelDesk for NoDesk {
+    fn geometry(&self) -> DeskGeometry {
+        let none = PixelRect { left: 0, top: 0, right: 0, bottom: 0 };
+        DeskGeometry { selection: none, panel: None, frame_window: None }
+    }
+    fn cursor(&self) -> Option<(i32, i32)> {
+        None
+    }
+    fn view_at(&self, _point: (i32, i32), _skip: Option<isize>) -> Option<WheelView> {
+        None
+    }
+    fn wheel_follows_mouse(&self) -> Option<bool> {
+        None
+    }
+    fn move_cursor(&self, _point: (i32, i32)) -> bool {
+        false
+    }
+    fn send(&self, _step: i32) -> bool {
+        false
+    }
+}
+
 /// Turns 自動捲動 decisions into wheel input inside the selected frame.
 struct AutoDriver {
     logic: AutoScroll,
     generation: u64,
     /// The cursor when this automatic run began.
-    #[cfg_attr(not(windows), allow(dead_code))]
     started_at: Option<(i32, i32)>,
-    #[cfg_attr(not(windows), allow(dead_code))]
+    expect: Option<WheelExpect>,
     target: Option<WheelTarget>,
     finishing: Option<mpsc::Receiver<Result<(), String>>>,
 }
@@ -1395,12 +1547,20 @@ impl AutoDriver {
             logic: AutoScroll::new(),
             generation: u64::MAX,
             started_at: None,
+            expect: None,
             target: None,
             finishing: None,
         }
     }
 
-    fn drive(&mut self, app: &AppHandle, session: &Session, stitcher: &Stitcher, backlog: bool) {
+    fn drive(
+        &mut self,
+        desk: &impl WheelDesk,
+        session: &Session,
+        stitcher: &Stitcher,
+        backlog: bool,
+        now: Instant,
+    ) {
         if let Some(receive) = &self.finishing {
             match receive.try_recv() {
                 Ok(Ok(())) | Err(mpsc::TryRecvError::Empty) => return,
@@ -1421,6 +1581,7 @@ impl AutoDriver {
             self.generation = generation;
             self.logic = AutoScroll::new();
             self.started_at = None;
+            self.expect = None;
             self.target = None;
         }
         if !session.auto.load(Ordering::Acquire) {
@@ -1432,27 +1593,58 @@ impl AutoDriver {
                 return;
             }
         }
-        #[cfg(windows)]
         if self.started_at.is_none() {
-            self.started_at = platform::windows::cursor_position();
+            self.started_at = desk.cursor();
+        }
+        let has_frame = stitcher.document.frame_count() > 0;
+        if has_frame && self.expect.is_none() {
+            // The first frame shows the source again: record its window now,
+            // not when the first notch is due after the start delay.
+            let geometry = desk.geometry();
+            let point = desk
+                .cursor()
+                .filter(|cursor| wheel_point_usable(geometry.selection, geometry.panel, *cursor))
+                .or_else(|| wheel_point(geometry.selection, geometry.panel));
+            let expect = match point {
+                Some(point) => wheel_expectation(
+                    desk.view_at(point, geometry.frame_window),
+                    desk.wheel_follows_mouse(),
+                ),
+                None => Err(AUTO_CURSOR_FAILED),
+            };
+            match expect {
+                Ok(expect) => self.expect = Some(expect),
+                Err(notice) => {
+                    log::info!("[scroll] automatic scrolling could not start: {notice}");
+                    session.pause_auto(notice);
+                    return;
+                }
+            }
         }
         let origin = stitcher.document.origin();
         let (viewport_top, viewport_height) = stitcher.document.viewport();
         let observation = auto_scroll::Observation {
-            now: Instant::now(),
-            has_frame: stitcher.document.frame_count() > 0,
+            now,
+            has_frame,
             connected: stitcher.connected,
             pending: !stitcher.unmatched && stitcher.document.has_unresolved_patches(),
             limited: stitcher.limited,
             backlog,
-            since_motion: stitcher.last_motion.elapsed(),
+            since_motion: now.saturating_duration_since(stitcher.last_motion),
+            last_frame_at: stitcher.last_captured_at,
             segments: stitcher.segments,
             viewport_top: origin + i64::from(viewport_top),
             viewport_height,
         };
         match self.logic.next(observation) {
             auto_scroll::Action::Wait => {}
-            auto_scroll::Action::Scroll(notches) => self.scroll(app, session, notches),
+            auto_scroll::Action::Scroll(notches) => {
+                if self.scroll(desk, session, notches) {
+                    // Time the step from when the last notch actually went
+                    // out, not from the decision (12/26 second review).
+                    self.logic.sent_at(Instant::now().max(now));
+                }
+            }
             auto_scroll::Action::Finish => {
                 // Reaching the end is the only automatic save, and only of a
                 // connected capture: a cut-off image is never saved silently.
@@ -1487,6 +1679,7 @@ impl AutoDriver {
                     auto_scroll::Pause::Lost => AUTO_LOST,
                     auto_scroll::Pause::Limit => LIMIT_REACHED,
                     auto_scroll::Pause::TooLong => AUTO_TOO_LONG,
+                    auto_scroll::Pause::Unconfirmed => AUTO_END_UNCONFIRMED,
                 });
             }
         }
@@ -1494,110 +1687,97 @@ impl AutoDriver {
 
     /// The wheel goes to the window under the cursor. Put the cursor inside
     /// the frame (never on the panel) once, fix the window it reaches, and
-    /// check that nothing changed before every notch.
-    #[cfg(windows)]
-    fn scroll(&mut self, app: &AppHandle, session: &Session, notches: i32) {
-        let geometry = session.panel_geometry;
-        let selection = physical_rect(geometry.selection, geometry.backing_scale);
-        let panel = app.get_webview_window(PANEL).and_then(|window| {
-            let position = window.outer_position().ok()?;
-            let size = window.outer_size().ok()?;
-            Some(PixelRect {
-                left: position.x,
-                top: position.y,
-                right: position.x.saturating_add(size.width as i32),
-                bottom: position.y.saturating_add(size.height as i32),
-            })
-        });
+    /// check that nothing changed before every notch. True when every notch
+    /// was sent.
+    fn scroll(&mut self, desk: &impl WheelDesk, session: &Session, notches: i32) -> bool {
+        let geometry = desk.geometry();
         let target = match self.target {
             Some(target) => target,
-            None => match self.place(session, selection, panel) {
+            None => match self.place(desk, session, geometry) {
                 Ok(target) => target,
                 Err(Some(notice)) => {
                     log::info!("[scroll] automatic scrolling could not start: {notice}");
                     session.pause_auto(notice);
-                    return;
+                    return false;
                 }
-                Err(None) => return,
+                Err(None) => return false,
             },
         };
-        let outcome = send_notches(
-            session,
-            self.generation,
-            notches,
-            || match wheel_view() {
-                Some(view) => wheel_blocked(target, view, selection, panel),
+        let check = || {
+            match desk
+                .cursor()
+                .and_then(|cursor| desk.view_at(cursor, geometry.frame_window))
+            {
+                Some(view) => wheel_blocked(target, view, geometry.selection, geometry.panel),
                 None => Some(AUTO_WINDOW_CHANGED),
-            },
-            platform::windows::send_mouse_wheel,
-        );
+            }
+        };
+        let outcome = send_notches(session, self.generation, notches, &check, |step| desk.send(step));
         match outcome {
-            WheelOutcome::Sent | WheelOutcome::Stopped => {}
+            WheelOutcome::Sent => {
+                // A change right after the last notch stops here too, not
+                // only before the next batch (12/26 second review).
+                if let Some(notice) = check() {
+                    log::info!("[scroll] automatic scrolling paused after a notch: {notice}");
+                    session.pause_auto(notice);
+                }
+                true
+            }
+            WheelOutcome::Stopped => false,
             WheelOutcome::Blocked(notice) => {
                 log::info!("[scroll] automatic scrolling paused before a notch: {notice}");
                 session.pause_auto(notice);
+                false
             }
             WheelOutcome::Refused => {
                 log::warn!("[scroll] Windows did not accept the wheel input");
                 session.pause_auto(AUTO_NO_MOTION);
+                false
             }
         }
     }
 
     /// Err(None): this run no longer owns the mouse; nothing to report.
-    #[cfg(windows)]
     fn place(
         &mut self,
+        desk: &impl WheelDesk,
         session: &Session,
-        selection: PixelRect,
-        panel: Option<PixelRect>,
+        geometry: DeskGeometry,
     ) -> Result<WheelTarget, Option<&'static str>> {
-        let cursor = platform::windows::cursor_position().ok_or(Some(AUTO_CURSOR_FAILED))?;
-        match placement(self.started_at, cursor, selection, panel) {
-            Placement::Here => {}
+        let expect = self.expect.ok_or(Some(AUTO_CURSOR_FAILED))?;
+        let DeskGeometry { selection, panel, frame_window } = geometry;
+        let cursor = desk.cursor().ok_or(Some(AUTO_CURSOR_FAILED))?;
+        let point = match placement(self.started_at, cursor, selection, panel) {
+            Placement::Here => cursor,
+            Placement::MoveTo(point) => point,
             Placement::Refuse(notice) => return Err(Some(notice)),
-            Placement::MoveTo(point) => {
-                let moved = session
-                    .while_input_allowed(self.generation, || {
-                        platform::windows::set_cursor_position(point.0, point.1)
-                    })
-                    .ok_or(None)?;
-                // SetCursorPos can fail or be clamped: never send the wheel
-                // from wherever the cursor happens to be instead.
-                let landed = platform::windows::cursor_position().is_some_and(|(x, y)| {
-                    (x - point.0).abs() <= 2 && (y - point.1).abs() <= 2
-                });
-                if !moved || !landed {
-                    return Err(Some(AUTO_CURSOR_FAILED));
-                }
+        };
+        // The mouse is not moved toward a window that took the recorded
+        // one's place during the start delay.
+        let before = desk.view_at(point, frame_window).ok_or(Some(AUTO_WINDOW_CHANGED))?;
+        wheel_target(before, expect).map_err(Some)?;
+        if point != cursor {
+            let moved = session
+                .while_input_allowed(self.generation, || desk.move_cursor(point))
+                .ok_or(None)?;
+            // SetCursorPos can fail or be clamped: never send the wheel
+            // from wherever the cursor happens to be instead.
+            let landed = desk.cursor().is_some_and(|(x, y)| {
+                (x - point.0).abs() <= 2 && (y - point.1).abs() <= 2
+            });
+            if !moved || !landed {
+                return Err(Some(AUTO_CURSOR_FAILED));
             }
         }
-        let view = wheel_view().ok_or(Some(AUTO_CURSOR_FAILED))?;
-        if !wheel_point_usable(selection, panel, view.cursor) {
+        let cursor = desk.cursor().ok_or(Some(AUTO_CURSOR_FAILED))?;
+        if !wheel_point_usable(selection, panel, cursor) {
             return Err(Some(AUTO_CURSOR_FAILED));
         }
-        let target = wheel_target(view, platform::windows::wheel_follows_mouse()).map_err(Some)?;
+        let view = desk.view_at(cursor, frame_window).ok_or(Some(AUTO_CURSOR_FAILED))?;
+        let target = wheel_target(view, expect).map_err(Some)?;
         self.target = Some(target);
         Ok(target)
     }
-
-    #[cfg(not(windows))]
-    fn scroll(&mut self, _app: &AppHandle, session: &Session, _notches: i32) {
-        session.pause_auto(AUTO_NO_MOTION);
-    }
-}
-
-#[cfg(windows)]
-fn wheel_view() -> Option<WheelView> {
-    let cursor = platform::windows::cursor_position()?;
-    let under = platform::windows::root_window_at(cursor.0, cursor.1);
-    Some(WheelView {
-        cursor,
-        window: under.map(|(window, _)| window),
-        own: under.is_some_and(|(_, own)| own),
-        foreground: platform::windows::foreground_window(),
-        keys_held: platform::windows::modifier_keys_held(),
-    })
 }
 
 /// Virtual-desktop physical pixels, right/bottom exclusive.
@@ -1697,6 +1877,26 @@ fn finish_gate(
     FinishGate::Proceed
 }
 
+/// Why a full Done was refused. At the length limit going back never helps,
+/// so the panel keeps saying so (12/26 second review).
+fn refused_reason(limited: bool, source_failed: bool) -> &'static str {
+    if limited && !source_failed {
+        LIMIT_REACHED
+    } else {
+        RECONNECT
+    }
+}
+
+/// What Done saves: the stitched document, or for 存成一般截圖 the newest
+/// frame exactly as captured (12/26 second review).
+fn saved_image(stitcher: &Stitcher, request: &FinishRequest) -> Option<RgbaImage> {
+    if request.single_frame {
+        stitcher.latest.clone()
+    } else {
+        stitcher.document.image()
+    }
+}
+
 fn run(
     app: &AppHandle,
     session: &Arc<Session>,
@@ -1706,6 +1906,13 @@ fn run(
 ) -> Option<CompletedCapture> {
     let mut stitcher = Stitcher::new(source.width, source.height).ok()?;
     let mut auto = AutoDriver::new();
+    #[cfg(windows)]
+    let desk = WindowsDesk {
+        app,
+        session: session.as_ref(),
+    };
+    #[cfg(not(windows))]
+    let desk = NoDesk;
     let preview = preview_worker(Arc::clone(session));
     let mut last_preview = Instant::now() - Duration::from_secs(1);
     let mut detail_key = None;
@@ -1815,7 +2022,7 @@ fn run(
         if !frozen {
             // Frames still queued mean the stitcher's state is older than
             // the screen: no step is judged on it (12/26 review).
-            auto.drive(app, session, &stitcher, !queue_empty);
+            auto.drive(&desk, session, &stitcher, !queue_empty, Instant::now());
         }
         let request = {
             let mut requests = session.requests.lock().unwrap();
@@ -1901,7 +2108,11 @@ fn run(
             let _ = request.reply.send(Err(INACTIVE.into()));
             return None;
         }
-        if !request.allow_partial && (source_failed || !stitcher.connected || stitcher.limited) {
+        // 存成一般截圖 saves the newest frame as it is, connected or not.
+        if !request.allow_partial
+            && !request.single_frame
+            && (source_failed || !stitcher.connected || stitcher.limited)
+        {
             // Keep the document and reopen live sampling so the user can
             // naturally return through an unmatched area and continue.
             if !source_failed {
@@ -1927,10 +2138,22 @@ fn run(
             }
             drop(status);
             session.requests.lock().unwrap().finish_failed();
-            let _ = request.reply.send(Err(RECONNECT.into()));
+            let _ = request
+                .reply
+                .send(Err(refused_reason(stitcher.limited, source_failed).into()));
             continue;
         }
-        let Some(image) = stitcher.document.image() else {
+        if request.single_frame && stitcher.latest.is_none() {
+            let mut status = session.status.lock().unwrap();
+            status.phase = "failed";
+            status.message = Some(SINGLE_UNAVAILABLE);
+            status.can_save_partial = false;
+            drop(status);
+            session.requests.lock().unwrap().finish_failed();
+            let _ = request.reply.send(Err(SINGLE_UNAVAILABLE.into()));
+            continue;
+        }
+        let Some(image) = saved_image(&stitcher, &request) else {
             let mut status = session.status.lock().unwrap();
             status.phase = "failed";
             status.message = Some(SOURCE_FAILED);
@@ -3514,6 +3737,65 @@ mod tests {
     }
 
     #[test]
+    fn a_normal_screenshot_is_the_newest_frame_exactly_as_captured() {
+        // 12/26 second review: 存成一般截圖 must not turn into the stitched
+        // image when content moved after the button appeared.
+        let session = lifecycle_session();
+        let page = RgbaImage::from_fn(192, 900, |x, y| {
+            let mut value = (u64::from(y) + 5).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 1).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([(value >> 3) as u8, (value >> 11) as u8, (value >> 19) as u8, 255])
+        });
+        let view = |top| image::imageops::crop_imm(&page, 0, top, 192, 240).to_image();
+        let frame_at = |top, sequence| {
+            let mut pixels = view(top).into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width: 192,
+                height: 240,
+                stride: 192 * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let mut stitcher = Stitcher::new(192, 240).unwrap();
+        stitcher.accept(frame_at(100, 1), &session).unwrap();
+        let single = saved_image(&stitcher, &finish_request(false, true)).unwrap();
+        assert_eq!(single, view(100));
+        stitcher.accept(frame_at(220, 2), &session).unwrap();
+        assert_eq!(stitcher.segments, 1, "stitched after the button appeared");
+        let single = saved_image(&stitcher, &finish_request(false, true)).unwrap();
+        assert_eq!(single.dimensions(), (192, 240));
+        assert_eq!(single, view(220), "the frame as it is now, pixel for pixel");
+        let long = saved_image(&stitcher, &finish_request(false, false)).unwrap();
+        assert_eq!(long.width(), 192);
+        assert!(long.height() > 240, "Done still saves the stitched image");
+        // A view that does not connect is still what the frame shows.
+        stitcher.accept(frame_at(640, 3), &session).unwrap();
+        assert!(!stitcher.connected);
+        assert_eq!(saved_image(&stitcher, &finish_request(false, true)).unwrap(), view(640));
+        assert_eq!(saved_image(&stitcher, &finish_request(false, false)).unwrap(), long);
+        // A frame of another size (the display changed) is refused and never
+        // becomes the normal screenshot.
+        let wrong = ScrollFrame {
+            pixels: vec![0; 192 * 200 * 4],
+            width: 192,
+            height: 200,
+            stride: 192 * 4,
+            sequence: 4,
+            captured_at: Instant::now(),
+            dropped_frames: 0,
+        };
+        assert!(stitcher.accept(wrong, &session).is_err());
+        assert_eq!(saved_image(&stitcher, &finish_request(false, true)).unwrap(), view(640));
+    }
+
+    #[test]
     fn the_length_limit_stays_reached_after_scrolling_back_into_the_capture() {
         use crate::core::scroll_document::MAX_SCROLL_HEIGHT;
         let session = lifecycle_session();
@@ -3556,6 +3838,49 @@ mod tests {
         stitcher.accept(frame_at(MAX_SCROLL_HEIGHT - 2048), &session).unwrap();
         assert!(stitcher.limited, "a later frame inside the capture must not clear the limit");
         assert_eq!(limited(&session), ("limit", true));
+        // Pressing the capture shortcut again keeps telling the limit, not
+        // "return to captured content".
+        assert_eq!(refused_reason(stitcher.limited, false), LIMIT_REACHED);
+        assert_eq!(notice_for(refused_reason(true, false)), Some(LIMIT_REACHED));
+        assert_eq!(refused_reason(false, false), RECONNECT);
+        assert_eq!(refused_reason(true, true), RECONNECT);
+    }
+
+    #[test]
+    fn the_note_that_the_switch_was_not_saved_outlives_new_content() {
+        let session = lifecycle_session();
+        let page = RgbaImage::from_fn(96, 600, |x, y| {
+            let mut value = (u64::from(y) + 11).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 1).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([(value >> 3) as u8, (value >> 11) as u8, (value >> 19) as u8, 255])
+        });
+        let frame_at = |top, sequence| {
+            let mut pixels = image::imageops::crop_imm(&page, 0, top, 96, 160).to_image().into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width: 96,
+                height: 160,
+                stride: 96 * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let mut stitcher = Stitcher::new(96, 160).unwrap();
+        stitcher.accept(frame_at(0, 1), &session).unwrap();
+        session.status.lock().unwrap().notice = Some(AUTO_NOT_REMEMBERED);
+        stitcher.accept(frame_at(80, 2), &session).unwrap();
+        assert_eq!(stitcher.segments, 1);
+        assert_eq!(session.status.lock().unwrap().notice, Some(AUTO_NOT_REMEMBERED));
+        // An older scrolling hint is still cleared by new content.
+        session.status.lock().unwrap().notice = Some(NOT_SCROLLED);
+        stitcher.accept(frame_at(160, 3), &session).unwrap();
+        assert_eq!(stitcher.segments, 2);
+        assert_eq!(session.status.lock().unwrap().notice, None);
     }
 
     const FRAME: PixelRect = PixelRect { left: 300, top: 200, right: 700, bottom: 600 };
@@ -3563,13 +3888,15 @@ mod tests {
         Some(PixelRect { left: 720, top: 200, right: 920, bottom: 300 });
 
     fn view_at(cursor: (i32, i32), window: isize) -> WheelView {
-        WheelView { cursor, window: Some(window), own: false, foreground: 7, keys_held: false }
+        WheelView { cursor, window: Some(window), pid: 9, own: false, foreground: 7, keys_held: false }
     }
+
+    const RECORDED: WheelExpect = WheelExpect { window: 42, pid: 9, foreground: 7 };
 
     #[test]
     fn every_notch_must_reach_the_same_window_with_the_same_window_in_front() {
-        let target = wheel_target(view_at((500, 400), 42), true).unwrap();
-        assert_eq!(target, WheelTarget { placed: (500, 400), window: 42, foreground: 7 });
+        let target = wheel_target(view_at((500, 400), 42), RECORDED).unwrap();
+        assert_eq!(target, WheelTarget { placed: (500, 400), expect: RECORDED });
         let blocked = |view| wheel_blocked(target, view, FRAME, SIDE_PANEL);
         assert_eq!(blocked(view_at((505, 398), 42)), None, "a resting hand jitters");
         // Alt+Tab: another program in front while the mouse stays still.
@@ -3578,11 +3905,13 @@ mod tests {
         assert_eq!(blocked(view_at((500, 400), 43)), Some(AUTO_WINDOW_CHANGED));
         assert_eq!(blocked(WheelView { window: None, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
         assert_eq!(blocked(WheelView { own: true, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
+        // The same handle, now owned by another program.
+        assert_eq!(blocked(WheelView { pid: 10, ..view_at((500, 400), 42) }), Some(AUTO_WINDOW_CHANGED));
         // Ctrl zooms, Shift scrolls sideways, Alt/Win trigger shortcuts.
         assert_eq!(blocked(WheelView { keys_held: true, ..view_at((500, 400), 42) }), Some(AUTO_KEY_HELD));
         assert_eq!(blocked(view_at((560, 400), 42)), Some(AUTO_MOUSE_MOVED));
         // Within the jitter allowance, yet already outside the frame's margin.
-        let edge = wheel_target(view_at((310, 400), 42), true).unwrap();
+        let edge = wheel_target(view_at((310, 400), 42), RECORDED).unwrap();
         assert_eq!(
             wheel_blocked(edge, view_at((298, 400), 42), FRAME, SIDE_PANEL),
             Some(AUTO_MOUSE_MOVED)
@@ -3590,14 +3919,168 @@ mod tests {
     }
 
     #[test]
-    fn auto_scroll_never_starts_on_its_own_window_a_held_key_or_a_window_behind() {
+    fn auto_scroll_never_starts_on_its_own_window_a_held_key_or_focus_routing() {
         let here = view_at((500, 400), 42);
-        assert_eq!(wheel_target(WheelView { own: true, ..here }, true), Err(AUTO_WINDOW_CHANGED));
-        assert_eq!(wheel_target(WheelView { window: None, ..here }, true), Err(AUTO_WINDOW_CHANGED));
-        assert_eq!(wheel_target(WheelView { keys_held: true, ..here }, true), Err(AUTO_KEY_HELD));
-        // "Scroll inactive windows" off: the wheel would reach the window in front.
-        assert_eq!(wheel_target(here, false), Err(AUTO_NOT_IN_FRONT));
-        assert!(wheel_target(WheelView { foreground: 42, ..here }, false).is_ok());
+        let expect = |view, follows| wheel_expectation(Some(view), follows);
+        assert_eq!(expect(WheelView { own: true, ..here }, Some(true)), Err(AUTO_WINDOW_CHANGED));
+        assert_eq!(expect(WheelView { window: None, ..here }, Some(true)), Err(AUTO_WINDOW_CHANGED));
+        assert_eq!(wheel_expectation(None, Some(true)), Err(AUTO_WINDOW_CHANGED));
+        // "Scroll inactive windows" off or unreadable: by hand, even when the
+        // window under the frame is the one in front (12/26 decision).
+        assert_eq!(expect(here, Some(false)), Err(AUTO_ROUTING_OFF));
+        assert_eq!(expect(WheelView { foreground: 42, ..here }, Some(false)), Err(AUTO_ROUTING_OFF));
+        assert_eq!(expect(WheelView { foreground: 42, ..here }, None), Err(AUTO_ROUTING_OFF));
+        let recorded = expect(here, Some(true)).unwrap();
+        assert_eq!(recorded, RECORDED);
+        assert_eq!(wheel_target(WheelView { keys_held: true, ..here }, recorded), Err(AUTO_KEY_HELD));
+        assert_eq!(wheel_target(WheelView { own: true, ..here }, recorded), Err(AUTO_WINDOW_CHANGED));
+        assert_eq!(wheel_target(WheelView { window: None, ..here }, recorded), Err(AUTO_WINDOW_CHANGED));
+    }
+
+    /// A desktop whose frame shows window 42 of process 9, in front.
+    struct ScriptedDesk {
+        cursor: std::cell::Cell<(i32, i32)>,
+        under: std::cell::Cell<(isize, u32)>,
+        foreground: std::cell::Cell<isize>,
+        follows: Option<bool>,
+        moves: std::cell::Cell<u32>,
+        notches: std::cell::Cell<i32>,
+        /// After this many notches another window comes to the front.
+        switch_after: i32,
+    }
+
+    impl ScriptedDesk {
+        fn new() -> Self {
+            Self {
+                // Where the selection drag ended, just outside the frame.
+                cursor: (712, 611).into(),
+                under: (42, 9).into(),
+                foreground: 42.into(),
+                follows: Some(true),
+                moves: 0.into(),
+                notches: 0.into(),
+                switch_after: -1,
+            }
+        }
+    }
+
+    impl WheelDesk for ScriptedDesk {
+        fn geometry(&self) -> DeskGeometry {
+            DeskGeometry { selection: FRAME, panel: SIDE_PANEL, frame_window: Some(5) }
+        }
+        fn cursor(&self) -> Option<(i32, i32)> {
+            Some(self.cursor.get())
+        }
+        fn view_at(&self, point: (i32, i32), skip: Option<isize>) -> Option<WheelView> {
+            assert_eq!(skip, Some(5), "the region guide is passed over by its own handle");
+            let (window, pid) = if FRAME.contains(point) { self.under.get() } else { (1, 1) };
+            Some(WheelView {
+                cursor: point,
+                window: Some(window),
+                pid,
+                own: false,
+                foreground: self.foreground.get(),
+                keys_held: false,
+            })
+        }
+        fn wheel_follows_mouse(&self) -> Option<bool> {
+            self.follows
+        }
+        fn move_cursor(&self, point: (i32, i32)) -> bool {
+            self.moves.set(self.moves.get() + 1);
+            self.cursor.set(point);
+            true
+        }
+        fn send(&self, step: i32) -> bool {
+            self.notches.set(self.notches.get() + step);
+            if self.notches.get() == self.switch_after {
+                self.foreground.set(77);
+            }
+            true
+        }
+    }
+
+    fn first_frame(session: &Session) -> Stitcher {
+        let mut stitcher = Stitcher::new(64, 48).unwrap();
+        let pixels = (0..64 * 48 * 4).map(|i| (i * 7 % 251) as u8).collect();
+        let frame = ScrollFrame {
+            pixels,
+            width: 64,
+            height: 48,
+            stride: 64 * 4,
+            sequence: 1,
+            captured_at: Instant::now(),
+            dropped_frames: 0,
+        };
+        stitcher.accept(frame, session).unwrap();
+        stitcher
+    }
+
+    /// The first frame arrives (the window is recorded), `change` happens
+    /// during the start delay, then the first notch is due.
+    fn first_notch(desk: &ScriptedDesk, change: impl Fn(&ScriptedDesk)) -> (bool, Option<&'static str>) {
+        let session = auto_session();
+        let stitcher = first_frame(&session);
+        let mut auto = AutoDriver::new();
+        let start = Instant::now();
+        auto.drive(desk, &session, &stitcher, false, start);
+        assert_eq!((desk.moves.get(), desk.notches.get()), (0, 0), "only recorded so far");
+        change(desk);
+        auto.drive(desk, &session, &stitcher, false, start + auto_scroll::START_DELAY);
+        let notice = session.status.lock().unwrap().notice;
+        (session.auto.load(Ordering::Acquire), notice)
+    }
+
+    #[test]
+    fn a_window_switch_after_the_first_frame_and_before_the_first_notch_stops_auto_scroll() {
+        // Nothing changes: the cursor goes to the frame's centre and the
+        // first notches reach window 42.
+        let desk = ScriptedDesk::new();
+        assert_eq!(first_notch(&desk, |_| {}), (true, None));
+        assert_eq!(desk.cursor.get(), (500, 400));
+        assert_eq!((desk.moves.get(), desk.notches.get()), (1, auto_scroll::FIRST_NOTCHES));
+
+        let changes: [(&str, fn(&ScriptedDesk)); 4] = [
+            ("Alt+Tab to another program", |desk| desk.foreground.set(77)),
+            ("a popup over the frame", |desk| {
+                desk.under.set((77, 5));
+                desk.foreground.set(77);
+            }),
+            ("a notification over the frame", |desk| desk.under.set((78, 6))),
+            ("the handle reused by another program", |desk| desk.under.set((42, 10))),
+        ];
+        for (what, change) in changes {
+            let desk = ScriptedDesk::new();
+            assert_eq!(first_notch(&desk, change), (false, Some(AUTO_WINDOW_CHANGED)), "{what}");
+            assert_eq!(
+                (desk.moves.get(), desk.notches.get()),
+                (0, 0),
+                "{what}: the mouse is left alone and no notch is sent"
+            );
+        }
+    }
+
+    #[test]
+    fn a_window_that_comes_to_the_front_mid_batch_stops_the_next_notch_or_right_after() {
+        for (switch_after, sent) in [(1, 1), (2, 2), (3, 3)] {
+            let desk = ScriptedDesk { switch_after, ..ScriptedDesk::new() };
+            assert_eq!(first_notch(&desk, |_| {}), (false, Some(AUTO_WINDOW_CHANGED)));
+            assert_eq!(desk.notches.get(), sent, "switch after {switch_after}");
+        }
+    }
+
+    #[test]
+    fn auto_scroll_is_not_used_when_windows_routes_the_wheel_by_focus() {
+        for follows in [Some(false), None] {
+            let session = auto_session();
+            let stitcher = first_frame(&session);
+            let desk = ScriptedDesk { follows, ..ScriptedDesk::new() };
+            let mut auto = AutoDriver::new();
+            auto.drive(&desk, &session, &stitcher, false, Instant::now());
+            assert!(!session.auto.load(Ordering::Acquire), "{follows:?}");
+            assert_eq!(session.status.lock().unwrap().notice, Some(AUTO_ROUTING_OFF));
+            assert_eq!((desk.moves.get(), desk.notches.get()), (0, 0), "the mouse is left alone");
+        }
     }
 
     #[test]

@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "編輯器開啟後，這張截圖有變動。",
   "Scrolling down automatically…": "正在自動往下捲…",
   "Auto scroll": "自動捲動",
-  "It stops and saves by itself at the end.": "捲到底會自己停下來存好。",
   "Move the mouse into the frame": "把滑鼠移到框裡",
   "Scroll down slowly with the mouse wheel": "用滾輪慢慢往下捲",
   "Stitched %d parts · %d px tall": "已拼接 %d 段／長度 %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "自動捲動捲不動這一頁。如果整頁已經都在框裡，就存成一般截圖；如果視窗只有一部分會捲，請把滑鼠移到那裡自己捲。",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "你按著 Ctrl、Shift、Alt 或 Windows 鍵，自動捲動先停了。可以自己捲，或再打開「自動捲動」。",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "有別的視窗跑到滑鼠底下或跳到最前面，自動捲動先停了。可以自己捲，或再打開「自動捲動」。",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows 設定成只捲最前面的視窗，自動捲動捲不到這個視窗。請自己用滾輪捲。",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "自動捲動沒辦法把滑鼠移進框裡。請自己用滾輪捲。",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "已到長度上限（%d px），下面的內容沒截到。可以儲存已擷取區域，或取消。",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "捲了很久還沒到底，自動捲動先停了。按「完成」存下已截到的部分，或自己繼續捲。",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "再按一次 %@ 完成・Esc 取消",
   "Press %@ again to finish · Cancel on the panel": "再按一次 %@ 完成・取消請按面板上的「取消」",
   "Choose Done on the panel · Esc to cancel": "按面板上的「完成」結束・Esc 取消",
-  "Finish or cancel on the panel": "完成或取消請按面板上的按鈕"
+  "Finish or cancel on the panel": "完成或取消請按面板上的按鈕",
+  "Trial": "試用",
+  "It stops by itself at the end of the page.": "捲到頁尾會自己停下來。",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows 設定成只捲最前面的視窗，所以這次不用自動捲動。請自己用滾輪捲。",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "自動捲動停在看起來像頁尾的地方。先看一下預覽，沒問題就按「完成」存檔，或自己繼續捲。",
+  "The current image in the frame is not available. Try again, or cancel.": "拿不到框裡現在的畫面。請再試一次，或按取消。",
+  "Save as a normal screenshot": "存成一般截圖"
 }

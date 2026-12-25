@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "Der Screenshot wurde geändert, nachdem der Editor geöffnet wurde.",
   "Scrolling down automatically…": "Scrollt automatisch nach unten…",
   "Auto scroll": "Automatisch scrollen",
-  "It stops and saves by itself at the end.": "Am Ende hält es von selbst an und speichert.",
   "Move the mouse into the frame": "Maus in den Rahmen bewegen",
   "Scroll down slowly with the mouse wheel": "Langsam mit dem Mausrad nach unten scrollen",
   "Stitched %d parts · %d px tall": "Zusammengesetzt: %d · Höhe: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Automatisches Scrollen konnte diese Seite nicht bewegen. Passt schon alles in den Rahmen, speichern Sie es als normalen Screenshot. Scrollt nur ein Teil des Fensters, halten Sie die Maus dorthin und scrollen Sie selbst.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Automatisches Scrollen wurde angehalten, weil Strg, Umschalt, Alt oder die Windows-Taste gedrückt war. Scrollen Sie selbst oder schalten Sie es wieder ein.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Automatisches Scrollen wurde angehalten, weil ein anderes Fenster unter die Maus oder in den Vordergrund kam. Scrollen Sie selbst oder schalten Sie es wieder ein.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows scrollt nur das Fenster im Vordergrund, daher erreicht automatisches Scrollen dieses Fenster nicht. Scrollen Sie selbst.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Automatisches Scrollen konnte die Maus nicht in den Rahmen bewegen. Scrollen Sie selbst.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Längenlimit erreicht (%d px). Der Teil darunter wurde nicht erfasst. Speichern Sie den erfassten Bereich oder brechen Sie ab.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Automatisches Scrollen wurde nach sehr langem Scrollen ohne Ende angehalten. Wählen Sie „Fertig“, um das Erfasste zu speichern, oder scrollen Sie selbst weiter.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ erneut zum Beenden · Esc zum Abbrechen",
   "Press %@ again to finish · Cancel on the panel": "%@ erneut zum Beenden · Abbrechen im Bedienfeld",
   "Choose Done on the panel · Esc to cancel": "„Fertig“ im Bedienfeld wählen · Esc zum Abbrechen",
-  "Finish or cancel on the panel": "Beenden oder Abbrechen im Bedienfeld"
+  "Finish or cancel on the panel": "Beenden oder Abbrechen im Bedienfeld",
+  "Trial": "Test",
+  "It stops by itself at the end of the page.": "Am Seitenende hält es von selbst an.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows scrollt nur das Fenster im Vordergrund, daher wird automatisches Scrollen nicht verwendet. Scrollen Sie selbst.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Automatisches Scrollen hat dort angehalten, wo die Seite zu Ende zu sein scheint. Prüfen Sie die Vorschau und wählen Sie dann „Fertig“ zum Speichern, oder scrollen Sie selbst weiter.",
+  "The current image in the frame is not available. Try again, or cancel.": "Das aktuelle Bild im Rahmen ist nicht verfügbar. Versuchen Sie es erneut oder brechen Sie ab.",
+  "Save as a normal screenshot": "Als normalen Screenshot speichern"
 }

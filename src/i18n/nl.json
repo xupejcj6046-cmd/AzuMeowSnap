@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "De schermafbeelding is gewijzigd nadat de editor werd geopend.",
   "Scrolling down automatically…": "Automatisch omlaag scrollen…",
   "Auto scroll": "Automatisch scrollen",
-  "It stops and saves by itself at the end.": "Aan het einde stopt het vanzelf en wordt het opgeslagen.",
   "Move the mouse into the frame": "Beweeg de muis naar binnen het kader",
   "Scroll down slowly with the mouse wheel": "Scrol langzaam omlaag met het muiswiel",
   "Stitched %d parts · %d px tall": "Samengevoegd: %d · Hoogte: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "Automatisch scrollen kon deze pagina niet bewegen. Past alles al in het kader, sla het dan op als gewone schermafbeelding. Scrolt maar een deel van het venster, zet de muis daar en scrol zelf.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "Automatisch scrollen is gestopt omdat Ctrl, Shift, Alt of de Windows-toets ingedrukt was. Scrol zelf of zet het weer aan.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "Automatisch scrollen is gestopt omdat er een ander venster onder de muis of op de voorgrond kwam. Scrol zelf of zet het weer aan.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "Windows scrolt alleen het venster op de voorgrond, dus automatisch scrollen bereikt dit venster niet. Scrol zelf.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "Automatisch scrollen kon de muis niet in het kader zetten. Scrol zelf.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Lengtelimiet bereikt (%d px). Het deel eronder is niet vastgelegd. Sla het vastgelegde gebied op of annuleer.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "Automatisch scrollen is gestopt na heel lang scrollen zonder het einde te bereiken. Kies ‘Gereed’ om op te slaan wat is vastgelegd, of scrol zelf verder.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "Nogmaals %@ om te voltooien · Esc om te annuleren",
   "Press %@ again to finish · Cancel on the panel": "Nogmaals %@ om te voltooien · Annuleren in het paneel",
   "Choose Done on the panel · Esc to cancel": "Kies ‘Gereed’ in het paneel · Esc om te annuleren",
-  "Finish or cancel on the panel": "Voltooien of annuleren in het paneel"
+  "Finish or cancel on the panel": "Voltooien of annuleren in het paneel",
+  "Trial": "Test",
+  "It stops by itself at the end of the page.": "Aan het einde van de pagina stopt het vanzelf.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows is ingesteld om alleen het venster op de voorgrond te scrollen, dus automatisch scrollen wordt niet gebruikt. Scrol zelf.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Automatisch scrollen is gestopt waar de pagina lijkt te eindigen. Bekijk het voorbeeld en kies daarna ‘Gereed’ om op te slaan, of scrol zelf verder.",
+  "The current image in the frame is not available. Try again, or cancel.": "Het huidige beeld in het kader is niet beschikbaar. Probeer het opnieuw of annuleer.",
+  "Save as a normal screenshot": "Opslaan als gewone schermafbeelding"
 }

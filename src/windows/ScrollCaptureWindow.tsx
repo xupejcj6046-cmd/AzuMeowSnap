@@ -11,6 +11,10 @@ const STATUS_INTERVAL_MS = 180;
 const NOT_SCROLLED = "No scrolling detected yet. To capture more, put the mouse in the frame and scroll down slowly. If everything already fits, save it as a normal screenshot.";
 const AUTO_NO_MOTION = "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.";
 const SINGLE_FRAME = "No scrolling needed: save as a normal screenshot";
+// 接不上、又還沒拼到東西時，存框裡現在的畫面（12/26 第二次審查）。
+const SINGLE_NOW = "Save as a normal screenshot";
+const RECONNECT = "Return to captured content to continue.";
+const SINGLE_UNAVAILABLE = "The current image in the frame is not available. Try again, or cancel.";
 // 到長度上限不默默存成截斷的圖；%d 是目前拼好的高度。
 const LIMIT_REACHED = "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.";
 type DetailPreview = NonNullable<ScrollCaptureStatusDto["detailPreview"]>;
@@ -33,7 +37,7 @@ function samePreview(left: DetailPreview | undefined, right: DetailPreview): boo
 function phaseMessage(phase: ScrollCaptureStatusDto["phase"] | undefined, auto = false): string {
   switch (phase) {
     case "capturing": return auto ? "Scrolling down automatically…" : "Scroll up or down";
-    case "reconnecting": return "Return to captured content to continue.";
+    case "reconnecting": return RECONNECT;
     case "finishing": return "Finishing capture…";
     case "saving": return "Saving…";
     case "failed": return "Could not finish scrolling capture. Try again.";
@@ -45,7 +49,9 @@ function phaseMessage(phase: ScrollCaptureStatusDto["phase"] | undefined, auto =
 function actionError(error: unknown, fallback: string): string {
   const message = String(error);
   for (const known of [
-    "Return to captured content to continue.",
+    RECONNECT,
+    LIMIT_REACHED,
+    SINGLE_UNAVAILABLE,
     "Could not save scrolling capture. Try again.",
     "Stop scrolling briefly, then choose Done.",
     "No scrolling content has been captured yet.",
@@ -277,7 +283,7 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     } catch (failure) {
       if (!mounted.current || settled.current || generation !== actionGeneration.current) return;
       const message = actionError(failure, "Could not finish scrolling capture. Try again.");
-      recoveryError.current = message === "Return to captured content to continue." ? {} : null;
+      recoveryError.current = message === RECONNECT ? {} : null;
       setError(message);
       actionRef.current = null;
       setAction(null);
@@ -328,15 +334,26 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
     (status.phase === "capturing" || status.phase === "limit" || status.phase === "failed" || partial);
   const canPin = canFinish && !partial;
   const autoOn = !!status?.autoSupported && !!status.autoScroll;
-  // A failure message (the capture stopped) outranks an earlier notice.
-  const notice = error || pollFailed || status?.message ? null : status?.notice || null;
-  const message = error ?? (pollFailed ? "Could not update scrolling capture. Try again." :
-    status?.message || notice || phaseMessage(status?.phase, autoOn));
+  const limited = status?.phase === "limit";
+  // 12/26 second review: why the capture stopped, and the length limit, are
+  // never hidden behind an older hint, notice or error.
+  const failure = status?.phase === "failed" ? status.message || null : null;
+  const staleHint = !error || error === RECONNECT || error === NOT_SCROLLED || error === LIMIT_REACHED;
+  const notice = error || pollFailed || status?.message || limited ? null : status?.notice || null;
+  const message = failure ?? (limited && staleHint ? LIMIT_REACHED : null) ?? error ??
+    (pollFailed ? "Could not update scrolling capture. Try again." :
+      status?.message || notice || phaseMessage(status?.phase, autoOn));
   const shown = message === LIMIT_REACHED ? fmt(message, status?.height ?? 0) : t(message);
-  // Nothing stitched and nothing to scroll: offer the one frame, said plainly.
-  const single = !partial && !!status && status.phase === "capturing" && status.frames > 0 &&
-    (status.segments ?? 0) === 0 &&
-    (error === NOT_SCROLLED || status.notice === NOT_SCROLLED || status.notice === AUTO_NO_MOTION);
+  // Nothing stitched yet: offer the frame as it is now, said plainly. With
+  // nothing to scroll that is the whole page; when nothing connects, the
+  // current view beats the first one (12/26 second review).
+  // Only a capture that reports nothing stitched: replacing "Save captured
+  // area" needs to know there is nothing more to lose.
+  const nothingStitched = !!status && status.frames > 0 && status.segments === 0;
+  const single = nothingStitched && (status.phase === "reconnecting" ||
+    (status.phase === "capturing" && !partial &&
+      (error === NOT_SCROLLED || status.notice === NOT_SCROLLED || status.notice === AUTO_NO_MOTION)));
+  const singleLabel = status?.phase === "reconnecting" ? SINGLE_NOW : SINGLE_FRAME;
   const finishKey = status?.finishKey || null;
   // 第一次用也看得懂：手動時列出三個步驟，自動時說它會自己停、怎麼中途停下。
   const guiding = !!status && (status.phase === "starting" || status.phase === "capturing" ||
@@ -393,14 +410,15 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
       </div>}
       {!compact && status?.autoSupported && <label className="kiri-scroll-capture__auto">
         <input type="checkbox" role="switch" checked={autoOn}
-          disabled={busy || autoPending || settled.current}
+          disabled={busy || autoPending || settled.current || limited}
           aria-checked={autoOn}
           onChange={event => void toggleAuto(event.currentTarget.checked)} />
         <span>{t("Auto scroll")}</span>
+        <span className="kiri-scroll-capture__trial">{t("Trial")}</span>
       </label>}
       {!compact && guiding && <div className="kiri-scroll-capture__guide">
         {autoOn ? <p className="kiri-scroll-capture__auto-hint">
-            {t("It stops and saves by itself at the end.")}{" "}
+            {t("It stops by itself at the end of the page.")}{" "}
             {finishKey ? fmt("To stop here, choose Done or press %@ again. Moving the mouse switches to scrolling by hand.", finishKey)
               : t("To stop here, choose Done. Moving the mouse switches to scrolling by hand.")}
           </p> :
@@ -438,11 +456,11 @@ export function ScrollCaptureWindow({ sessionId, compact = false }: { sessionId:
         <button type="button" className="kiri-primary-button kiri-scroll-capture__done"
           disabled={!canFinish} onClick={() => void (single ? finish(false, false, true) : finish(partial))}
           data-single={single || undefined}
-          title={single ? t(SINGLE_FRAME) : partial ? t("Only the connected captured area will be saved.") :
+          title={single ? t(singleLabel) : partial ? t("Only the connected captured area will be saved.") :
             t("Done — Copy to clipboard")}>
           <KiriIcon name="checkmark" size={15} />
           <span>{busy && action !== "pin" ? t(action === "cancel" ? "Cancelling…" : "Saving…") :
-            t(single ? SINGLE_FRAME : partial ? "Save captured area" : "Done")}</span>
+            t(single ? singleLabel : partial ? "Save captured area" : "Done")}</span>
         </button>
       </footer>
     </section>

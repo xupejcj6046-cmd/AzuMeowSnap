@@ -1104,7 +1104,6 @@
   "The screenshot changed after the editor opened.": "A captura de tela mudou depois que o editor foi aberto.",
   "Scrolling down automatically…": "Rolando para baixo automaticamente…",
   "Auto scroll": "Rolagem automática",
-  "It stops and saves by itself at the end.": "No fim, para e salva sozinho.",
   "Move the mouse into the frame": "Mova o mouse para dentro do quadro",
   "Scroll down slowly with the mouse wheel": "Role devagar para baixo com a roda do mouse",
   "Stitched %d parts · %d px tall": "Partes unidas: %d · Altura: %d px",
@@ -1115,7 +1114,6 @@
   "Auto scroll could not move this page. If everything already fits, save it as a normal screenshot. If only part of the window scrolls, put the mouse there and scroll by hand.": "A rolagem automática não conseguiu mover esta página. Se tudo já cabe no quadro, salve como uma captura de tela normal. Se só uma parte da janela rola, coloque o mouse ali e role manualmente.",
   "Auto scroll stopped because Ctrl, Shift, Alt or the Windows key was held down. Scroll by hand, or turn Auto scroll back on.": "A rolagem automática parou porque Ctrl, Shift, Alt ou a tecla Windows estava pressionada. Role manualmente ou ative-a de novo.",
   "Auto scroll stopped because another window came under the mouse or to the front. Scroll by hand, or turn Auto scroll back on.": "A rolagem automática parou porque outra janela ficou sob o mouse ou passou para a frente. Role manualmente ou ative-a de novo.",
-  "Windows only scrolls the window in front, so Auto scroll cannot reach this one. Scroll by hand.": "O Windows só rola a janela em primeiro plano, então a rolagem automática não alcança esta. Role manualmente.",
   "Auto scroll could not move the mouse into the frame. Scroll by hand.": "A rolagem automática não conseguiu levar o mouse para dentro do quadro. Role manualmente.",
   "Reached the length limit (%d px). The part below was not captured. Save the captured area or cancel.": "Limite de comprimento atingido (%d px). A parte de baixo não foi capturada. Salve a área capturada ou cancele.",
   "Auto scroll stopped after a very long scroll without reaching the end. Choose Done to save what was captured, or keep scrolling by hand.": "A rolagem automática parou depois de rolar muito sem chegar ao fim. Escolha “Concluir” para salvar o que foi capturado ou continue rolando manualmente.",
@@ -1129,5 +1127,11 @@
   "Press %@ again to finish · Esc to cancel": "%@ de novo para concluir · Esc para cancelar",
   "Press %@ again to finish · Cancel on the panel": "%@ de novo para concluir · Cancelar no painel",
   "Choose Done on the panel · Esc to cancel": "Escolha “Concluir” no painel · Esc para cancelar",
-  "Finish or cancel on the panel": "Concluir ou cancelar no painel"
+  "Finish or cancel on the panel": "Concluir ou cancelar no painel",
+  "Trial": "Teste",
+  "It stops by itself at the end of the page.": "No fim da página, para sozinho.",
+  "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "O Windows está configurado para rolar só a janela em primeiro plano, então a rolagem automática não é usada. Role manualmente.",
+  "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "A rolagem automática parou onde a página parece terminar. Confira a prévia e escolha “Concluir” para salvar, ou continue rolando manualmente.",
+  "The current image in the frame is not available. Try again, or cancel.": "A imagem atual do quadro não está disponível. Tente de novo ou cancele.",
+  "Save as a normal screenshot": "Salvar como captura normal"
 }
