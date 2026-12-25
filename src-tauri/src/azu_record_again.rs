@@ -186,6 +186,7 @@ async fn start_in(app: &AppHandle, saved: &LastRecordingArea) -> Result<(), Stri
         capture.session = Some(crate::state::CaptureSession {
             capture_id: uuid::Uuid::new_v4(),
             initial_mode: crate::state::CaptureMode::Record,
+            launch: Default::default(),
             display: crate::capture::CapturedDisplay {
                 png_data: std::sync::Arc::from(Vec::<u8>::new()),
                 cursor_png_data: None,

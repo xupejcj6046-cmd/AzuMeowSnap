@@ -149,6 +149,19 @@ impl Drop for CaptureStartPermit<'_> {
 #[derive(Default)]
 pub struct CaptureFlow {
     pub session: Option<CaptureSession>,
+    /// 接手 ShareX：set by a shortcut just before its selection screen starts,
+    /// taken by that session, and cleared again whatever happened.
+    pub pending_launch: CaptureLaunch,
+}
+
+/// 接手 ShareX：how a shortcut wants its selection screen to behave.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureLaunch {
+    /// Ctrl+Print Screen：releasing the mouse saves and copies, no Enter needed.
+    pub finish_on_release: bool,
+    /// Shift／Ctrl+Shift+Print Screen：the format the record panel starts with.
+    pub record_format: Option<crate::core::policy::RecordingOutputFormat>,
 }
 
 impl CaptureFlow {
@@ -183,6 +196,7 @@ pub enum CaptureMode {
 pub struct CaptureSession {
     pub capture_id: uuid::Uuid,
     pub initial_mode: CaptureMode,
+    pub launch: CaptureLaunch,
     pub display: CapturedDisplay,
     pub source_application: Option<String>,
     /// PID of the application that was frontmost before capture started.
@@ -1642,7 +1656,9 @@ mod tests {
                 hidden_windows: Vec::new(),
                 overlay_labels: vec!["overlay-a".into(), "overlay-b".into()],
                 annotation: None,
+                launch: Default::default(),
             }),
+            ..Default::default()
         };
 
         let (first_id, ended) = flow.destroy_overlay("overlay-a").unwrap();

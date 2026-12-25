@@ -13,14 +13,26 @@
 //! Windows value and the capture shortcut go back to the backup, each only
 //! while it still holds the value AzuMeowSnap wrote. Another copy's
 //! registration (for example the portable one) is left alone.
+//!
+//! 接手 ShareX（12/25）：a second button gives four more actions the Print
+//! Screen combinations ShareX uses. Their previous keys go into the same
+//! backup (`sharexKeys`), so reset and uninstall put them back as well.
 
 use crate::shortcut_settings::{self, ShortcutAction};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 const BACKUP_FILE: &str = "registration-backup.json";
 const PRINT_SCREEN: &str = "PrintScreen";
+/// 接手 ShareX：the action, the key ShareX uses for it, and how to name it.
+pub(crate) const SHAREX_KEYS: [(ShortcutAction, &str, &str); 4] = [
+    (ShortcutAction::CaptureInstant, "control+PrintScreen", "Ctrl+Print Screen（框選後直接完成）"),
+    (ShortcutAction::CaptureWindow, "alt+PrintScreen", "Alt+Print Screen（截最前面的視窗）"),
+    (ShortcutAction::RecordMp4, "shift+PrintScreen", "Shift+Print Screen（錄 MP4）"),
+    (ShortcutAction::RecordGif, "shift+control+PrintScreen", "Ctrl+Shift+Print Screen（錄 GIF）"),
+];
 /// The uninstaller runs the program with this argument.
 pub const UNINSTALL_ARG: &str = "--azu-uninstall";
 /// Tauri's app_config_dir is the user's config folder plus the identifier in
@@ -41,6 +53,10 @@ pub struct RegistrationBackup {
     /// before this field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exe: Option<String>,
+    /// 接手 ShareX：each ShareX action's key before the takeover (`None`:
+    /// unbound). Missing until the takeover button was pressed once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharex_keys: Option<BTreeMap<ShortcutAction, Option<String>>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -48,6 +64,8 @@ pub struct RegistrationBackup {
 pub struct RegistrationStatusDto {
     pub startup_enabled: bool,
     pub print_screen_captures: bool,
+    /// 接手 ShareX：how many of the four keys AzuMeowSnap holds now.
+    pub sharex_keys_claimed: usize,
     pub snipping_value: Option<u32>,
     pub backup_saved: bool,
     pub message: Option<String>,
@@ -100,6 +118,10 @@ fn status(app: &AppHandle, message: Option<String>) -> Result<RegistrationStatus
         startup_enabled: crate::startup_settings::azu_startup_enabled().unwrap_or(false),
         print_screen_captures: capture_is_print_screen(app)
             && shortcut_settings::is_registered(app, ShortcutAction::Capture),
+        sharex_keys_claimed: SHAREX_KEYS
+            .iter()
+            .filter(|(action, key, _)| holds(app, *action, key))
+            .count(),
         snipping_value: snipping::read()?,
         backup_saved: read_backup(app)?.is_some(),
         message,
@@ -131,6 +153,104 @@ pub fn azu_reset_registration(window: WebviewWindow) -> Result<RegistrationStatu
     reset(window.app_handle())
 }
 
+#[tauri::command]
+pub fn azu_take_over_sharex_keys(window: WebviewWindow) -> Result<RegistrationStatusDto, String> {
+    settings_window(&window)?;
+    take_over_sharex_keys(window.app_handle())
+}
+
+/// The action has `key` and Windows gave it to AzuMeowSnap.
+fn holds(app: &AppHandle, action: ShortcutAction, key: &str) -> bool {
+    shortcut_settings::current(app, action).is_some_and(|current| current.to_string() == key)
+        && shortcut_settings::is_registered(app, action)
+}
+
+/// What happened to one ShareX key, as one line of the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TakeOver {
+    AlreadyHeld,
+    Claimed,
+    /// Another AzuMeowSnap action already has this key.
+    UsedHere,
+    /// Windows gave the key to another program (ShareX, as a rule).
+    Occupied,
+}
+
+pub(crate) fn take_over_line(name: &str, outcome: TakeOver) -> String {
+    match outcome {
+        TakeOver::AlreadyHeld => format!("{name}：本來就是阿梓喵截的"),
+        TakeOver::Claimed => format!("{name}：已交給阿梓喵截"),
+        TakeOver::UsedHere => format!("{name}：阿梓喵截的另一個動作已經用了這個鍵，請先到「快捷鍵」頁改掉那一個"),
+        TakeOver::Occupied => format!("{name}：被別的程式佔用（多半是 ShareX），沒有交給阿梓喵截"),
+    }
+}
+
+/// The oldest backup wins: a second press must not record AzuMeowSnap's own
+/// keys as the ones to go back to. Returns whether the backup changed.
+pub(crate) fn note_sharex_keys(
+    backup: &mut RegistrationBackup,
+    current: impl Fn(ShortcutAction) -> Option<String>,
+) -> bool {
+    if backup.sharex_keys.is_some() {
+        return false;
+    }
+    backup.sharex_keys = Some(SHAREX_KEYS.iter().map(|(action, _, _)| (*action, current(*action))).collect());
+    true
+}
+
+/// Which ShareX keys to put back: only those still holding the key the
+/// takeover gave them (a key the user changed since is theirs now).
+pub(crate) fn sharex_keys_to_restore(
+    backup: &RegistrationBackup,
+    current: impl Fn(ShortcutAction) -> Option<String>,
+) -> Vec<(ShortcutAction, Option<String>)> {
+    let Some(saved) = backup.sharex_keys.as_ref() else { return Vec::new() };
+    SHAREX_KEYS
+        .iter()
+        .filter(|(action, key, _)| current(*action).as_deref() == Some(*key))
+        .map(|(action, _, _)| (*action, saved.get(action).cloned().flatten()))
+        .collect()
+}
+
+pub fn take_over_sharex_keys(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
+    let current = |action| shortcut_settings::current(app, action).map(|key| key.to_string());
+    let existing = read_backup(app)?;
+    let created = existing.is_none();
+    let mut backup = match existing {
+        Some(backup) => backup,
+        // Same first backup as "Turn On Both", so either button can come first.
+        None => RegistrationBackup {
+            version: 1,
+            saved_at: chrono::Local::now().to_rfc3339(),
+            startup_enabled: crate::startup_settings::azu_startup_enabled()?,
+            snipping_value: snipping::read()?,
+            capture_shortcut: current(ShortcutAction::Capture),
+            exe: std::env::current_exe().ok().map(|path| path.to_string_lossy().into_owned()),
+            sharex_keys: None,
+        },
+    };
+    if note_sharex_keys(&mut backup, current) || created {
+        write_backup(app, &backup)?;
+        log::info!("[registration] ShareX keys backed up {:?}", backup.sharex_keys);
+    }
+    let mut lines = Vec::new();
+    for (action, key, name) in SHAREX_KEYS {
+        let outcome = if holds(app, action, key) {
+            TakeOver::AlreadyHeld
+        } else {
+            match shortcut_settings::replace(app, action, Some(key)) {
+                Ok(()) => TakeOver::Claimed,
+                Err(error) => {
+                    log::warn!("[registration] {key} failed: {error}");
+                    if error.contains("already assigned") { TakeOver::UsedHere } else { TakeOver::Occupied }
+                }
+            }
+        };
+        lines.push(take_over_line(name, outcome));
+    }
+    status(app, Some(lines.join("\n")))
+}
+
 pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
     // Keep the oldest backup: registering twice must not overwrite the real
     // pre-registration state with AzuMeowSnap's own values. Only who
@@ -149,6 +269,7 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
                 capture_shortcut: shortcut_settings::current(app, ShortcutAction::Capture)
                     .map(|key| key.to_string()),
                 exe: here.clone(),
+                sharex_keys: None,
             };
             write_backup(app, &backup)?;
             log::info!("[registration] backup saved {backup:?}");
@@ -225,6 +346,15 @@ pub fn reset(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
         );
     };
     let mut problems = Vec::new();
+    let current = |action| shortcut_settings::current(app, action).map(|key| key.to_string());
+    for (action, previous) in sharex_keys_to_restore(&backup, current) {
+        if let Err(error) = shortcut_settings::replace(app, action, previous.as_deref()) {
+            log::warn!("[registration] restoring {action:?} failed: {error}");
+            if !problems.contains(&"從 ShareX 接手的快捷鍵沒有全部還原成功。") {
+                problems.push("從 ShareX 接手的快捷鍵沒有全部還原成功。");
+            }
+        }
+    }
     if let Err(error) = shortcut_settings::replace(
         app,
         ShortcutAction::Capture,
@@ -330,6 +460,18 @@ pub(crate) fn uninstall_at(dir: &Path, host: &impl UninstallHost) -> Result<(), 
                 backup.capture_shortcut.as_deref(),
             ) {
                 problems.push(format!("shortcut: {error}"));
+            }
+        }
+        // 接手 ShareX：the same rule for the four ShareX keys.
+        if let Some(saved) = backup.sharex_keys.as_ref() {
+            for (action, key, _) in SHAREX_KEYS {
+                let previous = saved.get(&action).cloned().flatten();
+                if previous.as_deref() == Some(key) {
+                    continue;
+                }
+                if let Err(error) = shortcut_settings::restore_action_in_dir(dir, action, key, previous.as_deref()) {
+                    problems.push(format!("shortcut {action:?}: {error}"));
+                }
             }
         }
         if problems.is_empty() {
@@ -495,6 +637,7 @@ mod tests {
             snipping_value: None,
             capture_shortcut: Some("shift+control+KeyA".into()),
             exe: None,
+            sharex_keys: None,
         };
         let json = serde_json::to_string(&backup).unwrap();
         assert!(json.contains("\"snippingValue\":null"));
@@ -553,6 +696,7 @@ mod tests {
                 snipping_value: None,
                 capture_shortcut: Some("shift+control+KeyA".into()),
                 exe: (!exe.is_empty()).then(|| exe.to_string()),
+                sharex_keys: None,
             };
             std::fs::write(dir.join(BACKUP_FILE), serde_json::to_vec(&backup).unwrap()).unwrap();
         }
@@ -733,6 +877,95 @@ mod tests {
         assert!(lines("[installdelete]").is_empty());
         let update = r#"Type: filesandordirs; Name: "{app}\.azu-update""#.to_string();
         assert!(lines("[uninstalldelete]").contains(&update));
+    }
+
+    fn sharex_backup(keys: Option<BTreeMap<ShortcutAction, Option<String>>>) -> RegistrationBackup {
+        RegistrationBackup {
+            version: 1,
+            saved_at: "2026-12-25T10:00:00+08:00".into(),
+            startup_enabled: false,
+            snipping_value: None,
+            capture_shortcut: Some("PrintScreen".into()),
+            exe: Some(INSTALLED.into()),
+            sharex_keys: keys,
+        }
+    }
+
+    /// 接手 ShareX：older backups have no ShareX keys; a takeover adds them once.
+    #[test]
+    fn sharex_keys_are_noted_once_and_old_backups_still_read() {
+        let old = r#"{"version":1,"savedAt":"x","startupEnabled":true,"snippingValue":null,"captureShortcut":null}"#;
+        assert_eq!(serde_json::from_str::<RegistrationBackup>(old).unwrap().sharex_keys, None);
+        let mut backup = sharex_backup(None);
+        let before = |action| (action == ShortcutAction::CaptureWindow).then(|| "F7".to_string());
+        assert!(note_sharex_keys(&mut backup, before));
+        let saved = backup.sharex_keys.clone().unwrap();
+        assert_eq!(saved.len(), 4);
+        assert_eq!(saved[&ShortcutAction::CaptureWindow].as_deref(), Some("F7"));
+        assert_eq!(saved[&ShortcutAction::RecordGif], None);
+        // A second press must not save AzuMeowSnap's own keys as the old ones.
+        let after = |action| SHAREX_KEYS.iter().find(|(a, _, _)| *a == action).map(|(_, key, _)| key.to_string());
+        assert!(!note_sharex_keys(&mut backup, after));
+        assert_eq!(backup.sharex_keys.as_ref(), Some(&saved));
+        let json = serde_json::to_string(&backup).unwrap();
+        assert!(json.contains(r#""sharexKeys":{"captureInstant":null,"captureWindow":"F7""#), "{json}");
+        assert_eq!(serde_json::from_str::<RegistrationBackup>(&json).unwrap(), backup);
+    }
+
+    #[test]
+    fn sharex_keys_go_back_only_while_they_hold_the_takeover_key() {
+        let saved = SHAREX_KEYS.iter().map(|(action, _, _)| (*action, None)).collect::<BTreeMap<_, _>>();
+        let mut saved = saved;
+        saved.insert(ShortcutAction::CaptureWindow, Some("F7".into()));
+        let backup = sharex_backup(Some(saved));
+        // The user moved Record MP4 to F8 since: that one is theirs now.
+        let now = |action| match action {
+            ShortcutAction::RecordMp4 => Some("F8".to_string()),
+            other => SHAREX_KEYS.iter().find(|(a, _, _)| *a == other).map(|(_, key, _)| key.to_string()),
+        };
+        assert_eq!(sharex_keys_to_restore(&backup, now), vec![
+            (ShortcutAction::CaptureInstant, None),
+            (ShortcutAction::CaptureWindow, Some("F7".into())),
+            (ShortcutAction::RecordGif, None),
+        ]);
+        assert!(sharex_keys_to_restore(&sharex_backup(None), now).is_empty());
+    }
+
+    #[test]
+    fn each_sharex_key_says_what_happened() {
+        let name = SHAREX_KEYS[3].2;
+        assert_eq!(name, "Ctrl+Shift+Print Screen（錄 GIF）");
+        assert!(take_over_line(name, TakeOver::Occupied).contains("ShareX"));
+        assert!(take_over_line(name, TakeOver::Claimed).ends_with("已交給阿梓喵截"));
+        assert!(take_over_line(name, TakeOver::UsedHere).contains("「快捷鍵」頁"));
+        assert!(take_over_line(name, TakeOver::AlreadyHeld).starts_with(name));
+        // The keys are the ones shortcuts.json stores, so the comparison holds.
+        for (_, key, _) in SHAREX_KEYS {
+            assert_eq!(shortcut_settings::parse(key).unwrap().to_string(), key);
+        }
+    }
+
+    /// Uninstall puts the ShareX keys back too, unless the user changed one.
+    #[test]
+    fn uninstall_restores_the_sharex_keys() {
+        let (dir, fake) = setup("sharex", None, Some(INSTALLED));
+        let mut saved = SHAREX_KEYS.iter().map(|(action, _, _)| (*action, None)).collect::<BTreeMap<_, _>>();
+        saved.insert(ShortcutAction::CaptureWindow, Some("F7".into()));
+        std::fs::write(dir.join(BACKUP_FILE), serde_json::to_vec(&sharex_backup(Some(saved))).unwrap()).unwrap();
+        std::fs::write(
+            dir.join("shortcuts.json"),
+            r#"{"version":1,"bindings":{"capture":"PrintScreen","captureInstant":"control+PrintScreen","captureWindow":"alt+PrintScreen","recordMp4":"F8","recordGif":"shift+control+PrintScreen"}}"#,
+        )
+        .unwrap();
+        uninstall_at(&dir, &fake).unwrap();
+        let text = std::fs::read_to_string(dir.join("shortcuts.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["bindings"]["captureInstant"], serde_json::Value::Null);
+        assert_eq!(json["bindings"]["captureWindow"], "F7");
+        assert_eq!(json["bindings"]["recordMp4"], "F8", "changed by the user since");
+        assert_eq!(json["bindings"]["recordGif"], serde_json::Value::Null);
+        assert!(!dir.join(BACKUP_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "The screen layout changed. Please choose the area again.",
   "More ways to record": "More ways to record",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Starts in 3 seconds with the last area and settings. The first time, choose an area.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Drag over the area to record, then press Start Recording   ·   Esc to cancel"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Drag over the area to record, then press Start Recording   ·   Esc to cancel",
+  "Could not capture the window": "Could not capture the window",
+  "Screenshot, Saved on Release": "Screenshot, Saved on Release",
+  "Choose an area; letting go of the mouse saves and copies it.": "Choose an area; letting go of the mouse saves and copies it.",
+  "Capture Front Window": "Capture Front Window",
+  "Saves and copies the window in front, without choosing an area.": "Saves and copies the window in front, without choosing an area.",
+  "Record MP4": "Record MP4",
+  "Choose an area to record, with MP4 already picked.": "Choose an area to record, with MP4 already picked.",
+  "Record GIF": "Record GIF",
+  "Choose an area to record, with GIF already picked.": "Choose an area to record, with GIF already picked.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel",
+  "Take Over ShareX Keys": "Take Over ShareX Keys",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.",
+  "Take Over Keys": "Take Over Keys"
 }

@@ -28,6 +28,13 @@ export interface CaptureContextDto {
   sourceApplication: string | null;
   /** 截圖含游標：有畫上游標的那一份可以換 */
   cursorAvailable?: boolean;
+  /** 接手 ShareX：Ctrl+PrtSc 放開就完成；Shift／Ctrl+Shift+PrtSc 先選好 MP4／GIF */
+  launch?: CaptureLaunchDto;
+}
+
+export interface CaptureLaunchDto {
+  finishOnRelease: boolean;
+  recordFormat: "mp4" | "gif" | null;
 }
 
 export interface ScrollCaptureDetailPreviewDto {
@@ -210,13 +217,15 @@ export interface ShortcutStatusDto {
   status: "enabled" | "occupied" | "disabled" | "systemManaged";
 }
 
-export type ShortcutAction = "capture" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop";
+export type ShortcutAction = "capture" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop"
+  | "captureInstant" | "captureWindow" | "recordMp4" | "recordGif";
 
 export interface ShortcutSettingDto {
   action: ShortcutAction;
   scope: "global" | "recording";
   label: string | null;
-  defaultLabel: string;
+  /** null: the action starts unbound (the four ShareX keys). */
+  defaultLabel: string | null;
   status: ShortcutStatusDto["status"] | "inactive";
   isDefault: boolean;
 }
@@ -373,6 +382,7 @@ export const api = {
   azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
   azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),
   azuResetRegistration: () => invoke<AzuRegistrationStatusDto>("azu_reset_registration"),
+  azuTakeOverSharexKeys: () => invoke<AzuRegistrationStatusDto>("azu_take_over_sharex_keys"),
   azuReportStatus: () => invoke<AzuReportDto>("azu_report_status"),
   azuReportSetMode: (mode: AzuReportMode) => invoke<AzuReportDto>("azu_report_set_mode", { mode }),
   azuReportOpenLogs: () => invoke<void>("azu_report_open_logs"),
@@ -698,6 +708,8 @@ export interface AzuSettingsTransferDto {
 export interface AzuRegistrationStatusDto {
   startupEnabled: boolean;
   printScreenCaptures: boolean;
+  /** 接手 ShareX：Ctrl／Alt／Shift／Ctrl+Shift+PrtSc 有幾個已經交給阿梓喵截（0～4） */
+  sharexKeysClaimed: number;
   snippingValue: number | null;
   backupSaved: boolean;
   message: string | null;

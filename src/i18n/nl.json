@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "De schermindeling is veranderd. Kies het gebied opnieuw.",
   "More ways to record": "Meer manieren om op te nemen",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Start na 3 seconden met het laatste gebied en de laatste instellingen. De eerste keer kies je een gebied.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Sleep over het gebied dat je wilt opnemen en druk op Opname starten   ·   Esc om te annuleren"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Sleep over het gebied dat je wilt opnemen en druk op Opname starten   ·   Esc om te annuleren",
+  "Could not capture the window": "Kon het venster niet vastleggen",
+  "Screenshot, Saved on Release": "Screenshot, klaar bij loslaten",
+  "Choose an area; letting go of the mouse saves and copies it.": "Kies een gebied; bij het loslaten van de muis wordt het opgeslagen en gekopieerd.",
+  "Capture Front Window": "Voorste venster vastleggen",
+  "Saves and copies the window in front, without choosing an area.": "Slaat het voorste venster op en kopieert het, zonder een gebied te kiezen.",
+  "Record MP4": "MP4 opnemen",
+  "Choose an area to record, with MP4 already picked.": "Kies een gebied om op te nemen, met MP4 al gekozen.",
+  "Record GIF": "GIF opnemen",
+  "Choose an area to record, with GIF already picked.": "Kies een gebied om op te nemen, met GIF al gekozen.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Sleep of klik op een venster: opgeslagen en gekopieerd bij loslaten   ·   Esc om te annuleren",
+  "Take Over ShareX Keys": "ShareX-sneltoetsen overnemen",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: klaar bij loslaten · Alt+Print Screen: voorste venster · Shift+Print Screen: MP4 opnemen · Ctrl+Shift+Print Screen: GIF opnemen",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Gebruikt ShareX nog een toets, dan staat dat hier; zet die eerst uit in ShareX en druk dan opnieuw.",
+  "Take Over Keys": "Sneltoetsen overnemen"
 }

@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "La disposition des écrans a changé. Choisissez de nouveau la zone.",
   "More ways to record": "Autres façons d’enregistrer",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Démarre dans 3 secondes avec la dernière zone et les derniers réglages. La première fois, choisissez une zone.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Sélectionnez la zone à enregistrer, puis appuyez sur Démarrer l’enregistrement   ·   Échap pour annuler"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Sélectionnez la zone à enregistrer, puis appuyez sur Démarrer l’enregistrement   ·   Échap pour annuler",
+  "Could not capture the window": "Impossible de capturer la fenêtre",
+  "Screenshot, Saved on Release": "Capture, terminée au relâchement",
+  "Choose an area; letting go of the mouse saves and copies it.": "Choisissez une zone ; relâcher la souris l’enregistre et la copie.",
+  "Capture Front Window": "Capturer la fenêtre au premier plan",
+  "Saves and copies the window in front, without choosing an area.": "Enregistre et copie la fenêtre au premier plan, sans choisir de zone.",
+  "Record MP4": "Enregistrer en MP4",
+  "Choose an area to record, with MP4 already picked.": "Choisissez une zone à enregistrer, MP4 déjà sélectionné.",
+  "Record GIF": "Enregistrer en GIF",
+  "Choose an area to record, with GIF already picked.": "Choisissez une zone à enregistrer, GIF déjà sélectionné.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Faites glisser ou cliquez sur une fenêtre : enregistré et copié au relâchement   ·   Échap pour annuler",
+  "Take Over ShareX Keys": "Reprendre les raccourcis de ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen : terminé au relâchement · Alt+Print Screen : fenêtre au premier plan · Maj+Print Screen : enregistrer en MP4 · Ctrl+Maj+Print Screen : enregistrer en GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Si ShareX utilise encore une touche, c’est indiqué ; désactivez-la d’abord dans ShareX, puis appuyez à nouveau.",
+  "Take Over Keys": "Reprendre les raccourcis"
 }

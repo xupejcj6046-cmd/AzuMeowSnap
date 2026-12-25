@@ -100,6 +100,8 @@ pub struct CaptureContextDto {
     pub source_application: Option<String>,
     /// 截圖含游標：有沒有畫上游標的那份（游標藏著或不在這個螢幕就沒有）
     pub cursor_available: bool,
+    /// 接手 ShareX：放開就完成、錄影面板先選哪種格式
+    pub launch: crate::state::CaptureLaunch,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2078,6 +2080,7 @@ fn capture_context(session: &CaptureSession) -> CaptureContextDto {
         window_rects: display.window_rects.iter().map(RectDto::from).collect(),
         source_application: session.source_application.clone(),
         cursor_available: display.cursor_png_data.is_some(),
+        launch: session.launch,
     }
 }
 
@@ -2423,9 +2426,12 @@ fn finish_frozen_capture(
     );
 
     let capture_id = uuid::Uuid::new_v4();
+    // 接手 ShareX：this session takes what the shortcut asked for.
+    let launch = std::mem::take(&mut app.state::<AppState>().capture.lock().unwrap().pending_launch);
     let context = CaptureContextDto {
         capture_id,
         initial_mode,
+        launch,
         display_width: display.screen_frame.width,
         display_height: display.screen_frame.height,
         scale: display.backing_scale,
@@ -2453,6 +2459,7 @@ fn finish_frozen_capture(
         capture.session = Some(CaptureSession {
             capture_id,
             initial_mode,
+            launch,
             display,
             source_application: name,
             return_pid: pid,
@@ -3106,6 +3113,21 @@ fn confirm_capture_inner(
         app.get_webview_window(label)
             .and_then(|window| window.current_monitor().ok().flatten())
     });
+    copy_and_save_capture(app, state, png, pixel_size, session.source_application.clone(),
+        editable_project, completion_monitor)
+}
+
+/// Copies a finished screenshot and saves it to the library: the end of every
+/// screenshot, with or without the selection screen.
+fn copy_and_save_capture(
+    app: &AppHandle,
+    state: &AppState,
+    png: &[u8],
+    pixel_size: (i64, i64),
+    source_application: Option<String>,
+    editable_project: Option<(Vec<u8>, AnnotationDocument)>,
+    completion_monitor: Option<Monitor>,
+) -> Result<CaptureCompletionFeedback, CaptureConfirmationFailure> {
     let copied = match platform::write_image_to_clipboard(png) {
         Ok(()) => {
             log::info!("confirm_capture: clipboard write complete");
@@ -3148,7 +3170,7 @@ fn confirm_capture_inner(
                         pixel_width,
                         pixel_height,
                         None,
-                        session.source_application.clone(),
+                        source_application.clone(),
                         None,
                         &source,
                         &document,
@@ -3163,7 +3185,7 @@ fn confirm_capture_inner(
                 pixel_width,
                 pixel_height,
                 None,
-                session.source_application.clone(),
+                source_application.clone(),
                 None,
             )
             .map_err(|error| error.to_string()),
@@ -3215,6 +3237,24 @@ fn confirm_capture_inner(
         ),
         monitor: completion_monitor,
     })
+}
+
+/// 接手 ShareX（Alt+Print Screen）：saves and copies a window captured without
+/// the selection screen, then shows the usual saved card. Runs on a worker
+/// thread; the caller already made sure no other capture is open.
+pub(crate) fn save_window_capture(
+    app: &AppHandle, png: &[u8], size: (u32, u32), title: Option<String>, monitor: Option<Monitor>,
+) -> Result<(), String> {
+    let pixel_size = (i64::from(size.0), i64::from(size.1));
+    validate_capture_png(png, pixel_size.0, pixel_size.1)?;
+    let state = app.state::<AppState>();
+    let feedback = {
+        let _transition = state.library_transition.lock().unwrap();
+        copy_and_save_capture(app, &state, png, pixel_size, title, None, monitor)
+            .map_err(|failure| failure.message)?
+    };
+    present_saved_capture(app, feedback.preview, feedback.monitor, false);
+    Ok(())
 }
 
 /// Saves pixels assembled internally by the bounded scrolling document.
@@ -6725,7 +6765,7 @@ pub fn reset_action_shortcut(
     window: WebviewWindow,
     action: ShortcutAction,
 ) -> Result<Vec<ShortcutSettingDto>, String> {
-    set_action_shortcut(window, action, Some(action.default_binding().to_string()))
+    set_action_shortcut(window, action, action.default_key().map(|key| key.to_string()))
 }
 
 #[tauri::command]
@@ -7101,6 +7141,7 @@ mod command_security_tests {
         let session = crate::state::CaptureSession {
             capture_id: uuid::Uuid::new_v4(),
             initial_mode: crate::state::CaptureMode::Screenshot,
+            launch: Default::default(),
             display: crate::capture::CapturedDisplay {
                 png_data: png.into_inner().into(), cursor_png_data: None, pixel_width: 8, pixel_height: 6,
                 screen_frame: Rect::new(0.0, 0.0, 4.0, 3.0), window_rects: Vec::new(),
@@ -7115,7 +7156,7 @@ mod command_security_tests {
         let document = AnnotationDocument::from_json(
             r#"{"schemaVersion":1,"canvas":{"width":2,"height":1.5},"sourcePixels":{"width":4,"height":3},"marks":[{"kind":"mosaic","id":1,"points":[{"x":1,"y":1}],"brushDiameter":20,"intensity":"standard","style":"pixel"}]}"#,
         ).unwrap();
-        (std::sync::Mutex::new(crate::state::CaptureFlow { session: Some(session) }), store, token, document)
+        (std::sync::Mutex::new(crate::state::CaptureFlow { session: Some(session), ..Default::default() }), store, token, document)
     }
 
     #[test]

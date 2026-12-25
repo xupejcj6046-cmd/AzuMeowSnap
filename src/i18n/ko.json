@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "화면 구성이 바뀌었습니다. 범위를 다시 선택하세요.",
   "More ways to record": "다른 녹화 방법",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "지난번 영역과 설정으로 3초 뒤에 녹화를 시작합니다. 처음에는 영역을 선택하세요.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "녹화할 영역을 드래그한 뒤 '녹화 시작'을 누르세요   ·   Esc로 취소"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "녹화할 영역을 드래그한 뒤 '녹화 시작'을 누르세요   ·   Esc로 취소",
+  "Could not capture the window": "창을 캡처할 수 없습니다",
+  "Screenshot, Saved on Release": "스크린샷(놓으면 완료)",
+  "Choose an area; letting go of the mouse saves and copies it.": "영역을 고르고 마우스를 놓으면 저장하고 복사합니다.",
+  "Capture Front Window": "앞쪽 창 캡처",
+  "Saves and copies the window in front, without choosing an area.": "영역을 고르지 않고 맨 앞 창을 저장하고 복사합니다.",
+  "Record MP4": "MP4 녹화",
+  "Choose an area to record, with MP4 already picked.": "MP4를 고른 상태로 영역을 골라 녹화합니다.",
+  "Record GIF": "GIF 녹화",
+  "Choose an area to record, with GIF already picked.": "GIF를 고른 상태로 영역을 골라 녹화합니다.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "드래그하거나 창 클릭, 놓으면 저장하고 복사   ·   Esc로 취소",
+  "Take Over ShareX Keys": "ShareX 단축키 가져오기",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: 놓으면 완료 · Alt+Print Screen: 앞쪽 창 · Shift+Print Screen: MP4 녹화 · Ctrl+Shift+Print Screen: GIF 녹화",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX가 아직 쓰는 키는 그렇다고 알려 줍니다. ShareX에서 그 키를 먼저 끄고 다시 누르세요.",
+  "Take Over Keys": "단축키 가져오기"
 }

@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "O layout das telas mudou. Escolha a área de novo.",
   "More ways to record": "Mais formas de gravar",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Começa em 3 segundos com a última área e as últimas configurações. Na primeira vez, escolha uma área.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Arraste sobre a área que quer gravar e clique em Iniciar gravação   ·   Esc para cancelar"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Arraste sobre a área que quer gravar e clique em Iniciar gravação   ·   Esc para cancelar",
+  "Could not capture the window": "Não foi possível capturar a janela",
+  "Screenshot, Saved on Release": "Captura, pronta ao soltar",
+  "Choose an area; letting go of the mouse saves and copies it.": "Escolha uma área; ao soltar o mouse, ela é salva e copiada.",
+  "Capture Front Window": "Capturar a janela da frente",
+  "Saves and copies the window in front, without choosing an area.": "Salva e copia a janela da frente, sem escolher uma área.",
+  "Record MP4": "Gravar MP4",
+  "Choose an area to record, with MP4 already picked.": "Escolha uma área para gravar, com MP4 já escolhido.",
+  "Record GIF": "Gravar GIF",
+  "Choose an area to record, with GIF already picked.": "Escolha uma área para gravar, com GIF já escolhido.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Arraste ou clique em uma janela: salva e copia ao soltar   ·   Esc para cancelar",
+  "Take Over ShareX Keys": "Assumir os atalhos do ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: pronta ao soltar · Alt+Print Screen: janela da frente · Shift+Print Screen: gravar MP4 · Ctrl+Shift+Print Screen: gravar GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Se o ShareX ainda usa uma tecla, isso aparece aqui; desative-a primeiro no ShareX e clique de novo.",
+  "Take Over Keys": "Assumir atalhos"
 }

@@ -22,6 +22,11 @@ const ACTIONS: Array<{ action: ShortcutAction; title: string; description: strin
   { action: "library", title: "Show main window", description: "Bring Kiri to the front.", icon: "photo.on.rectangle", command: "kiri --library" },
   { action: "recordingPauseResume", title: "Pause/Resume Recording", description: "Pause/Resume Recording", icon: "pause.circle.fill", command: "kiri --toggle-recording-pause" },
   { action: "recordingStop", title: "Stop and Save Recording", description: "Stop and Save Recording", icon: "stop.fill", command: "kiri --stop-recording" },
+  // 接手 ShareX：預設不綁，「從 ShareX 接手快捷鍵」才綁上 Print Screen 組合鍵
+  { action: "captureInstant", title: "Screenshot, Saved on Release", description: "Choose an area; letting go of the mouse saves and copies it.", icon: "crop", command: "kiri --capture-instant" },
+  { action: "captureWindow", title: "Capture Front Window", description: "Saves and copies the window in front, without choosing an area.", icon: "square.dashed", command: "kiri --capture-window" },
+  { action: "recordMp4", title: "Record MP4", description: "Choose an area to record, with MP4 already picked.", icon: "video.fill", command: "kiri --record-mp4" },
+  { action: "recordGif", title: "Record GIF", description: "Choose an area to record, with GIF already picked.", icon: "play.rectangle", command: "kiri --record-gif" },
 ];
 
 // Native hotkeys can reach the recorder without a DOM keydown. Both paths must
@@ -269,7 +274,8 @@ export function ShortcutsSettings() {
                 const isEditing = editing === action;
                 const rowError = error?.action === action ? error.message : null;
                 const pending = candidate?.action === action ? candidate : null;
-                const canReset = !setting.isDefault || setting.status === "disabled";
+                // Actions that start unbound have no default to go back to.
+                const canReset = !setting.isDefault || (setting.status === "disabled" && setting.defaultLabel !== null);
                 const descriptionId = `shortcut-description-${action}`;
                 return <div className="kiri-global-shortcut" key={action} data-action={action} data-editing={isEditing || undefined}>
                   <div className="kiri-global-shortcut__identity">
@@ -292,7 +298,7 @@ export function ShortcutsSettings() {
                       }}>
                       <span className="kiri-shortcut-reset-slot">
                         {canReset && <button type="button" tabIndex={0} className="kiri-shortcut-reset" disabled={busy !== null || isEditing}
-                          aria-label={fmt("Restore default shortcut for %@", t(title))} title={`${t("Restore Default")} · ${setting.defaultLabel}`}
+                          aria-label={fmt("Restore default shortcut for %@", t(title))} title={`${t("Restore Default")} · ${setting.defaultLabel ?? t("Not set")}`}
                           onClick={() => void perform(action, () => api.resetActionShortcut(action))}><RotateCcw size={14} aria-hidden="true" /></button>}
                       </span>
                       <div className="kiri-shortcut-field" data-editing={isEditing || undefined} data-unset={!setting.label || undefined} aria-busy={busy === action}>

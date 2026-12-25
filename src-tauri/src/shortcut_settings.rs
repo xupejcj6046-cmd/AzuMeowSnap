@@ -21,16 +21,31 @@ pub enum ShortcutAction {
     Library,
     RecordingPauseResume,
     RecordingStop,
+    /// 接手 ShareX（Ctrl+Print Screen）：choose an area; releasing the mouse saves and copies.
+    CaptureInstant,
+    /// 接手 ShareX（Alt+Print Screen）：capture the front window without the selection screen.
+    CaptureWindow,
+    /// 接手 ShareX（Shift+Print Screen）：like Record, starting with MP4.
+    RecordMp4,
+    /// 接手 ShareX（Ctrl+Shift+Print Screen）：like Record, starting with GIF.
+    RecordGif,
 }
 
+/// How many actions there are; arrays of per-action state use it.
+const ACTION_COUNT: usize = 10;
+
 impl ShortcutAction {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; ACTION_COUNT] = [
         Self::Capture,
         Self::Record,
         Self::Ocr,
         Self::Library,
         Self::RecordingPauseResume,
         Self::RecordingStop,
+        Self::CaptureInstant,
+        Self::CaptureWindow,
+        Self::RecordMp4,
+        Self::RecordGif,
     ];
     fn index(self) -> usize {
         match self {
@@ -40,6 +55,10 @@ impl ShortcutAction {
             Self::Library => 3,
             Self::RecordingPauseResume => 4,
             Self::RecordingStop => 5,
+            Self::CaptureInstant => 6,
+            Self::CaptureWindow => 7,
+            Self::RecordMp4 => 8,
+            Self::RecordGif => 9,
         }
     }
     pub fn scope(self) -> ShortcutScope {
@@ -48,7 +67,9 @@ impl ShortcutAction {
             _ => ShortcutScope::Global,
         }
     }
-    pub fn default_binding(self) -> Shortcut {
+    /// The key an action has before anyone changes it. The ShareX actions
+    /// start unbound: "從 ShareX 接手快捷鍵" gives them their Print Screen keys.
+    pub fn default_key(self) -> Option<Shortcut> {
         let primary = if cfg!(target_os = "macos") {
             Modifiers::SUPER
         } else {
@@ -61,13 +82,18 @@ impl ShortcutAction {
             Self::Library => Code::KeyL,
             Self::RecordingPauseResume => Code::KeyP,
             Self::RecordingStop => Code::KeyS,
+            Self::CaptureInstant | Self::CaptureWindow | Self::RecordMp4 | Self::RecordGif => return None,
         };
         let modifiers = if self == Self::Capture {
             primary | Modifiers::SHIFT
         } else {
             primary | Modifiers::SHIFT | Modifiers::ALT
         };
-        Shortcut::new(Some(modifiers), key)
+        Some(Shortcut::new(Some(modifiers), key))
+    }
+    /// The default key of an action that has one (every action but the ShareX ones).
+    pub fn default_binding(self) -> Shortcut {
+        self.default_key().unwrap_or_else(|| panic!("{self:?} has no default key"))
     }
     pub fn command(self) -> &'static str {
         match self {
@@ -77,6 +103,10 @@ impl ShortcutAction {
             Self::Library => "kiri --library",
             Self::RecordingPauseResume => "kiri --toggle-recording-pause",
             Self::RecordingStop => "kiri --stop-recording",
+            Self::CaptureInstant => "kiri --capture-instant",
+            Self::CaptureWindow => "kiri --capture-window",
+            Self::RecordMp4 => "kiri --record-mp4",
+            Self::RecordGif => "kiri --record-gif",
         }
     }
 }
@@ -89,10 +119,10 @@ pub enum ShortcutScope {
 }
 
 #[derive(Clone)]
-pub struct Bindings([Option<Shortcut>; 6]);
+pub struct Bindings([Option<Shortcut>; ACTION_COUNT]);
 impl Default for Bindings {
     fn default() -> Self {
-        Self(ShortcutAction::ALL.map(|action| Some(action.default_binding())))
+        Self(ShortcutAction::ALL.map(ShortcutAction::default_key))
     }
 }
 impl Bindings {
@@ -116,8 +146,8 @@ impl Bindings {
 pub struct ShortcutBindings {
     current: Mutex<Bindings>,
     // Zero means unassigned; widen/offset u32 IDs so native ID zero is valid.
-    ids: [AtomicU64; 6],
-    pressed_ids: [AtomicU64; 6],
+    ids: [AtomicU64; ACTION_COUNT],
+    pressed_ids: [AtomicU64; ACTION_COUNT],
     editing: AtomicBool,
     library_focused: AtomicBool,
     editing_print_screen: AtomicBool,
@@ -312,7 +342,7 @@ fn decode(bytes: &[u8]) -> Result<Bindings, String> {
     if preferences.version != 1 {
         return Err("Unsupported shortcut settings version.".into());
     }
-    let mut bindings = Bindings([None; 6]);
+    let mut bindings = Bindings([None; ACTION_COUNT]);
     // Saved custom choices take priority over newly introduced default actions.
     for action in ShortcutAction::ALL {
         if let Some(value) = preferences.bindings.get(&action) {
@@ -321,7 +351,7 @@ fn decode(bytes: &[u8]) -> Result<Bindings, String> {
     }
     for action in ShortcutAction::ALL {
         if !preferences.bindings.contains_key(&action) {
-            if let Ok(updated) = bindings.with(action, Some(action.default_binding())) {
+            if let Ok(updated) = bindings.with(action, action.default_key()) {
                 bindings = updated;
             }
         }
@@ -341,10 +371,10 @@ fn load_from_dir(dir: &Path) -> Bindings {
         .ok()
         .and_then(|value| parse(value.trim()).ok())
         .unwrap_or_else(default_binding);
-    let mut bindings = Bindings([None; 6]);
+    let mut bindings = Bindings([None; ACTION_COUNT]);
     bindings.0[ShortcutAction::Capture.index()] = Some(capture);
     for action in ShortcutAction::ALL.into_iter().skip(1) {
-        if let Ok(updated) = bindings.with(action, Some(action.default_binding())) {
+        if let Ok(updated) = bindings.with(action, action.default_key()) {
             bindings = updated;
         }
     }
@@ -354,15 +384,24 @@ fn load_from_dir(dir: &Path) -> Bindings {
 /// `dir` from `from` to `to`, only while it is still `from`. A damaged
 /// shortcuts.json is left alone. Returns whether the file was changed.
 pub(crate) fn restore_capture_in_dir(dir: &Path, from: &str, to: Option<&str>) -> Result<bool, String> {
+    restore_action_in_dir(dir, ShortcutAction::Capture, from, to)
+}
+/// Uninstall: the same for any action (接手 ShareX puts four more back).
+pub(crate) fn restore_action_in_dir(
+    dir: &Path,
+    action: ShortcutAction,
+    from: &str,
+    to: Option<&str>,
+) -> Result<bool, String> {
     let bindings = match std::fs::read(dir.join("shortcuts.json")) {
         Ok(bytes) => decode(&bytes)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => load_from_dir(dir),
         Err(error) => return Err(error.to_string()),
     };
-    if bindings.get(ShortcutAction::Capture).map(|key| key.to_string()).as_deref() != Some(from) {
+    if bindings.get(action).map(|key| key.to_string()).as_deref() != Some(from) {
         return Ok(false);
     }
-    let updated = bindings.with(ShortcutAction::Capture, to.map(parse).transpose()?)?;
+    let updated = bindings.with(action, to.map(parse).transpose()?)?;
     let bytes = encode(&updated)?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|error| error.to_string())?;
     file.write_all(&bytes).map_err(|error| error.to_string())?;
@@ -602,7 +641,8 @@ pub struct ShortcutSettingDto {
     pub action: ShortcutAction,
     pub scope: ShortcutScope,
     pub label: Option<String>,
-    pub default_label: String,
+    /// None for an action that starts unbound.
+    pub default_label: Option<String>,
     pub status: RegistrationStatus,
     pub is_default: bool,
 }
@@ -622,7 +662,7 @@ pub fn settings(app: &AppHandle) -> Vec<ShortcutSettingDto> {
                 } else {
                     shortcut.map(label)
                 },
-                default_label: label(action.default_binding()),
+                default_label: action.default_key().map(label),
                 status: if system {
                     RegistrationStatus::SystemManaged
                 } else if let Some(key) = shortcut {
@@ -636,7 +676,7 @@ pub fn settings(app: &AppHandle) -> Vec<ShortcutSettingDto> {
                 } else {
                     RegistrationStatus::Disabled
                 },
-                is_default: shortcut == Some(action.default_binding()),
+                is_default: shortcut == action.default_key(),
             }
         })
         .collect()
@@ -963,7 +1003,13 @@ mod tests {
         let state = ShortcutBindings::new(Bindings::default());
         let _held = state.current.lock().unwrap();
         for action in ShortcutAction::ALL {
-            assert_eq!(state.action_for(&action.default_binding()), Some(action));
+            if let Some(key) = action.default_key() {
+                assert_eq!(state.action_for(&key), Some(action));
+            }
+        }
+        // The ShareX actions start unbound, so a fresh install claims no Print Screen combination.
+        for action in [ShortcutAction::CaptureInstant, ShortcutAction::CaptureWindow, ShortcutAction::RecordMp4, ShortcutAction::RecordGif] {
+            assert_eq!(action.default_key(), None, "{action:?}");
         }
         assert_eq!(state.action_for(&parse("Alt+Digit7").unwrap()), None);
         assert!(!ShortcutAction::Capture
@@ -1038,7 +1084,11 @@ mod tests {
                 "ocr",
                 "library",
                 "recordingPauseResume",
-                "recordingStop"
+                "recordingStop",
+                "captureInstant",
+                "captureWindow",
+                "recordMp4",
+                "recordGif"
             ])
         );
         assert_eq!(

@@ -407,6 +407,80 @@ pub(crate) fn image_with_cursor(image: &image::RgbaImage, monitor_x: i32, monito
     result
 }
 
+/// 接手 ShareX（Alt+Print Screen）：the front window, cut out of the screen it
+/// is on, with no selection screen.
+pub(crate) struct WindowShot {
+    pub png: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub title: Option<String>,
+    /// Physical centre of the window, to show the saved card on its screen.
+    pub center: (i32, i32),
+}
+
+/// The physical part of `window` that lies on the monitor at `monitor`
+/// (left, top, width, height), relative to that monitor's top-left corner.
+pub(crate) fn window_crop_on_monitor(
+    window: (i32, i32, i32, i32),
+    monitor: (i32, i32, u32, u32),
+) -> Option<(u32, u32, u32, u32)> {
+    let (left, top, right, bottom) = window;
+    let (mx, my, mw, mh) = monitor;
+    let (mright, mbottom) = (mx.saturating_add(mw as i32), my.saturating_add(mh as i32));
+    let (l, t) = (left.max(mx), top.max(my));
+    let (r, b) = (right.min(mright), bottom.min(mbottom));
+    (r - l >= 2 && b - t >= 2).then(|| ((l - mx) as u32, (t - my) as u32, (r - l) as u32, (b - t) as u32))
+}
+
+/// `Ok(None)`: no window to capture (none in front, or it is minimized).
+pub(crate) fn capture_foreground_window() -> Result<Option<WindowShot>> {
+    use std::ffi::c_void;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsIconic, IsWindowVisible};
+
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0.is_null() || !unsafe { IsWindowVisible(hwnd) }.as_bool() || unsafe { IsIconic(hwnd) }.as_bool() {
+        return Ok(None);
+    }
+    // The visible frame, without the invisible resize border Windows adds.
+    let mut bounds = RECT::default();
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut bounds as *mut RECT as *mut c_void,
+            std::mem::size_of::<RECT>() as u32,
+        )
+    }
+    .map_err(|error| anyhow!("The window size could not be read: {error}"))?;
+    let title = crate::platform::frontmost_application().and_then(|(_, name)| name);
+    let center = ((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+    let monitors = xcap::Monitor::all()?;
+    let on = |monitor: &&xcap::Monitor| {
+        let (Ok(mx), Ok(my), Ok(mw), Ok(mh)) = (monitor.x(), monitor.y(), monitor.width(), monitor.height()) else {
+            return false;
+        };
+        center.0 >= mx && center.0 < mx + mw as i32 && center.1 >= my && center.1 < my + mh as i32
+    };
+    let Some(monitor) = monitors.iter().find(on).or_else(|| monitors.first()) else {
+        bail!("The screen could not be captured.");
+    };
+    let Some((x, y, width, height)) = window_crop_on_monitor(
+        (bounds.left, bounds.top, bounds.right, bounds.bottom),
+        (monitor.x()?, monitor.y()?, monitor.width()?, monitor.height()?),
+    ) else {
+        return Ok(None);
+    };
+    let image = monitor.capture_image()?;
+    if x + width > image.width() || y + height > image.height() {
+        bail!("The screen changed while the window was captured.");
+    }
+    let cropped = image::imageops::crop_imm(&image, x, y, width, height).to_image();
+    let png = encode_frozen_capture_png(&cropped)?;
+    Ok(Some(WindowShot { png, width, height, title, center }))
+}
+
 fn encode_frozen_capture_png(image: &image::RgbaImage) -> Result<Vec<u8>> {
     let mut png_bytes = Vec::new();
     image::codecs::png::PngEncoder::new_with_quality(

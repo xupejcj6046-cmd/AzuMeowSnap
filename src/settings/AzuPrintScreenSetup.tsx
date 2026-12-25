@@ -5,6 +5,8 @@
 // Real-machine test 12/25: with it off, Print Screen did nothing in AzuMeowSnap
 // and nobody knew why, so until it is on the card says which button to press
 // and that the same press also turns on start at login.
+// 接手 ShareX（12/25）：a second row gives AzuMeowSnap the four Print Screen
+// combinations ShareX uses; Restore Previous Setup puts those back too.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AzuRegistrationStatusDto } from "../lib/ipc";
 import { t } from "../i18n";
@@ -86,6 +88,17 @@ export function AzuPrintScreenSetup() {
               onClick={() => void run(api.azuRegister)}>{t("Turn On Both")}</button>
             <button type="button" className="kiri-button kiri-button--secondary"
               disabled={busy || !registration} onClick={() => void run(api.azuResetRegistration)}>{t("Restore Previous Setup")}</button>
+          </div>
+        </div>
+        <div className="kiri-settings-card kiri-dock-row azu-sharex-row">
+          <div className="kiri-dock-copy">
+            <strong>{t("Take Over ShareX Keys")}{registration ? `　${registration.sharexKeysClaimed} / 4` : ""}</strong>
+            <span>{t("Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF")}</span>
+            <span>{t("If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.")}</span>
+          </div>
+          <div className="kiri-storage-actions">
+            <button type="button" className="kiri-button kiri-button--secondary" disabled={busy || !registration}
+              onClick={() => void run(api.azuTakeOverSharexKeys)}>{t("Take Over Keys")}</button>
           </div>
         </div>
       </div>

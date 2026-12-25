@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "Расположение экранов изменилось. Выберите область заново.",
   "More ways to record": "Другие способы записи",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Запись начнётся через 3 секунды с прошлой областью и настройками. В первый раз выберите область.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Выделите область для записи и нажмите «Начать запись»   ·   Esc — отмена"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Выделите область для записи и нажмите «Начать запись»   ·   Esc — отмена",
+  "Could not capture the window": "Не удалось снять окно",
+  "Screenshot, Saved on Release": "Снимок, готово при отпускании",
+  "Choose an area; letting go of the mouse saves and copies it.": "Выберите область; когда отпустите мышь, снимок сохранится и скопируется.",
+  "Capture Front Window": "Снять переднее окно",
+  "Saves and copies the window in front, without choosing an area.": "Сохраняет и копирует переднее окно, без выбора области.",
+  "Record MP4": "Записать MP4",
+  "Choose an area to record, with MP4 already picked.": "Выберите область для записи, MP4 уже выбран.",
+  "Record GIF": "Записать GIF",
+  "Choose an area to record, with GIF already picked.": "Выберите область для записи, GIF уже выбран.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Перетащите или нажмите на окно: сохранится и скопируется, когда отпустите   ·   Esc — отмена",
+  "Take Over ShareX Keys": "Взять клавиши ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: готово при отпускании · Alt+Print Screen: переднее окно · Shift+Print Screen: записать MP4 · Ctrl+Shift+Print Screen: записать GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Если ShareX ещё занимает клавишу, здесь это будет сказано; сначала отключите её в ShareX, затем нажмите снова.",
+  "Take Over Keys": "Взять клавиши"
 }

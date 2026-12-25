@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "La disposizione degli schermi è cambiata. Scegli di nuovo l’area.",
   "More ways to record": "Altri modi per registrare",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Parte dopo 3 secondi con l’ultima area e le ultime impostazioni. La prima volta scegli un’area.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Trascina sull’area da registrare, poi premi Avvia registrazione   ·   Esc per annullare"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Trascina sull’area da registrare, poi premi Avvia registrazione   ·   Esc per annullare",
+  "Could not capture the window": "Impossibile acquisire la finestra",
+  "Screenshot, Saved on Release": "Screenshot, finito al rilascio",
+  "Choose an area; letting go of the mouse saves and copies it.": "Scegli un'area; rilasciando il mouse viene salvata e copiata.",
+  "Capture Front Window": "Acquisisci la finestra in primo piano",
+  "Saves and copies the window in front, without choosing an area.": "Salva e copia la finestra in primo piano, senza scegliere un'area.",
+  "Record MP4": "Registra MP4",
+  "Choose an area to record, with MP4 already picked.": "Scegli un'area da registrare, con MP4 già selezionato.",
+  "Record GIF": "Registra GIF",
+  "Choose an area to record, with GIF already picked.": "Scegli un'area da registrare, con GIF già selezionato.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Trascina o fai clic su una finestra: viene salvata e copiata al rilascio   ·   Esc per annullare",
+  "Take Over ShareX Keys": "Prendi i tasti di ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: finito al rilascio · Alt+Print Screen: finestra in primo piano · Maiusc+Print Screen: registra MP4 · Ctrl+Maiusc+Print Screen: registra GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Se ShareX usa ancora un tasto, viene indicato; disattivalo prima in ShareX, poi premi di nuovo.",
+  "Take Over Keys": "Prendi i tasti"
 }

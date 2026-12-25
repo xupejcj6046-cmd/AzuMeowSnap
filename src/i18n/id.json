@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "Tata letak layar berubah. Pilih area lagi.",
   "More ways to record": "Cara merekam lainnya",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Mulai dalam 3 detik dengan area dan pengaturan terakhir. Pertama kali, pilih area dulu.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Seret area yang ingin direkam, lalu tekan Mulai Merekam   ·   Esc untuk membatalkan"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Seret area yang ingin direkam, lalu tekan Mulai Merekam   ·   Esc untuk membatalkan",
+  "Could not capture the window": "Tidak dapat menangkap jendela",
+  "Screenshot, Saved on Release": "Tangkapan layar, selesai saat dilepas",
+  "Choose an area; letting go of the mouse saves and copies it.": "Pilih area; saat mouse dilepas, gambar disimpan dan disalin.",
+  "Capture Front Window": "Tangkap jendela terdepan",
+  "Saves and copies the window in front, without choosing an area.": "Menyimpan dan menyalin jendela terdepan, tanpa memilih area.",
+  "Record MP4": "Rekam MP4",
+  "Choose an area to record, with MP4 already picked.": "Pilih area untuk direkam, dengan MP4 sudah dipilih.",
+  "Record GIF": "Rekam GIF",
+  "Choose an area to record, with GIF already picked.": "Pilih area untuk direkam, dengan GIF sudah dipilih.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Seret atau klik sebuah jendela: disimpan dan disalin saat dilepas   ·   Esc untuk membatalkan",
+  "Take Over ShareX Keys": "Ambil alih pintasan ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: selesai saat dilepas · Alt+Print Screen: jendela terdepan · Shift+Print Screen: rekam MP4 · Ctrl+Shift+Print Screen: rekam GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Jika ShareX masih memakai sebuah tombol, akan tertulis di sini; matikan dulu di ShareX, lalu tekan lagi.",
+  "Take Over Keys": "Ambil alih pintasan"
 }

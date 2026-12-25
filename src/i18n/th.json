@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "การจัดวางหน้าจอเปลี่ยนไป กรุณาเลือกพื้นที่ใหม่",
   "More ways to record": "วิธีบันทึกอื่นๆ",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "เริ่มใน 3 วินาทีด้วยพื้นที่และการตั้งค่าครั้งก่อน ครั้งแรกให้เลือกพื้นที่ก่อน",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "ลากเลือกพื้นที่ที่จะบันทึก แล้วกด เริ่มบันทึก   ·   Esc เพื่อยกเลิก"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "ลากเลือกพื้นที่ที่จะบันทึก แล้วกด เริ่มบันทึก   ·   Esc เพื่อยกเลิก",
+  "Could not capture the window": "จับภาพหน้าต่างไม่ได้",
+  "Screenshot, Saved on Release": "จับภาพหน้าจอ เสร็จเมื่อปล่อย",
+  "Choose an area; letting go of the mouse saves and copies it.": "เลือกพื้นที่ ปล่อยเมาส์แล้วจะบันทึกและคัดลอก",
+  "Capture Front Window": "จับภาพหน้าต่างด้านหน้า",
+  "Saves and copies the window in front, without choosing an area.": "บันทึกและคัดลอกหน้าต่างด้านหน้าสุด โดยไม่ต้องเลือกพื้นที่",
+  "Record MP4": "อัด MP4",
+  "Choose an area to record, with MP4 already picked.": "เลือกพื้นที่ที่จะอัด โดยเลือก MP4 ไว้แล้ว",
+  "Record GIF": "อัด GIF",
+  "Choose an area to record, with GIF already picked.": "เลือกพื้นที่ที่จะอัด โดยเลือก GIF ไว้แล้ว",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "ลากหรือคลิกหน้าต่าง ปล่อยแล้วจะบันทึกและคัดลอก   ·   Esc เพื่อยกเลิก",
+  "Take Over ShareX Keys": "รับปุ่มลัดจาก ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: เสร็จเมื่อปล่อย · Alt+Print Screen: หน้าต่างด้านหน้า · Shift+Print Screen: อัด MP4 · Ctrl+Shift+Print Screen: อัด GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ถ้า ShareX ยังใช้ปุ่มใดอยู่ จะแจ้งไว้ตรงนี้ ให้ปิดปุ่มนั้นใน ShareX ก่อน แล้วกดอีกครั้ง",
+  "Take Over Keys": "รับปุ่มลัด"
 }

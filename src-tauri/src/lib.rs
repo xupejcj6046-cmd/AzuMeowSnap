@@ -14,6 +14,7 @@ mod startup_settings;
 mod azu_registration;
 mod azu_recording_limits;
 mod azu_record_again;
+mod azu_window_capture;
 #[cfg(windows)]
 pub use azu_registration::{azu_uninstall, UNINSTALL_ARG};
 mod azu_upload;
@@ -326,6 +327,7 @@ pub fn run() {
             azu_registration::azu_registration_status,
             azu_registration::azu_register,
             azu_registration::azu_reset_registration,
+            azu_registration::azu_take_over_sharex_keys,
             azu_update_check::azu_check_update,
             azu_update_check::azu_update_download,
             azu_update_check::azu_update_install,
@@ -752,6 +754,10 @@ fn desktop_launch_opens_library(args: &[String]) -> bool {
                 shortcut_settings::ShortcutAction::Capture
                     | shortcut_settings::ShortcutAction::Record
                     | shortcut_settings::ShortcutAction::Ocr
+                    | shortcut_settings::ShortcutAction::CaptureInstant
+                    | shortcut_settings::ShortcutAction::CaptureWindow
+                    | shortcut_settings::ShortcutAction::RecordMp4
+                    | shortcut_settings::ShortcutAction::RecordGif
             )
         )
 }
@@ -759,7 +765,9 @@ fn desktop_launch_opens_library(args: &[String]) -> bool {
 fn desktop_shortcut_action(args: &[String]) -> Option<shortcut_settings::ShortcutAction> {
     use shortcut_settings::ShortcutAction;
     [("--capture", ShortcutAction::Capture), ("--record", ShortcutAction::Record),
-        ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library)]
+        ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library),
+        ("--capture-instant", ShortcutAction::CaptureInstant), ("--capture-window", ShortcutAction::CaptureWindow),
+        ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif)]
         .into_iter().find_map(|(flag, action)| args.iter().any(|argument| argument == flag).then_some(action))
 }
 
@@ -1393,6 +1401,16 @@ fn recording_is_idle(app: &tauri::AppHandle) -> bool {
 }
 
 pub(crate) fn toggle_recording(app: &tauri::AppHandle, source: &'static str) {
+    toggle_recording_as(app, source, None);
+}
+
+/// 接手 ShareX：Shift／Ctrl+Shift+Print Screen start with MP4 or GIF chosen;
+/// pressed again while recording, they stop it like the record key.
+fn toggle_recording_as(
+    app: &tauri::AppHandle,
+    source: &'static str,
+    format: Option<core::policy::RecordingOutputFormat>,
+) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let (press, session_id) = {
         let recording = state.recording.lock().unwrap();
@@ -1401,7 +1419,8 @@ pub(crate) fn toggle_recording(app: &tauri::AppHandle, source: &'static str) {
     match press {
         RecordPress::Start => {
             cancel_delayed_capture(app);
-            schedule_capture_mode(app, source, state::CaptureMode::Record);
+            schedule_capture_launch(app, source, state::CaptureMode::Record,
+                state::CaptureLaunch { record_format: format, ..Default::default() });
         }
         RecordPress::Stop => {
             let app = app.clone();
@@ -1442,6 +1461,19 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
         }
         // 錄 GIF 與短影片：同一個錄影鍵，閒著時開始、錄影中再按一次停止並存檔
         ShortcutAction::Record => toggle_recording(app, source),
+        ShortcutAction::RecordMp4 => toggle_recording_as(app, source, Some(core::policy::RecordingOutputFormat::Mp4)),
+        ShortcutAction::RecordGif => toggle_recording_as(app, source, Some(core::policy::RecordingOutputFormat::Gif)),
+        // 接手 ShareX：Ctrl+Print Screen，放開滑鼠就存進素材庫並複製
+        ShortcutAction::CaptureInstant => {
+            cancel_delayed_capture(app);
+            schedule_capture_launch(app, source, state::CaptureMode::Screenshot,
+                state::CaptureLaunch { finish_on_release: true, ..Default::default() });
+        }
+        // 接手 ShareX：Alt+Print Screen，不出選範圍畫面，直接截前面那個視窗
+        ShortcutAction::CaptureWindow => {
+            cancel_delayed_capture(app);
+            azu_window_capture::schedule(app, source);
+        }
         // AzuMeowSnap still hides OCR: its hotkey and --ocr do nothing.
         ShortcutAction::Ocr => {
             log::info!("[shortcut] {action:?} is hidden in AzuMeowSnap ({source})");
@@ -1480,6 +1512,12 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
 }
 
 fn schedule_capture_mode(app: &tauri::AppHandle, source: &'static str, mode: state::CaptureMode) {
+    schedule_capture_launch(app, source, mode, state::CaptureLaunch::default());
+}
+
+/// 接手 ShareX：like `schedule_capture_mode`, with how the selection screen
+/// should behave (release to finish, which recording format to start with).
+fn schedule_capture_launch(app: &tauri::AppHandle, source: &'static str, mode: state::CaptureMode, launch: state::CaptureLaunch) {
     if scroll_capture::show_if_active(app) { return; }
     let Some(state) = app.try_state::<AppState>() else {
         log::warn!("[{source}] capture start ignored before app state was ready");
@@ -1489,6 +1527,8 @@ fn schedule_capture_mode(app: &tauri::AppHandle, source: &'static str, mode: sta
         log::debug!("[{source}] capture start coalesced with pending request");
         return;
     };
+    // Only the request that won the permit may say how its session behaves.
+    state.capture.lock().unwrap().pending_launch = launch;
 
     let handle = app.clone();
 
@@ -1502,8 +1542,13 @@ fn schedule_capture_mode(app: &tauri::AppHandle, source: &'static str, mode: sta
             // Keep the owned permit for the entire invocation. Drop
             // reopens scheduling on every success and failure path.
             let _permit = permit;
-            if let Err(error) = commands::start_capture_with_mode(handle, mode) {
+            if let Err(error) = commands::start_capture_with_mode(handle.clone(), mode) {
                 log::warn!("[{source}] capture start returned: {error}");
+            }
+            // A start that never reached its session must not leave the
+            // launch behind for the next, ordinary capture.
+            if let Some(state) = handle.try_state::<AppState>() {
+                state.capture.lock().unwrap().pending_launch = state::CaptureLaunch::default();
             }
         }) {
             log::warn!("[{source}] could not spawn capture start: {error}");
@@ -1752,7 +1797,9 @@ mod tests {
     fn desktop_commands_dispatch_only_explicit_supported_actions() {
         use crate::shortcut_settings::ShortcutAction;
         for (flag, action) in [("--capture", ShortcutAction::Capture), ("--record", ShortcutAction::Record),
-            ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library)] {
+            ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library),
+            ("--capture-instant", ShortcutAction::CaptureInstant), ("--capture-window", ShortcutAction::CaptureWindow),
+            ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif)] {
             assert_eq!(super::desktop_shortcut_action(&["kiri".into(), flag.into()]), Some(action));
         }
         assert_eq!(super::desktop_shortcut_action(&["kiri".into(), "--unknown".into()]), None);

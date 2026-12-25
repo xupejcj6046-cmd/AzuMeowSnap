@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "Bố cục màn hình đã thay đổi. Hãy chọn lại vùng.",
   "More ways to record": "Cách ghi hình khác",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Bắt đầu sau 3 giây với vùng và cài đặt lần trước. Lần đầu hãy chọn vùng.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Kéo chọn vùng cần ghi, rồi bấm Bắt đầu ghi hình   ·   Esc để hủy"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Kéo chọn vùng cần ghi, rồi bấm Bắt đầu ghi hình   ·   Esc để hủy",
+  "Could not capture the window": "Không chụp được cửa sổ",
+  "Screenshot, Saved on Release": "Chụp màn hình, xong khi thả chuột",
+  "Choose an area; letting go of the mouse saves and copies it.": "Chọn vùng; thả chuột là lưu và sao chép.",
+  "Capture Front Window": "Chụp cửa sổ phía trước",
+  "Saves and copies the window in front, without choosing an area.": "Lưu và sao chép cửa sổ phía trước, không cần chọn vùng.",
+  "Record MP4": "Quay MP4",
+  "Choose an area to record, with MP4 already picked.": "Chọn vùng để quay, đã chọn sẵn MP4.",
+  "Record GIF": "Quay GIF",
+  "Choose an area to record, with GIF already picked.": "Chọn vùng để quay, đã chọn sẵn GIF.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Kéo hoặc nhấp vào cửa sổ: thả ra là lưu và sao chép   ·   Esc để hủy",
+  "Take Over ShareX Keys": "Lấy phím tắt từ ShareX",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: xong khi thả chuột · Alt+Print Screen: cửa sổ phía trước · Shift+Print Screen: quay MP4 · Ctrl+Shift+Print Screen: quay GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Nếu ShareX vẫn giữ một phím, sẽ ghi rõ ở đây; hãy tắt phím đó trong ShareX trước rồi bấm lại.",
+  "Take Over Keys": "Lấy phím tắt"
 }

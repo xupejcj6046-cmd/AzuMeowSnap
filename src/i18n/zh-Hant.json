@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "螢幕的設定變了，請重新選範圍。",
   "More ways to record": "其他錄影方式",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "照上次的範圍和設定，倒數 3 秒就開錄。第一次用要先選範圍。",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "拖出要錄的範圍，再按「開始錄製」   ·   Esc 取消"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "拖出要錄的範圍，再按「開始錄製」   ·   Esc 取消",
+  "Could not capture the window": "沒辦法截這個視窗",
+  "Screenshot, Saved on Release": "框選後直接完成",
+  "Choose an area; letting go of the mouse saves and copies it.": "選範圍，放開滑鼠就存檔並複製。",
+  "Capture Front Window": "截最前面的視窗",
+  "Saves and copies the window in front, without choosing an area.": "不用選範圍，直接把最前面的視窗存檔並複製。",
+  "Record MP4": "錄 MP4",
+  "Choose an area to record, with MP4 already picked.": "選範圍錄影，已先選好 MP4 格式。",
+  "Record GIF": "錄 GIF",
+  "Choose an area to record, with GIF already picked.": "選範圍錄影，已先選好 GIF 格式。",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "拖曳選範圍或點一下視窗，放開就存檔並複製   ·   Esc 取消",
+  "Take Over ShareX Keys": "從 ShareX 接手快捷鍵",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen：框選後直接完成 · Alt+Print Screen：截最前面的視窗 · Shift+Print Screen：錄 MP4 · Ctrl+Shift+Print Screen：錄 GIF",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "如果 ShareX 還佔著某個鍵，結果會寫出來；請先到 ShareX 取消那個鍵，再按一次「接手快捷鍵」。",
+  "Take Over Keys": "接手快捷鍵"
 }

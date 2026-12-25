@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "画面の構成が変わりました。範囲を選び直してください。",
   "More ways to record": "ほかの録画方法",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "前回の範囲と設定で、3 秒後に録画を始めます。初回は範囲を選んでください。",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "録画する範囲をドラッグして「録画を開始」を押す  ·  Esc でキャンセル"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "録画する範囲をドラッグして「録画を開始」を押す  ·  Esc でキャンセル",
+  "Could not capture the window": "ウィンドウをキャプチャできませんでした",
+  "Screenshot, Saved on Release": "スクリーンショット（離すと完了）",
+  "Choose an area; letting go of the mouse saves and copies it.": "範囲を選び、マウスを離すと保存してコピーします。",
+  "Capture Front Window": "前面のウィンドウをキャプチャ",
+  "Saves and copies the window in front, without choosing an area.": "範囲を選ばずに、いちばん前のウィンドウを保存してコピーします。",
+  "Record MP4": "MP4 を録画",
+  "Choose an area to record, with MP4 already picked.": "MP4 を選んだ状態で範囲を選んで録画します。",
+  "Record GIF": "GIF を録画",
+  "Choose an area to record, with GIF already picked.": "GIF を選んだ状態で範囲を選んで録画します。",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "ドラッグかウィンドウをクリック、離すと保存してコピー  ·  Esc でキャンセル",
+  "Take Over ShareX Keys": "ShareX のショートカットを引き継ぐ",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen：離すと完了 · Alt+Print Screen：前面のウィンドウ · Shift+Print Screen：MP4 を録画 · Ctrl+Shift+Print Screen：GIF を録画",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX が使っているキーはそう表示されます。ShareX でそのキーを外してから、もう一度押してください。",
+  "Take Over Keys": "引き継ぐ"
 }

@@ -146,6 +146,12 @@ function windowCandidate(
   return null;
 }
 
+/** 接手 ShareX：the shortcut's format, for this recording only (not saved). */
+export function withLaunchFormat(options: RecordingOptions, format: RecordingOptions["outputFormat"] | null): RecordingOptions {
+  // Same as pressing the MP4/GIF button in the panel.
+  return format ? { ...options, usesCountdown: true, outputFormat: format } : options;
+}
+
 const RECORD_HINT_SEEN_KEY = "azu-record-hint-seen";
 function recordHintSeen(): boolean {
   try { return localStorage.getItem(RECORD_HINT_SEEN_KEY) === "1"; } catch { return true; }
@@ -203,6 +209,10 @@ export function OverlayWindow() {
   const [remoteOcrFailed, setRemoteOcrFailed] = useState(false);
   const [recordSelectionRevision, setRecordSelectionRevision] = useState(0);
   const [recordOptions, setRecordOptions] = useState<RecordingOptions>(DEFAULT_RECORDING_OPTIONS);
+  // 接手 ShareX：Ctrl+PrtSc 放開滑鼠就完成；Shift／Ctrl+Shift+PrtSc 先選好格式（只這一次，不存）
+  const finishOnReleaseRef = useRef(false);
+  const launchFormatRef = useRef<RecordingOptions["outputFormat"] | null>(null);
+  const [finishAfterRelease, setFinishAfterRelease] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
   const [platformCaps, setPlatformCaps] = useState<PlatformCapabilitiesDto>({
     scrollingCapture: false,
@@ -273,6 +283,9 @@ export function OverlayWindow() {
         modeRef.current = initialMode;
         setMode(initialMode);
         setContext(ctx);
+        finishOnReleaseRef.current = ctx.launch?.finishOnRelease === true;
+        launchFormatRef.current = ctx.launch?.recordFormat ?? null;
+        if (launchFormatRef.current) setRecordOptions(options => withLaunchFormat(options, launchFormatRef.current));
         if (ctx.cursorAvailable) {
           // Same blob route as the plain image, so the canvas is not tainted.
           fetch(kiriResourceUrl("capture", ["frozen", `${captureToken}.cursor.png`]))
@@ -297,7 +310,7 @@ export function OverlayWindow() {
         // window's error banner (emitted by the backend) is visible.
         void getCurrentWindow().close();
       });
-    api.getRecordingOptions().then((options) => setRecordOptions(options)).catch(() => {});
+    api.getRecordingOptions().then((options) => setRecordOptions(withLaunchFormat(options, launchFormatRef.current))).catch(() => {});
     api.micSupported().then((supported) => setMicSupported(supported)).catch(() => {});
     api.platformCapabilities().then((caps) => {
       setPlatformCaps(caps);
@@ -995,11 +1008,24 @@ export function OverlayWindow() {
           selectionRef.current = committedSelection;
           afterSelection(committedSelection);
         }
+        // 接手 ShareX：放開滑鼠時已經選好範圍（拖曳或點視窗），就直接存檔並複製
+        if (finishOnReleaseRef.current && modeRef.current === "screenshot"
+          && selectionRef.current && isValidSelection(selectionRef.current, 3)) {
+          finishOnReleaseRef.current = false;
+          setFinishAfterRelease(true);
+        }
         setDrag(null);
       }
     },
     [toPoint, bounds, context, drag, resizeHandle, moveDrag],
   );
+
+  // complete() reads the rendered selection, so it runs once that render is in.
+  useEffect(() => {
+    if (!finishAfterRelease || !selection || phase !== "selecting") return;
+    setFinishAfterRelease(false);
+    void complete();
+  }, [finishAfterRelease, selection, phase, complete]);
 
   function afterSelection(sel: Rect) {
     setSizeControlsOpen(false);
@@ -1418,7 +1444,9 @@ export function OverlayWindow() {
             <HintLabel
               text={
                 mode === "screenshot"
-                  ? t("Drag to choose a capture area   ·   Click a window   ·   Esc to cancel")
+                  ? context?.launch?.finishOnRelease
+                    ? t("Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel")
+                    : t("Drag to choose a capture area   ·   Click a window   ·   Esc to cancel")
                   : mode === "record"
                     ? firstRecordHint
                       ? t("Drag over the area to record, then press Start Recording   ·   Esc to cancel")

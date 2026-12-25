@@ -1071,5 +1071,19 @@
   "The screen layout changed. Please choose the area again.": "Ekran düzeni değişti. Lütfen alanı yeniden seçin.",
   "More ways to record": "Diğer kayıt yolları",
   "Starts in 3 seconds with the last area and settings. The first time, choose an area.": "Son alan ve ayarlarla 3 saniye sonra başlar. İlk seferde bir alan seçin.",
-  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Kaydedilecek alanı sürükleyin, sonra Kaydı Başlat'a basın   ·   İptal etmek için Esc"
+  "Drag over the area to record, then press Start Recording   ·   Esc to cancel": "Kaydedilecek alanı sürükleyin, sonra Kaydı Başlat'a basın   ·   İptal etmek için Esc",
+  "Could not capture the window": "Pencere yakalanamadı",
+  "Screenshot, Saved on Release": "Ekran görüntüsü, bırakınca biter",
+  "Choose an area; letting go of the mouse saves and copies it.": "Bir alan seçin; fareyi bırakınca kaydedilir ve kopyalanır.",
+  "Capture Front Window": "Öndeki pencereyi yakala",
+  "Saves and copies the window in front, without choosing an area.": "Alan seçmeden öndeki pencereyi kaydeder ve kopyalar.",
+  "Record MP4": "MP4 kaydet",
+  "Choose an area to record, with MP4 already picked.": "MP4 seçili olarak kaydedilecek alanı seçin.",
+  "Record GIF": "GIF kaydet",
+  "Choose an area to record, with GIF already picked.": "GIF seçili olarak kaydedilecek alanı seçin.",
+  "Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel": "Sürükleyin veya bir pencereye tıklayın: bırakınca kaydedilir ve kopyalanır   ·   İptal etmek için Esc",
+  "Take Over ShareX Keys": "ShareX kısayollarını devral",
+  "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: bırakınca biter · Alt+Print Screen: öndeki pencere · Shift+Print Screen: MP4 kaydet · Ctrl+Shift+Print Screen: GIF kaydet",
+  "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX hâlâ bir tuşu kullanıyorsa burada yazar; önce ShareX'te o tuşu kapatın, sonra tekrar basın.",
+  "Take Over Keys": "Kısayolları devral"
 }
