@@ -165,9 +165,11 @@ export function createLibraryHarness(apiOverrides = {}, componentSource = null, 
     get "../settings/useAppUpdater"() {
       const hook = { exports: {} };
       const source = readFileSync(new URL("../../src/settings/useAppUpdater.ts", import.meta.url), "utf8");
-      new Function("require", "module", "exports", "navigator", "Date", componentCode(source))(
+      new Function("require", "module", "exports", "navigator", "Date", "localStorage", componentCode(source))(
         name => modules[name], hook, hook.exports,
         environment.navigator ?? { userAgent: "Macintosh" }, environment.globals?.Date ?? Date,
+        // No real WebView storage: tests pass their own, or the hook has none.
+        environment.globals?.localStorage,
       );
       return hook.exports;
     },

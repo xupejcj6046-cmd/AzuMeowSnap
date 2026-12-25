@@ -168,6 +168,71 @@ test('an update that did not start and was undone is reported once', async () =>
   h.unmount(); await settleRequests();
 });
 
+// AzuMeowSnap: the library is visible right after the undone update restarts
+// it, so the automatic check runs at once. It must not hide the notice or
+// offer the version that just failed as a new update.
+const undone = "The update to v9.9.9 didn't start, so the previous version was restored.";
+const memoryStorage = (values = {}) => ({ values,
+  getItem: key => (key in values ? values[key] : null), setItem: (key, value) => { values[key] = String(value); } });
+const headingOf = h => nodes(h.render()).find(node => node?.type === 'h2');
+
+test('the automatic check after an undone update keeps the notice and offers no update', async () => {
+  for (const found of ['same', 'none', 'offline']) {
+    const storage = memoryStorage();
+    const h = updaterHarness(true, true, false, { visible: true, globals: { localStorage: storage },
+      rolledBack: async () => ({ version: '9.9.9', reason: 'start' }),
+      check: async update => { if (found === 'offline') throw new Error('offline'); return found === 'same' ? update : null; } });
+    h.render(); await settleRequests(); h.render(); await settleRequests(); h.render(); await settleRequests();
+    assert.equal(h.checks(), 1, `${found}: the automatic check did run`);
+    assert.ok(statusOf(h).includes(undone), `${found}: the notice stays`);
+    assert.ok(nodes(headingOf(h)).includes('About'), `${found}: no "Update available"`);
+    assert.ok(nodes(h.button()).includes('Check for Updates'));
+    assert.ok(h.button().props.className.includes('kiri-button--secondary'), `${found}: not shown as an update`);
+    assert.equal(storage.values['azu-update-failed-version'], '9.9.9', 'the failed version is remembered');
+    h.focus(); await settleRequests();
+    assert.ok(statusOf(h).includes(undone), `${found}: focusing again does not hide it`);
+    assert.equal(h.downloads(), 0);
+    h.unmount(); await settleRequests();
+  }
+});
+
+test('after a restart the failed version is still not offered automatically, but a press offers to try again', async () => {
+  const storage = memoryStorage({ 'azu-update-failed-version': '9.9.9' });
+  let downloads = 0;
+  const h = updaterHarness(true, true, false, { visible: true, globals: { localStorage: storage },
+    download: () => { downloads++; return Promise.resolve(); } });
+  h.render(); await settleRequests(); h.render(); await settleRequests(); h.render();
+  assert.equal(h.checks(), 1);
+  assert.ok(statusOf(h).includes(undone), 'About says why no update is offered');
+  assert.ok(nodes(headingOf(h)).includes('About'));
+  h.button().props.onClick(); await settleRequests();
+  assert.equal(h.checks(), 2, 'the press checks again');
+  assert.ok(statusOf(h).includes("v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.".replace('%@', '9.9.9')));
+  assert.ok(nodes(h.button()).includes('Download Update'));
+  assert.equal(downloads, 0, 'nothing is downloaded until the second press');
+  h.button().props.onClick(); await settleRequests();
+  assert.equal(downloads, 1, 'the user can choose to try that version again');
+  h.unmount(); await settleRequests();
+});
+
+test('a newer version than the one that failed is offered as usual', async () => {
+  const storage = memoryStorage({ 'azu-update-failed-version': '9.9.8' });
+  const h = updaterHarness(true, true, false, { visible: true, globals: { localStorage: storage } });
+  h.render(); await settleRequests(); h.render(); await settleRequests();
+  assert.ok(statusOf(h).includes('Kiri v9.9.9 is available.'));
+  assert.ok(nodes(headingOf(h)).includes('Update available'));
+  h.unmount(); await settleRequests();
+});
+
+test('settings opens on About while the undone-update notice is showing', () => {
+  const settings = read('src/settings/SettingsView.tsx');
+  assert.match(settings, /const opensOnAbout = updater\.hasUpdate \|\| updater\.updateState\?\.kind === "rolledBack";/);
+  assert.match(settings, /useState<SettingsTab>\(opensOnAbout \? "about" : "general"\)/);
+  const zh = JSON.parse(read('src/i18n/zh-Hant.json'));
+  assert.equal(zh["v%@ didn't start on this computer last time, so the previous version was restored. You can try it again."],
+    'v%@ 上次在這台電腦沒有順利開啟，已經換回原本的版本。要的話可以再試一次。');
+});
+
 for (const [platform, windows] of [['macOS', false]]) {
   test(`${platform}: a found update is announced and only opens the Releases page`, async () => {
     const h = updaterHarness(windows, false, false, { visible: true });

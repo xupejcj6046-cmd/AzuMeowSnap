@@ -41,9 +41,11 @@ export function SettingsView({ updater }: { updater: AppUpdater }) {
   const tabs = allTabs;
   const azuHiddenTab = (id: string) => id === "ocr";
   type SettingsTab = typeof allTabs[number]["id"];
-  const [activeTab, setActiveTab] = useState<SettingsTab>(updater.hasUpdate ? "about" : "general");
+  // AzuMeowSnap: "the update was undone" is only on About, so open there too.
+  const opensOnAbout = updater.hasUpdate || updater.updateState?.kind === "rolledBack";
+  const [activeTab, setActiveTab] = useState<SettingsTab>(opensOnAbout ? "about" : "general");
   const tabButtons = useRef<Array<HTMLButtonElement | null>>([]);
-  const openedWithUpdate = useRef(updater.hasUpdate);
+  const openedWithUpdate = useRef(opensOnAbout);
   useEffect(() => {
     if (!openedWithUpdate.current) return;
     const heading = document.getElementById("about-settings-title");
@@ -266,7 +268,9 @@ function AboutSettingsSection({ updater }: { updater: AppUpdater }) {
   } else if (updateState.kind === "upToDate") {
     status = fmt("Kiri %@ is up to date.", `v${currentVersion}`);
   } else if (updateState.kind === "available") {
-    status = fmt("Kiri %@ is available.", `v${updateState.version}`);
+    status = updateState.failedBefore
+      ? fmt("v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.", updateState.version)
+      : fmt("Kiri %@ is available.", `v${updateState.version}`);
   } else if (updateState.kind === "rolledBack") {
     status = fmt("The update to v%@ didn't start, so the previous version was restored.", updateState.version);
   } else if (updateState.kind === "downloading") {

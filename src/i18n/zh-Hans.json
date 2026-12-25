@@ -1011,5 +1011,6 @@
   "A shortcut doesn't work in some windows?": "快捷键在某些窗口没反应？",
   "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, turn it on in Settings → General → Advanced.": "按这个窗口上方的“截图”，或按截图快捷键（在“设置”→“快捷键”看得到），再拖出要截的范围。想改用键盘上的 Print Screen 键，到“设置”→“通用”→“高级”开启。",
   "Optional: to share a capture as a web link, open Settings → Upload. It shows how to get an upload key from azu-cat and has a button that opens the page. If you only copy and paste, skip this.": "可选：想把截图变成网址分享，到“设置”→“上传”，那里有教怎么到 azu-cat 拿上传密钥，也有按钮直接打开网页。只是复制粘贴的话，可以跳过。",
-  "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).": "阿梓喵截还在运行，图标在任务栏右边（没看到就按 ^）。"
+  "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).": "阿梓喵截还在运行，图标在任务栏右边（没看到就按 ^）。",
+  "v%@ didn't start on this computer last time, so the previous version was restored. You can try it again.": "v%@ 上次在这台电脑上没能正常启动，已经换回原来的版本。需要的话可以再试一次。"
 }

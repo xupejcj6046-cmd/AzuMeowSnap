@@ -7,6 +7,22 @@ import { api } from "../lib/ipc";
 
 const UPDATE_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
 const UPDATE_FAILURE_RETRY_MS = 5 * 60 * 1000;
+// AzuMeowSnap: the version whose update did not start and was undone. Kept in
+// this WebView's storage (not the settings file) so automatic checks do not
+// offer that same version again after a restart; a press on "Check for
+// Updates" still finds it and offers to try it again.
+const FAILED_UPDATE_KEY = "azu-update-failed-version";
+
+function storedFailedUpdate(): string | null {
+  try { return typeof localStorage === "undefined" ? null : localStorage.getItem(FAILED_UPDATE_KEY); } catch { return null; }
+}
+
+function storeFailedUpdate(version: string) {
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(FAILED_UPDATE_KEY, version); } catch { /* Remembered for this session only. */ }
+}
+
+const sameVersion = (left: string | null, right: string | null) =>
+  !!left && !!right && left.replace(/^v/, "") === right.replace(/^v/, "");
 
 type UpdateDetails = {
   version: string;
@@ -22,7 +38,8 @@ type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "upToDate" }
-  | ({ kind: "available" } & UpdateDetails)
+  /** `failedBefore`: this version already failed to start here and was undone. */
+  | ({ kind: "available"; failedBefore?: boolean } & UpdateDetails)
   | ({ kind: "downloading"; downloaded: number; total?: number } & UpdateDetails)
   | ({ kind: "verifying" } & UpdateDetails)
   | ({ kind: "downloaded" } & UpdateDetails)
@@ -60,6 +77,7 @@ export function useAppUpdater() {
   const updateRef = useRef<Update | null>(null);
   const operationRef = useRef(false);
   const mountedRef = useRef(true);
+  const failedUpdateRef = useRef<string | null>(storedFailedUpdate());
 
   const finishOperation = () => {
     operationRef.current = false;
@@ -88,7 +106,12 @@ export function useAppUpdater() {
     // can go; and say once if an update did not start and was undone.
     void confirmStarted().catch(() => {});
     void takeRolledBackNotice()
-      .then((notice) => { if (active && notice) setUpdateState({ kind: "rolledBack", version: notice.version }); })
+      .then((notice) => {
+        if (!notice) return;
+        failedUpdateRef.current = notice.version;
+        storeFailedUpdate(notice.version);
+        if (active) setUpdateState({ kind: "rolledBack", version: notice.version });
+      })
       .catch(() => {});
     if (isWindows) {
       void api.isPortableBuild()
@@ -116,7 +139,10 @@ export function useAppUpdater() {
     lastAutoCheck.current = Date.now();
     autoRetryAfter.current = UPDATE_CHECK_CACHE_MS;
     operationRef.current = true;
-    setUpdateState({ kind: "checking" });
+    // AzuMeowSnap: an automatic check never hides "the update was undone".
+    const show = (next: UpdateState) =>
+      setUpdateState(current => automatic && current.kind === "rolledBack" ? current : next);
+    show({ kind: "checking" });
     try {
       const previous = updateRef.current;
       updateRef.current = null;
@@ -124,15 +150,23 @@ export function useAppUpdater() {
 
       const update = await check({ timeout: 15_000 });
       if (!update) {
-        setUpdateState({ kind: "upToDate" });
+        show({ kind: "upToDate" });
+        return;
+      }
+      const details = updateDetails(update);
+      const failedBefore = sameVersion(details.version, failedUpdateRef.current);
+      if (failedBefore && automatic) {
+        // The same version that just failed: no "update available" dot; About
+        // keeps saying it was undone. Only a press on the button offers it again.
+        setUpdateState({ kind: "rolledBack", version: details.version });
         return;
       }
       updateRef.current = update;
       setCurrentVersion(update.currentVersion);
-      setUpdateState({ kind: "available", ...updateDetails(update) });
+      setUpdateState({ kind: "available", ...details, ...(failedBefore ? { failedBefore } : {}) });
     } catch {
       autoRetryAfter.current = UPDATE_FAILURE_RETRY_MS;
-      setUpdateState(automatic ? { kind: "idle" } : { kind: "error", action: "check" });
+      show(automatic ? { kind: "idle" } : { kind: "error", action: "check" });
     } finally {
       finishOperation();
     }
