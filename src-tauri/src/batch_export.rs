@@ -43,6 +43,12 @@ fn copy_without_overwrite(source: &mut File, folder: &Path, filename: &str) -> i
         };
         let result = (|| {
             io::copy(source, &mut output)?;
+            // AzuMeowSnap: the copy keeps the capture's date so it sorts with
+            // the original in File Explorer. Only the new file is touched; a
+            // date that cannot be read or set never fails the export.
+            if let Ok(modified) = source.metadata().and_then(|metadata| metadata.modified()) {
+                let _ = output.set_modified(modified);
+            }
             output.sync_all()
         })();
         if result.is_err() { let _ = std::fs::remove_file(&destination); }
@@ -109,6 +115,27 @@ mod tests {
         copy_without_overwrite(&mut File::open(source_path).unwrap(), folder.path(), "capture.png").unwrap();
         assert_eq!(std::fs::read(folder.path().join("capture.png")).unwrap(), b"old");
         assert_eq!(std::fs::read(folder.path().join("capture (2).png")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn copy_keeps_the_original_modified_time_and_leaves_the_original_alone() {
+        use std::time::{Duration, SystemTime};
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("out");
+        std::fs::create_dir(&output).unwrap();
+        let source_path = folder.path().join("capture.png");
+        std::fs::write(&source_path, b"image").unwrap();
+        let week_ago = SystemTime::now() - Duration::from_secs(7 * 24 * 60 * 60);
+        File::options().write(true).open(&source_path).unwrap().set_modified(week_ago).unwrap();
+        let before = std::fs::metadata(&source_path).unwrap().modified().unwrap();
+
+        copy_without_overwrite(&mut File::open(&source_path).unwrap(), &output, "capture.png").unwrap();
+
+        let copied = std::fs::metadata(output.join("capture.png")).unwrap().modified().unwrap();
+        let gap = copied.duration_since(before).unwrap_or_else(|error| error.duration());
+        assert!(gap < Duration::from_secs(2), "the copy is dated like the capture, not today ({gap:?})");
+        assert_eq!(std::fs::metadata(&source_path).unwrap().modified().unwrap(), before, "the original's date is untouched");
+        assert_eq!(std::fs::read(output.join("capture.png")).unwrap(), b"image");
     }
 
     #[test]
