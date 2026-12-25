@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Đếm ngược rồi chụp",
   "Capture After %@ Seconds": "Chụp sau %@ giây",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Dùng để chụp những thứ biến mất khi bấm, như menu chuột phải hay chú thích chỉ hiện khi rê chuột.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Bấm vào đây rồi mở menu. Đếm ngược xong, màn hình đứng yên để bạn khoanh vùng cần chụp."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Bấm vào đây rồi mở menu. Đếm ngược xong, màn hình đứng yên để bạn khoanh vùng cần chụp.",
+  "Cursor": "Con trỏ",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Chụp cả con trỏ chuột (C). Chỉ ảnh này: Shift+C",
+  "Include the mouse cursor in screenshots": "Chụp kèm con trỏ chuột",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Khi bật, ảnh chụp màn hình sẽ có con trỏ chuột ở vị trí lúc đó, tiện cho việc làm hướng dẫn. Khi chọn vùng, nhấn C để bật/tắt; Shift+C chỉ áp dụng cho ảnh đó.",
+  "While choosing an area, press C to turn it on or off.": "Khi chọn vùng, nhấn C để bật/tắt.",
+  "Couldn't load this setting.": "Không tải được cài đặt này.",
+  "Couldn't save this setting.": "Không lưu được cài đặt này."
 }

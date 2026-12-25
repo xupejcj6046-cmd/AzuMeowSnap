@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Захоплення з відліком",
   "Capture After %@ Seconds": "Захопити через %@ с",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Для того, що зникає від клацання: меню правої кнопки, підказки, які видно лише під час наведення миші.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Натисніть, потім відкрийте меню. Коли відлік закінчиться, екран застигне, і ви виділите потрібну область."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Натисніть, потім відкрийте меню. Коли відлік закінчиться, екран застигне, і ви виділите потрібну область.",
+  "Cursor": "Курсор",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Знімати й курсор миші (C). Лише для цього знімка: Shift+C",
+  "Include the mouse cursor in screenshots": "Показувати курсор миші на знімках екрана",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Якщо ввімкнено, на знімок потрапляє курсор миші там, де він був, — зручно для інструкцій. Під час вибору області C перемикає це; Shift+C змінює лише поточний знімок.",
+  "While choosing an area, press C to turn it on or off.": "Під час вибору області перемикається клавішею C.",
+  "Couldn't load this setting.": "Не вдалося завантажити це налаштування.",
+  "Couldn't save this setting.": "Не вдалося зберегти це налаштування."
 }

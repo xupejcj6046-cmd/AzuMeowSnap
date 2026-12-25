@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Tangkap dengan hitung mundur",
   "Capture After %@ Seconds": "Tangkap dalam %@ detik",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Untuk hal yang hilang saat diklik, seperti menu klik kanan atau keterangan yang hanya muncul saat kursor diarahkan.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Klik ini, lalu buka menunya. Setelah hitung mundur selesai, layar berhenti dan Anda memilih bagian yang diinginkan."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Klik ini, lalu buka menunya. Setelah hitung mundur selesai, layar berhenti dan Anda memilih bagian yang diinginkan.",
+  "Cursor": "Kursor",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Ikut tangkap kursor mouse (C). Hanya yang ini: Shift+C",
+  "Include the mouse cursor in screenshots": "Sertakan kursor mouse di tangkapan layar",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Jika aktif, tangkapan layar menyertakan kursor mouse seperti saat itu, berguna untuk tutorial. Saat memilih area, tekan C untuk mengubahnya; Shift+C hanya berlaku untuk tangkapan itu.",
+  "While choosing an area, press C to turn it on or off.": "Saat memilih area, tekan C untuk mengubahnya.",
+  "Couldn't load this setting.": "Pengaturan ini tidak dapat dimuat.",
+  "Couldn't save this setting.": "Pengaturan ini tidak dapat disimpan."
 }

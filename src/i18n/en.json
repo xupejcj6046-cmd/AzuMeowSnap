@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Countdown Capture",
   "Capture After %@ Seconds": "Capture After %@ Seconds",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.",
+  "Cursor": "Cursor",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Capture the mouse cursor too (C). Just this one: Shift+C",
+  "Include the mouse cursor in screenshots": "Include the mouse cursor in screenshots",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.",
+  "While choosing an area, press C to turn it on or off.": "While choosing an area, press C to turn it on or off.",
+  "Couldn't load this setting.": "Couldn't load this setting.",
+  "Couldn't save this setting.": "Couldn't save this setting."
 }

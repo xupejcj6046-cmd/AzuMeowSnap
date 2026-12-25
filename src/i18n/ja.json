@@ -1024,5 +1024,12 @@
   "Countdown Capture": "カウントダウンして撮る",
   "Capture After %@ Seconds": "%@ 秒後にキャプチャ",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "右クリックメニューや、マウスを乗せたときだけ出る説明など、クリックすると消えるものを撮るときに使います。",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "押したらメニューを開いてください。カウントダウンが終わると画面が止まるので、撮りたい所を囲みます。"
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "押したらメニューを開いてください。カウントダウンが終わると画面が止まるので、撮りたい所を囲みます。",
+  "Cursor": "カーソル",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "マウスカーソルも写す（C）。この1枚だけ：Shift+C",
+  "Include the mouse cursor in screenshots": "スクリーンショットにマウスカーソルを含める",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "オンにすると、その時のマウスカーソルもスクリーンショットに写ります。操作説明の画像づくりに便利です。範囲を選ぶときに C で切り替えられ、Shift+C ならその1枚だけ変わります。",
+  "While choosing an area, press C to turn it on or off.": "範囲を選ぶときに C で切り替えられます。",
+  "Couldn't load this setting.": "この設定を読み込めませんでした。",
+  "Couldn't save this setting.": "この設定を保存できませんでした。"
 }

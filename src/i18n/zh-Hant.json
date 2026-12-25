@@ -1024,5 +1024,12 @@
   "Countdown Capture": "倒數再截圖",
   "Capture After %@ Seconds": "倒數 %@ 秒再截圖",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "拿來截一按就會不見的東西，例如右鍵選單、滑鼠移上去才出現的說明框。",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "按下後先去把選單打開，倒數完畫面會停住，再框你要的地方。"
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "按下後先去把選單打開，倒數完畫面會停住，再框你要的地方。",
+  "Cursor": "游標",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "把滑鼠游標一起截進去（C）；只有這一張：Shift+C",
+  "Include the mouse cursor in screenshots": "截圖包含滑鼠游標",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "打開後，截圖會把當時的滑鼠游標一起截進去，適合做教學。選範圍時按 C 也能切換；按 Shift+C 只影響當下這一張。",
+  "While choosing an area, press C to turn it on or off.": "選範圍時按 C 也能切換。",
+  "Couldn't load this setting.": "無法讀取這個設定。",
+  "Couldn't save this setting.": "無法儲存這個設定。"
 }

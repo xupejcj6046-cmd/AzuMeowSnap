@@ -34,17 +34,25 @@ class OverlayTarget {
 // the selection state, geometry, phase changes and rendered outlines stay real.
 async function overlay(t, { windowRects = [floating, normal, background], scale = 2,
   devicePixelRatio = scale, width = 1512, height = 982, scrollingCapture = true, expectedCancellations = 0,
-  canvasActions = {} } = {}) {
+  canvasActions = {}, cursorAvailable = false, savedCursor = false } = {}) {
   const errors = [];
+  const cursorSaves = [];
+  const images = new Map();
   const scrollStarts = [];
   const confirmations = [];
   let cancelled = 0;
   const context = { captureId: "capture-1", displayWidth: width, displayHeight: height, scale,
     pixelWidth: Math.round(width * scale), pixelHeight: Math.round(height * scale),
-    windowRects, sourceApplication: "selection-test" };
+    windowRects, sourceApplication: "selection-test", cursorAvailable };
   const harness = createLibraryHarness({}, source, {
     search: "?window=overlay&captureToken=0123456789abcdef0123456789abcdef",
     attachRef(node) {
+      // Image elements stand in for the decoded frozen captures.
+      if (node.type === "img" && typeof node.props.ref === "function" && !images.has(node.props.src)) {
+        const image = { src: node.props.src, complete: true, naturalWidth: 10 };
+        images.set(node.props.src, image);
+        queueMicrotask(() => node.props.ref(image));
+      }
       if (node.type === "annotation-canvas") node.props.ref.current = {
         commitTextEditing: () => true, finishAppearanceAdjustment() {}, clearSelection() {},
         exportResult: async () => ({png: new Uint8Array([1]), document: null}),
@@ -66,6 +74,8 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
         micSupported: async () => true,
         platformCapabilities: async () => ({ scrollingCapture, recording: true, microphone: true, systemAudio: true, clickHighlights: true, keystrokeDisplay: true }),
         getGifQuality: async () => "high",
+        getScreenshotCursor: async () => savedCursor,
+        setScreenshotCursor: async (on) => { cursorSaves.push(on); return on; },
         startScrollCapture: async (captureId, selection) => { scrollStarts.push({ captureId, selection }); },
         confirmCapture: async (...args) => { confirmations.push(args); },
         cancelCapture: async () => { cancelled++; },
@@ -112,7 +122,8 @@ async function overlay(t, { windowRects = [floating, normal, background], scale 
       preventDefault() {}, stopPropagation() {} });
     render();
   };
-  return { region, hoverRect, scrollStarts, confirmations,
+  return { region, hoverRect, scrollStarts, confirmations, cursorSaves,
+    tree: () => render(),
     toolbar: () => nodes(render()).find(node => node?.type?.name === "Toolbar"),
     key(key, repeat = false, modifiers = {}) {
       harness.window.dispatchEvent({type: "keydown", key, repeat, target: new OverlayTarget(), ...modifiers,
@@ -280,6 +291,48 @@ test("AzuMeowSnap: Ctrl+C copies a fresh selection like Return, but not before a
   h.key("c", false, {ctrlKey: true});
   await settleRequests();
   assert.equal(h.confirmations.length, 1, "a framed region is copied without drawing first");
+});
+
+test("AzuMeowSnap: C switches the cursor and remembers it, Shift+C only for this screenshot", async t => {
+  const plain = await overlay(t);
+  assert.ok(!nodes(plain.tree()).some(node => node?.props?.className?.includes?.("azu-cursor-toggle")),
+    "no cursor copy (hidden cursor): no button");
+  plain.key("c");
+  await settleRequests();
+  assert.deepEqual(plain.cursorSaves, [], "C does nothing without a cursor copy");
+
+  const h = await overlay(t, {expectedCancellations: 1, cursorAvailable: true});
+  await settleRequests();
+  const toggle = () => nodes(h.tree()).find(node => node?.props?.className?.includes?.("azu-cursor-toggle"));
+  const canvasImage = () => nodes(h.tree()).find(node => node?.type === "annotation-canvas")?.props.image;
+  assert.ok(toggle(), "a cursor copy offers the button");
+  assert.equal(toggle().props["aria-pressed"], false, "off by default");
+  h.key("c");
+  await settleRequests();
+  assert.equal(toggle().props["aria-pressed"], true);
+  assert.deepEqual(h.cursorSaves, [true], "C is remembered");
+  h.key("C", false, {shiftKey: true});
+  await settleRequests();
+  assert.equal(toggle().props["aria-pressed"], false);
+  assert.deepEqual(h.cursorSaves, [true], "Shift+C changes only this screenshot");
+  h.key("c", true);
+  await settleRequests();
+  assert.deepEqual(h.cursorSaves, [true], "a held C does not keep switching");
+  h.key("c");
+  await settleRequests();
+  h.click(400, 350);
+  const cursorImage = nodes(h.tree()).find(node => node?.type === "img" && node.props["data-azu-cursor-image"]);
+  assert.ok(cursorImage?.props.src && canvasImage()?.src === cursorImage.props.src, "the canvas draws on the cursor copy");
+  assert.equal(cursorImage.props.style.visibility, "visible");
+  h.key("Enter");
+  await settleRequests();
+  assert.equal(h.confirmations.length, 1);
+  assert.equal(h.confirmations[0][4], true, "the backend keeps the cursor in the editable original too");
+
+  const saved = await overlay(t, {cursorAvailable: true, savedCursor: true});
+  await settleRequests();
+  assert.equal(nodes(saved.tree()).find(node => node?.props?.className?.includes?.("azu-cursor-toggle")).props["aria-pressed"], true,
+    "the saved choice applies to the next screenshot");
 });
 
 for (const [scale, devicePixelRatio] of [[1, 1], [2, 2], [2, 2.5]]) {

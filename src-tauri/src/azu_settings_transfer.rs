@@ -36,6 +36,8 @@ pub struct Snapshot {
     pub annotation: AnnotationAppearance,
     pub upload_hold: String,
     pub upload_copy: CopyKind,
+    /// 截圖含游標
+    pub screenshot_cursor: bool,
 }
 
 impl Default for Snapshot {
@@ -48,6 +50,7 @@ impl Default for Snapshot {
             annotation: AnnotationAppearance::default(),
             upload_hold: upload.hold,
             upload_copy: upload.copy,
+            screenshot_cursor: false,
         }
     }
 }
@@ -86,6 +89,7 @@ struct SettingsOut<'a> {
     shortcuts: Map<String, Value>,
     annotation_appearance: &'a AnnotationAppearance,
     upload: UploadOut<'a>,
+    screenshot_cursor: bool,
 }
 
 #[derive(Serialize)]
@@ -114,6 +118,7 @@ pub fn to_json(snapshot: &Snapshot) -> Result<Vec<u8>, String> {
             shortcuts,
             annotation_appearance: &snapshot.annotation,
             upload: UploadOut { hold: &snapshot.upload_hold, copy: snapshot.upload_copy },
+            screenshot_cursor: snapshot.screenshot_cursor,
         },
     };
     serde_json::to_vec_pretty(&file).map_err(|_| "無法產生設定檔。".to_string())
@@ -185,6 +190,11 @@ pub fn parse(bytes: &[u8]) -> Result<Snapshot, String> {
                 .map_err(|_| "設定檔裡的「上傳後複製」不對，沒有匯入。".to_string())?;
         }
     }
+    if let Some(value) = settings.get("screenshotCursor") {
+        // Only true or false; older files without it mean off.
+        snapshot.screenshot_cursor =
+            value.as_bool().ok_or("設定檔裡的「截圖包含滑鼠游標」不對，沒有匯入。")?;
+    }
     Ok(snapshot)
 }
 
@@ -202,6 +212,7 @@ fn current(app: &AppHandle) -> Snapshot {
         annotation,
         upload_hold: upload.hold,
         upload_copy: upload.copy,
+        screenshot_cursor: crate::state::load_screenshot_cursor(app),
     }
 }
 
@@ -237,6 +248,9 @@ fn apply_without_shortcuts(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> 
     let upload = azu_upload::UploadOptions { hold: snapshot.upload_hold.clone(), copy: snapshot.upload_copy };
     if azu_upload::save_options(app, &upload).is_err() {
         problems.push("上傳設定沒有存成功。".to_string());
+    }
+    if crate::state::save_screenshot_cursor(app, snapshot.screenshot_cursor).is_err() {
+        problems.push("「截圖包含滑鼠游標」沒有存成功。".to_string());
     }
     problems
 }
@@ -569,6 +583,7 @@ mod tests {
         snapshot.annotation.pen_width = 7;
         snapshot.upload_hold = "30d".into();
         snapshot.upload_copy = CopyKind::Bbcode;
+        snapshot.screenshot_cursor = true;
         snapshot
     }
 
@@ -794,6 +809,9 @@ mod tests {
             (r#"{"annotationAppearance":{"unknownField":1}}"#, "標註樣式"),
             (r#"{"upload":{"hold":"forever"}}"#, "保存時間"),
             (r#"{"upload":{"copy":"markdown"}}"#, "上傳後複製"),
+            (r#"{"screenshotCursor":"yes"}"#, "滑鼠游標"),
+            (r#"{"screenshotCursor":1}"#, "滑鼠游標"),
+            (r#"{"screenshotCursor":null}"#, "滑鼠游標"),
             (r#"[]"#, "內容格式"),
         ] {
             let error = parse(base(settings).as_bytes()).unwrap_err();
@@ -811,6 +829,7 @@ mod tests {
         assert_eq!(snapshot.annotation, defaults.annotation);
         assert_eq!(snapshot.upload_hold, "keep");
         assert_eq!(snapshot.upload_copy, CopyKind::Url);
+        assert!(!snapshot.screenshot_cursor, "older files without the cursor setting mean off");
 
         let partial = br#"{"format":"AzuMeowSnap-settings","version":1,"settings":{"annotationAppearance":{"penWidth":99},"upload":{"hold":"7d"}}}"#;
         let snapshot = parse(partial).unwrap();

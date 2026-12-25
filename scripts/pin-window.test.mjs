@@ -646,6 +646,7 @@ function captureCompletion(options = {}) {
   const selection = { x: 10, y: 20, width: 100, height: 80 };
   const context = {
     completionLock: new AnnotationInteractionLock(), modeSelectorDragRef: { current: null },
+    withCursorRef: { current: options.withCursor === true },
     setModeSelectorDragging: () => {}, setCompleting: () => {}, setAnnotationError: error => errors.push(error), selection,
     canvasRef: { current: { exportResult: () => { calls.push("export"); return exported.promise; } } },
     api: { confirmCapture: (...args) => { calls.push(args); return confirmation.promise; } },
@@ -702,6 +703,17 @@ test("normal completion retains its non-pinning action", async () => {
   await pending;
   assert.equal(h.calls[1][2], false);
   assert.equal(h.calls[2], "close");
+});
+
+test("a screenshot with the cursor tells the backend so, whatever the action", async () => {
+  for (const [pin, upload] of [[false, false], [true, false], [false, true]]) {
+    const h = captureCompletion({withCursor: true});
+    const pending = h.complete(pin, upload);
+    h.exported.resolve(h.result);
+    h.confirmed.resolve();
+    await pending;
+    assert.deepEqual(h.calls[1], [h.result.png, { selection: h.selection, document: h.result.document }, pin, upload, true]);
+  }
 });
 
 test("a failed close after saving does not offer to save the already committed screenshot again", async () => {

@@ -6,6 +6,7 @@ use x11rb::wrapper::ConnectionExt as _;
 fn x11_overlay_uses_gtk_device_scale_without_changing_native_identity() {
     let mut display = CapturedDisplay {
         png_data: Arc::from([]),
+        cursor_png_data: None,
         pixel_width: 1920,
         pixel_height: 1080,
         screen_frame: Rect::new(-1280.0, 80.0, 1280.0, 720.0),

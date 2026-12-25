@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Geri sayımla yakala",
   "Capture After %@ Seconds": "%@ saniye sonra yakala",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Sağ tık menüleri ya da fareyle üzerine gelince çıkan ipuçları gibi tıklayınca kaybolan şeyler için.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Buna bastıktan sonra menüyü açın. Geri sayım bitince ekran durur ve istediğiniz alanı seçersiniz."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Buna bastıktan sonra menüyü açın. Geri sayım bitince ekran durur ve istediğiniz alanı seçersiniz.",
+  "Cursor": "İmleç",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Fare imlecini de yakala (C). Yalnızca bu: Shift+C",
+  "Include the mouse cursor in screenshots": "Ekran görüntülerine fare imlecini ekle",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Açıkken ekran görüntüsü o anki fare imlecini de içerir; eğitim içerikleri için kullanışlıdır. Alan seçerken C ile değiştirebilirsiniz; Shift+C yalnızca o ekran görüntüsünü etkiler.",
+  "While choosing an area, press C to turn it on or off.": "Alan seçerken C ile değiştirebilirsiniz.",
+  "Couldn't load this setting.": "Bu ayar yüklenemedi.",
+  "Couldn't save this setting.": "Bu ayar kaydedilemedi."
 }

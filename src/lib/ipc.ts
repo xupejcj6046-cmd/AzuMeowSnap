@@ -26,6 +26,8 @@ export interface CaptureContextDto {
   pixelHeight: number;
   windowRects: RectDto[];
   sourceApplication: string | null;
+  /** 截圖含游標：有畫上游標的那一份可以換 */
+  cursorAvailable?: boolean;
 }
 
 export interface ScrollCaptureDetailPreviewDto {
@@ -430,6 +432,8 @@ export const api = {
   getGifConversionStates: () => invoke<GifConversionStateDto[]>("get_gif_conversion_states"),
   cancelGifConversion: (id: string) => invoke<boolean>("cancel_gif_conversion", { id }),
   convertToGif: (id: string) => invoke<void>("convert_to_gif", { id }),
+  getScreenshotCursor: () => invoke<boolean>("get_screenshot_cursor"),
+  setScreenshotCursor: (on: boolean) => invoke<boolean>("set_screenshot_cursor", { on }),
   getGifQuality: () => invoke<GifQuality>("get_gif_quality"),
   setGifQuality: (quality: GifQuality) => invoke<GifQuality>("set_gif_quality", { quality }),
 
@@ -453,6 +457,7 @@ export const api = {
     },
     pinOnTop = false,
     upload = false,
+    withCursor = false,
   ) => {
     const token = await invoke<string>("prepare_capture_annotation", {
       request: {
@@ -465,6 +470,7 @@ export const api = {
         "x-kiri-annotation-token": token,
         "x-kiri-pin-on-top": String(pinOnTop),
         "x-azu-upload": String(upload),
+        "x-azu-cursor": String(withCursor),
       },
     });
   },

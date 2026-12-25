@@ -149,6 +149,11 @@ function windowCandidate(
 export function OverlayWindow() {
   const [context, setContext] = useState<CaptureContextDto | null>(null);
   const [frozenSrc, setFrozenSrc] = useState<string>("");
+  // 截圖含游標：另一張畫上游標的凍結圖（游標藏著或不在這個螢幕就沒有）
+  const [cursorSrc, setCursorSrc] = useState<string>("");
+  const [withCursor, setWithCursor] = useState(false);
+  const [plainImage, setPlainImage] = useState<HTMLImageElement | null>(null);
+  const [cursorImage, setCursorImage] = useState<HTMLImageElement | null>(null);
   const [phase, setPhase] = useState<Phase>("mode-select");
   const [mode, setMode] = useState<Mode>("screenshot");
   const [selection, setSelection] = useState<Rect | null>(null);
@@ -210,7 +215,13 @@ export function OverlayWindow() {
   const selectionPointerStartRef = useRef<Point | null>(null);
   const selectionClickMovedRef = useRef(false);
   const doubleClickCanFinishRef = useRef(false);
-  const imageRef = useRef<HTMLImageElement>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
+  const showCursor = withCursor && !!cursorSrc && !!cursorImage;
+  const activeImage = showCursor ? cursorImage : plainImage;
+  // The color picker, the annotation canvas and the export all read the shown image.
+  imageRef.current = activeImage;
+  const withCursorRef = useRef(false);
+  withCursorRef.current = showCursor;
   const modeSelectorRef = useRef<HTMLDivElement>(null);
   const modeSelectorDragRef = useRef<ModeSelectorDrag | null>(null);
   const suppressModeSelectorClickRef = useRef(false);
@@ -226,6 +237,7 @@ export function OverlayWindow() {
     let disposed = false;
     let failed = false;
     let frozenBlobUrl: string | null = null;
+    let cursorBlobUrl: string | null = null;
     const abortOverlay = (message: string) => {
       if (disposed || failed) return;
       failed = true;
@@ -248,6 +260,21 @@ export function OverlayWindow() {
         modeRef.current = initialMode;
         setMode(initialMode);
         setContext(ctx);
+        if (ctx.cursorAvailable) {
+          // Same blob route as the plain image, so the canvas is not tainted.
+          fetch(kiriResourceUrl("capture", ["frozen", `${captureToken}.cursor.png`]))
+            .then((response) => {
+              if (!response.ok) throw new Error("cursor copy unavailable");
+              return response.blob();
+            })
+            .then((blob) => {
+              if (disposed) return;
+              cursorBlobUrl = URL.createObjectURL(blob);
+              setCursorSrc(cursorBlobUrl);
+            })
+            // Without it the capture simply has no cursor option.
+            .catch((error) => reportFrontend(`overlay could not load the cursor copy: ${String(error)}`));
+        }
       })
       .catch((error) => {
         void invoke("log_frontend_error", {
@@ -265,6 +292,9 @@ export function OverlayWindow() {
     }).catch(() => {});
     api.getGifQuality().then((quality) => {
       if (!disposed) setGifQuality(quality);
+    }).catch(() => {});
+    api.getScreenshotCursor().then((on) => {
+      if (!disposed) setWithCursor(on === true);
     }).catch(() => {});
     // Load the frozen capture through a blob URL: canvas operations on the
     // custom-scheme image would taint the canvas and break PNG export.
@@ -287,6 +317,7 @@ export function OverlayWindow() {
     return () => {
       disposed = true;
       if (frozenBlobUrl) URL.revokeObjectURL(frozenBlobUrl);
+      if (cursorBlobUrl) URL.revokeObjectURL(cursorBlobUrl);
     };
   }, []);
 
@@ -472,8 +503,10 @@ export function OverlayWindow() {
           return;
         }
         const metadata = { selection, document: result.document };
-        // Plain Done and Pin keep the upstream call shape; only Upload adds the flag.
-        if (upload) await api.confirmCapture(result.png, metadata, pinOnTop, true);
+        // Plain Done and Pin keep the upstream call shape; only Upload and the
+        // cursor choice add flags. The editable original follows the cursor choice.
+        if (withCursorRef.current) await api.confirmCapture(result.png, metadata, pinOnTop, upload, true);
+        else if (upload) await api.confirmCapture(result.png, metadata, pinOnTop, true);
         else await api.confirmCapture(result.png, metadata, pinOnTop);
         saved = true;
         // The backend confirmation is synchronous. Close this owner WebView
@@ -740,6 +773,17 @@ export function OverlayWindow() {
           return;
         }
       }
+      if (!mod && !e.altKey && e.key.toLowerCase() === "c" && toggleCursorRef.current) {
+        // 截圖含游標：C 切換並記住；Shift+C 只改這一張
+        if (e.repeat) return;
+        if (e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]")) return;
+        if (modeRef.current !== "screenshot") return;
+        const ph = phaseRef.current;
+        if (ph !== "mode-select" && ph !== "selecting" && ph !== "annotating") return;
+        e.preventDefault();
+        toggleCursorRef.current(!e.shiftKey);
+        return;
+      }
       if (!mod && !e.altKey) {
         const key = e.key.toLowerCase();
         const map: Record<string, Tool> = {
@@ -777,6 +821,17 @@ export function OverlayWindow() {
 
   const phaseRef = useRef<Phase>("mode-select");
   phaseRef.current = phase;
+  const toggleCursor = useCallback((remember: boolean) => {
+    if (!cursorSrc) return;
+    const next = !withCursor;
+    setWithCursor(next);
+    if (remember) {
+      void api.setScreenshotCursor(next).catch((error) =>
+        reportFrontend(`screenshot cursor preference was not saved: ${String(error)}`));
+    }
+  }, [cursorSrc, withCursor]);
+  const toggleCursorRef = useRef(toggleCursor);
+  toggleCursorRef.current = toggleCursor;
   const selectionRef = useRef<Rect | null>(null);
   selectionRef.current = selection;
   const hoverWindowRef = useRef<Rect | null>(null);
@@ -1092,11 +1147,23 @@ export function OverlayWindow() {
     >
       {context && frozenSrc && (
         <img
-          ref={imageRef}
+          ref={setPlainImage}
           src={frozenSrc}
           alt=""
           draggable={false}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none",
+            visibility: showCursor ? "hidden" : "visible" }}
+        />
+      )}
+      {context && cursorSrc && (
+        <img
+          ref={setCursorImage}
+          src={cursorSrc}
+          alt=""
+          draggable={false}
+          data-azu-cursor-image
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none",
+            visibility: showCursor ? "visible" : "hidden" }}
         />
       )}
 
@@ -1242,7 +1309,7 @@ export function OverlayWindow() {
         >
           <AnnotationCanvas
             ref={canvasRef}
-            image={imageRef.current}
+            image={activeImage}
             displaySize={
               context
                 ? { width: context.displayWidth, height: context.displayHeight }
@@ -1318,6 +1385,21 @@ export function OverlayWindow() {
               label={t("OCR")}
               onClick={() => switchMode("ocr")}
             />
+            {mode === "screenshot" && cursorSrc && (
+              <button
+                type="button"
+                className="kiri-mode-btn azu-cursor-toggle"
+                data-active={showCursor || undefined}
+                aria-pressed={showCursor}
+                title={t("Capture the mouse cursor too (C). Just this one: Shift+C")}
+                onClick={(event) => toggleCursor(!event.shiftKey)}
+              >
+                <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <MousePointer2 size={14} aria-hidden="true" />
+                  {t("Cursor")}
+                </span>
+              </button>
+            )}
           </div>
           {!selection && (mode !== "ocr" || !drag?.moved) && (
             <HintLabel

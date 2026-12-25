@@ -159,6 +159,14 @@ fn capture_active_display_inner(
     log::info!("Windows frozen capture: requesting desktop frame through GDI");
     let frame_started = Instant::now();
     let image = monitor.capture_image()?;
+    // 截圖含游標：緊接著畫面之後問游標，兩邊才對得上（先前那次只用來挑螢幕）
+    let cursor_started = Instant::now();
+    let with_cursor = image_with_cursor(&image, monitor.x()?, monitor.y()?);
+    log::info!(
+        "Windows frozen capture: cursor layer {} in {} ms",
+        if with_cursor.is_some() { "drawn" } else { "absent" },
+        cursor_started.elapsed().as_millis()
+    );
     log::info!(
         "Windows frozen capture: GDI desktop frame received in {} ms ({} ms total)",
         frame_started.elapsed().as_millis(),
@@ -188,11 +196,20 @@ fn capture_active_display_inner(
     );
 
     let png_started = Instant::now();
-    let png_bytes = encode_frozen_capture_png(&image)?;
+    // 有游標的那份同時編，不多等
+    let (png_bytes, cursor_png) = std::thread::scope(|scope| {
+        let cursor = with_cursor
+            .as_ref()
+            .map(|image| scope.spawn(move || encode_frozen_capture_png(image)));
+        let plain = encode_frozen_capture_png(&image);
+        let cursor = cursor.and_then(|job| job.join().ok()).and_then(Result::ok);
+        plain.map(|plain| (plain, cursor))
+    })?;
     log::info!(
-        "Windows frozen capture: PNG encoded in {} ms ({} bytes)",
+        "Windows frozen capture: PNG encoded in {} ms ({} bytes, cursor copy {})",
         png_started.elapsed().as_millis(),
-        png_bytes.len()
+        png_bytes.len(),
+        cursor_png.as_ref().map_or(0, Vec::len)
     );
 
     // Enumerate visible windows of other processes, clipped to the monitor,
@@ -215,6 +232,7 @@ fn capture_active_display_inner(
     );
     let captured = CapturedDisplay {
         png_data: png_bytes.into(),
+        cursor_png_data: cursor_png.map(Into::into),
         pixel_width: width,
         pixel_height: height,
         screen_frame: logical_monitor_frame(
@@ -242,6 +260,151 @@ fn cursor_position() -> Result<(i32, i32)> {
     let mut point = POINT { x: 0, y: 0 };
     unsafe { GetCursorPos(&mut point) }.map_err(|e| anyhow!("GetCursorPos failed: {e}"))?;
     Ok((point.x, point.y))
+}
+
+/// The cursor bitmap is drawn by Windows itself, so this many pixels per side
+/// is generous even for the largest accessibility pointer size.
+const MAX_CURSOR_SIDE: i32 = 512;
+
+/// Where the cursor lands on the monitor image: `(left, top, width, height)` of
+/// the visible part, plus where the cursor's own top-left corner sits relative
+/// to that part. `None` when no pixel of it is on this monitor.
+pub(crate) fn cursor_patch(
+    cursor: (i32, i32),
+    hotspot: (i32, i32),
+    size: (i32, i32),
+    monitor_origin: (i32, i32),
+    image_size: (u32, u32),
+) -> Option<((u32, u32, u32, u32), (i32, i32))> {
+    if size.0 <= 0 || size.1 <= 0 || size.0 > MAX_CURSOR_SIDE || size.1 > MAX_CURSOR_SIDE {
+        return None;
+    }
+    let left = cursor.0 - hotspot.0 - monitor_origin.0;
+    let top = cursor.1 - hotspot.1 - monitor_origin.1;
+    let (image_width, image_height) = (i32::try_from(image_size.0).ok()?, i32::try_from(image_size.1).ok()?);
+    let visible_left = left.max(0);
+    let visible_top = top.max(0);
+    let visible_right = (left + size.0).min(image_width);
+    let visible_bottom = (top + size.1).min(image_height);
+    if visible_right <= visible_left || visible_bottom <= visible_top {
+        return None;
+    }
+    Some((
+        (
+            visible_left as u32,
+            visible_top as u32,
+            (visible_right - visible_left) as u32,
+            (visible_bottom - visible_top) as u32,
+        ),
+        (left - visible_left, top - visible_top),
+    ))
+}
+
+/// A copy of `image` with the current cursor drawn on it, or `None` when the
+/// cursor is hidden, off this monitor or cannot be read. Windows draws it onto
+/// the captured pixels (DrawIconEx), so the inverting I-beam comes out right.
+/// Never fails the capture: any error just means no cursor.
+pub(crate) fn image_with_cursor(image: &image::RgbaImage, monitor_x: i32, monitor_y: i32) -> Option<image::RgbaImage> {
+    use windows::Win32::Graphics::Gdi::{
+        BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GdiFlush, GetObjectW, HBITMAP, HGDIOBJ, SelectObject,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CURSOR_SHOWING, CURSORINFO, DI_NORMAL, DrawIconEx, GetCursorInfo, GetIconInfo, HICON, ICONINFO,
+    };
+
+    /// GetIconInfo hands out two bitmaps that the caller must delete.
+    struct OwnedBitmaps([HBITMAP; 2]);
+    impl Drop for OwnedBitmaps {
+        fn drop(&mut self) {
+            for bitmap in self.0 {
+                if !bitmap.is_invalid() {
+                    unsafe { _ = DeleteObject(HGDIOBJ(bitmap.0)) };
+                }
+            }
+        }
+    }
+    fn bitmap_size(bitmap: HBITMAP) -> Option<(i32, i32)> {
+        if bitmap.is_invalid() {
+            return None;
+        }
+        let mut info = BITMAP::default();
+        let read = unsafe {
+            GetObjectW(HGDIOBJ(bitmap.0), size_of::<BITMAP>() as i32, Some((&mut info as *mut BITMAP).cast()))
+        };
+        (read > 0).then_some((info.bmWidth, info.bmHeight))
+    }
+
+    let mut cursor = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+    unsafe { GetCursorInfo(&mut cursor) }.ok()?;
+    if cursor.flags.0 & CURSOR_SHOWING.0 == 0 || cursor.hCursor.is_invalid() {
+        return None;
+    }
+    let icon = HICON(cursor.hCursor.0);
+    let mut icon_info = ICONINFO::default();
+    unsafe { GetIconInfo(icon, &mut icon_info) }.ok()?;
+    let bitmaps = OwnedBitmaps([icon_info.hbmColor, icon_info.hbmMask]);
+    // A monochrome cursor has no color bitmap; its mask is the AND and XOR
+    // halves stacked, so it is twice as tall as the cursor.
+    let size = bitmap_size(bitmaps.0[0])
+        .or_else(|| bitmap_size(bitmaps.0[1]).map(|(width, height)| (width, height / 2)))?;
+    let ((left, top, width, height), (offset_x, offset_y)) = cursor_patch(
+        (cursor.ptScreenPos.x, cursor.ptScreenPos.y),
+        (icon_info.xHotspot as i32, icon_info.yHotspot as i32),
+        size,
+        (monitor_x, monitor_y),
+        image.dimensions(),
+    )?;
+
+    let dc = unsafe { CreateCompatibleDC(None) };
+    if dc.is_invalid() {
+        return None;
+    }
+    let header = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+        biWidth: width as i32,
+        // Negative: rows top to bottom, like the image
+        biHeight: -(height as i32),
+        biPlanes: 1,
+        biBitCount: 32,
+        biCompression: BI_RGB.0,
+        ..Default::default()
+    };
+    let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
+    let mut bits = std::ptr::null_mut();
+    let result = (|| {
+        let dib = unsafe { CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
+        let previous = unsafe { SelectObject(dc, HGDIOBJ(dib.0)) };
+        let pixels = unsafe { std::slice::from_raw_parts_mut(bits.cast::<u8>(), (width * height * 4) as usize) };
+        for row in 0..height {
+            for column in 0..width {
+                let [r, g, b, _] = image.get_pixel(left + column, top + row).0;
+                let at = ((row * width + column) * 4) as usize;
+                pixels[at..at + 4].copy_from_slice(&[b, g, r, 255]);
+            }
+        }
+        let drawn = unsafe { DrawIconEx(dc, offset_x, offset_y, icon, size.0, size.1, 0, None, DI_NORMAL) };
+        unsafe { _ = GdiFlush() };
+        let mut out = drawn.ok().map(|()| image.clone());
+        if let Some(out) = out.as_mut() {
+            for row in 0..height {
+                for column in 0..width {
+                    let at = ((row * width + column) * 4) as usize;
+                    let [b, g, r] = [pixels[at], pixels[at + 1], pixels[at + 2]];
+                    let alpha = out.get_pixel(left + column, top + row).0[3];
+                    out.put_pixel(left + column, top + row, image::Rgba([r, g, b, alpha]));
+                }
+            }
+        }
+        unsafe {
+            SelectObject(dc, previous);
+            _ = DeleteObject(HGDIOBJ(dib.0));
+        }
+        out
+    })();
+    unsafe { _ = DeleteDC(dc) };
+    drop(bitmaps);
+    result
 }
 
 fn encode_frozen_capture_png(image: &image::RgbaImage) -> Result<Vec<u8>> {
@@ -968,6 +1131,86 @@ fn audio_config_rank(config: &cpal::SupportedStreamConfig) -> (u8, u8, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cursor_lands_at_its_hotspot_in_monitor_pixels() {
+        // Second monitor at x = 1920; arrow 32 px with its tip (hotspot) at 0,0
+        assert_eq!(
+            cursor_patch((2020, 50), (0, 0), (32, 32), (1920, 0), (2560, 1440)),
+            Some(((100, 50, 32, 32), (0, 0)))
+        );
+        // I-beam whose hotspot is its middle
+        assert_eq!(
+            cursor_patch((500, 300), (16, 16), (32, 32), (0, 0), (1920, 1080)),
+            Some(((484, 284, 32, 32), (0, 0)))
+        );
+        // A monitor left of the main one has a negative origin
+        assert_eq!(
+            cursor_patch((-1000, 10), (0, 0), (32, 32), (-1920, 0), (1920, 1080)),
+            Some(((920, 10, 32, 32), (0, 0)))
+        );
+    }
+
+    #[test]
+    fn a_cursor_at_the_edge_is_cut_and_one_off_screen_is_left_out() {
+        // Half past the top-left corner: only the visible quarter is drawn,
+        // and the cursor itself starts 16 px before that part.
+        assert_eq!(
+            cursor_patch((0, 0), (16, 16), (32, 32), (0, 0), (1920, 1080)),
+            Some(((0, 0, 16, 16), (-16, -16)))
+        );
+        // Past the bottom-right corner
+        assert_eq!(
+            cursor_patch((1910, 1075), (0, 0), (32, 32), (0, 0), (1920, 1080)),
+            Some(((1910, 1075, 10, 5), (0, 0)))
+        );
+        // On another monitor
+        assert_eq!(cursor_patch((3000, 10), (0, 0), (32, 32), (0, 0), (1920, 1080)), None);
+        // Nonsense sizes from a broken cursor
+        assert_eq!(cursor_patch((10, 10), (0, 0), (0, 32), (0, 0), (1920, 1080)), None);
+        assert_eq!(cursor_patch((10, 10), (0, 0), (513, 32), (0, 0), (1920, 1080)), None);
+        assert_eq!(cursor_patch((10, 10), (0, 0), (512, 512), (0, 0), (1920, 1080)).map(|p| p.0), Some((10, 10, 512, 512)));
+    }
+
+    #[test]
+    fn drawing_the_cursor_never_changes_the_plain_capture_or_its_size() {
+        // Whether a cursor shows depends on the machine running the test; either
+        // way the plain image stays as it was and a cursor copy has its size.
+        let plain = image::RgbaImage::from_pixel(64, 48, image::Rgba([10, 20, 30, 255]));
+        let before = plain.clone();
+        if let Some(copy) = image_with_cursor(&plain, 0, 0) {
+            assert_eq!(copy.dimensions(), plain.dimensions());
+            assert!(copy.pixels().all(|pixel| pixel.0[3] == 255), "alpha is kept");
+        }
+        // Far away from every monitor: no cursor pixel lands on it
+        assert!(image_with_cursor(&plain, -100_000, -100_000).is_none());
+        assert_eq!(plain, before);
+    }
+
+    #[test]
+    fn a_showing_cursor_is_really_drawn_where_it_is() {
+        use windows::Win32::UI::WindowsAndMessaging::{CURSOR_SHOWING, CURSORINFO, GetCursorInfo};
+        let mut info = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+        if unsafe { GetCursorInfo(&mut info) }.is_err() || info.flags.0 & CURSOR_SHOWING.0 == 0 {
+            eprintln!("no visible cursor on this machine right now; drawing not checked");
+            return;
+        }
+        // Pretend the monitor starts 100 px up-left of the cursor, so its hotspot lands at 100,100.
+        let (x, y) = (info.ptScreenPos.x, info.ptScreenPos.y);
+        for background in [[0, 0, 0, 255], [255, 255, 255, 255], [40, 120, 200, 255]] {
+            let plain = image::RgbaImage::from_pixel(300, 300, image::Rgba(background));
+            let copy = image_with_cursor(&plain, x - 100, y - 100).expect("a showing cursor is drawn");
+            let changed: Vec<(u32, u32)> = copy
+                .enumerate_pixels()
+                .filter(|(_, _, pixel)| pixel.0 != background)
+                .map(|(px, py, _)| (px, py))
+                .collect();
+            assert!(!changed.is_empty(), "the cursor left pixels on {background:?}");
+            // Every drawn pixel is near the hotspot (within the 512 px cap, in practice far less)
+            assert!(changed.iter().all(|&(px, py)| px + 64 >= 100 && py + 64 >= 100 && px < 100 + 256 && py < 100 + 256),
+                "{:?}", changed.first());
+        }
+    }
 
     #[test]
     fn recording_border_skips_permission_on_older_windows() {

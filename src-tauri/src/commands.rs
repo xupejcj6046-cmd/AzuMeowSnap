@@ -98,6 +98,8 @@ pub struct CaptureContextDto {
     pub pixel_height: i64,
     pub window_rects: Vec<RectDto>,
     pub source_application: Option<String>,
+    /// 截圖含游標：有沒有畫上游標的那份（游標藏著或不在這個螢幕就沒有）
+    pub cursor_available: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -2057,6 +2059,7 @@ fn capture_context(session: &CaptureSession) -> CaptureContextDto {
         pixel_height: display.pixel_height,
         window_rects: display.window_rects.iter().map(RectDto::from).collect(),
         source_application: session.source_application.clone(),
+        cursor_available: display.cursor_png_data.is_some(),
     }
 }
 
@@ -2412,6 +2415,7 @@ fn finish_frozen_capture(
         pixel_height: display.pixel_height,
         window_rects: display.window_rects.iter().map(RectDto::from).collect(),
         source_application: name.clone(),
+        cursor_available: display.cursor_png_data.is_some(),
     };
 
     let overlay_frame = display.screen_frame;
@@ -2419,7 +2423,7 @@ fn finish_frozen_capture(
     log::info!("start_capture: publishing frozen image capture_id={capture_id}");
     let capture_token = {
         let store = app.state::<crate::protocol::ProtocolStore>();
-        crate::protocol::set_frozen_png(&store, capture_id, display.png_data.clone())
+        crate::protocol::set_frozen_pngs(&store, capture_id, display.png_data.clone(), display.cursor_png_data.clone())
     };
     log::info!("start_capture: frozen image published capture_id={capture_id}");
 
@@ -2884,6 +2888,13 @@ pub fn confirm_capture(
         Some(value) if value == "true" => true,
         Some(_) => return Err("The capture upload action is invalid.".into()),
     };
+    // 截圖含游標：這一張畫面上有沒有游標，可再編輯的原圖跟著一樣
+    let with_cursor = match request.headers().get("x-azu-cursor") {
+        None => false,
+        Some(value) if value == "false" => false,
+        Some(value) if value == "true" => true,
+        Some(_) => return Err("The capture cursor choice is invalid.".into()),
+    };
     let annotation_token = request
         .headers()
         .get("x-kiri-annotation-token")
@@ -2950,7 +2961,7 @@ pub fn confirm_capture(
             return Err("The annotation document does not match the captured image.".to_string());
         }
         let source =
-            crop_annotation_source(&display, staged.selection, staged.document.source_pixels)?;
+            crop_annotation_source(&display, staged.selection, staged.document.source_pixels, with_cursor)?;
         Some((source, staged.document.clone()))
     } else {
         None
@@ -3325,14 +3336,21 @@ fn crop_annotation_source(
     display: &crate::capture::CapturedDisplay,
     selection: Rect,
     expected: AnnotationPixelSize,
+    with_cursor: bool,
 ) -> Result<Vec<u8>, String> {
+    // The editable original keeps the cursor baked in, so reopening it never
+    // adds a second one.
+    let frozen = match (&display.cursor_png_data, with_cursor) {
+        (Some(cursor), true) => cursor,
+        _ => &display.png_data,
+    };
     validate_capture_png(
-        display.png_data.as_ref(),
+        frozen.as_ref(),
         display.pixel_width,
         display.pixel_height,
     )?;
     let image =
-        image::load_from_memory_with_format(display.png_data.as_ref(), image::ImageFormat::Png)
+        image::load_from_memory_with_format(frozen.as_ref(), image::ImageFormat::Png)
             .map_err(|_| "The frozen capture image is invalid.".to_string())?;
     let width = expected.width;
     let height = expected.height;
@@ -6978,7 +6996,7 @@ mod command_security_tests {
             capture_id: uuid::Uuid::new_v4(),
             initial_mode: crate::state::CaptureMode::Screenshot,
             display: crate::capture::CapturedDisplay {
-                png_data: png.into_inner().into(), pixel_width: 8, pixel_height: 6,
+                png_data: png.into_inner().into(), cursor_png_data: None, pixel_width: 8, pixel_height: 6,
                 screen_frame: Rect::new(0.0, 0.0, 4.0, 3.0), window_rects: Vec::new(),
                 display_id: 1, display_identity: None, backing_scale: 2.0,
             },
@@ -7014,7 +7032,7 @@ mod command_security_tests {
         let save = |library: &mut AssetLibrary, session: &crate::state::CaptureSession| {
             assert!(capture.try_lock().is_ok(), "native/library work must not retain the capture mutex");
             let staged = session.annotation.as_ref().unwrap();
-            let source = crop_annotation_source(&session.display, staged.selection, staged.document.source_pixels).unwrap();
+            let source = crop_annotation_source(&session.display, staged.selection, staged.document.source_pixels, false).unwrap();
             library.import_data_with_annotation_project(&source, CaptureKind::Image, "png", 4, 3,
                 None, session.source_application.clone(), None, &source, &serde_json::to_value(&staged.document).unwrap())
                 .map_err(|error| super::CaptureConfirmationFailure { message: error.to_string(), copied: false })
@@ -7143,6 +7161,7 @@ mod command_security_tests {
             .unwrap();
         let display = crate::capture::CapturedDisplay {
             png_data: png.into_inner().into(),
+            cursor_png_data: None,
             pixel_width: 8,
             pixel_height: 6,
             screen_frame: Rect::new(0.0, 0.0, 4.0, 3.0),
@@ -7157,7 +7176,7 @@ mod command_security_tests {
         )
         .unwrap();
         validate_staged_capture_annotation(&display, selection, &document).unwrap();
-        let source = crop_annotation_source(&display, selection, document.source_pixels).unwrap();
+        let source = crop_annotation_source(&display, selection, document.source_pixels, false).unwrap();
         let cropped =
             image::load_from_memory_with_format(&source, image::ImageFormat::Png).unwrap();
         assert_eq!((cropped.width(), cropped.height()), (4, 3));
@@ -7390,6 +7409,18 @@ pub fn set_recording_options(app: AppHandle, options: RecordingOptions) -> Resul
         .map_err(|_| "The recording preferences could not be saved.".to_string())?;
     *saved = normalized;
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_screenshot_cursor(app: AppHandle) -> bool {
+    crate::state::load_screenshot_cursor(&app)
+}
+
+#[tauri::command]
+pub fn set_screenshot_cursor(app: AppHandle, on: bool) -> Result<bool, String> {
+    crate::state::save_screenshot_cursor(&app, on)
+        .map_err(|_| "The screenshot cursor preference could not be saved.".to_string())?;
+    Ok(on)
 }
 
 #[tauri::command]

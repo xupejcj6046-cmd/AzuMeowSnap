@@ -1024,5 +1024,12 @@
   "Countdown Capture": "นับถอยหลังแล้วจับภาพ",
   "Capture After %@ Seconds": "จับภาพใน %@ วินาที",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "ใช้จับสิ่งที่หายไปเมื่อคลิก เช่น เมนูคลิกขวา หรือคำอธิบายที่ขึ้นเฉพาะตอนชี้เมาส์",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "กดแล้วไปเปิดเมนูไว้ พอนับถอยหลังจบ หน้าจอจะหยุดนิ่ง แล้วลากเลือกส่วนที่ต้องการ"
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "กดแล้วไปเปิดเมนูไว้ พอนับถอยหลังจบ หน้าจอจะหยุดนิ่ง แล้วลากเลือกส่วนที่ต้องการ",
+  "Cursor": "เคอร์เซอร์",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "จับเคอร์เซอร์เมาส์ไปด้วย (C) เฉพาะภาพนี้: Shift+C",
+  "Include the mouse cursor in screenshots": "ใส่เคอร์เซอร์เมาส์ในภาพหน้าจอ",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "เมื่อเปิด ภาพหน้าจอจะมีเคอร์เซอร์เมาส์ตามตำแหน่งขณะนั้น เหมาะสำหรับทำบทสอน ขณะเลือกพื้นที่กด C เพื่อสลับได้ ส่วน Shift+C จะมีผลกับภาพนั้นภาพเดียว",
+  "While choosing an area, press C to turn it on or off.": "ขณะเลือกพื้นที่ กด C เพื่อสลับ",
+  "Couldn't load this setting.": "โหลดการตั้งค่านี้ไม่ได้",
+  "Couldn't save this setting.": "บันทึกการตั้งค่านี้ไม่ได้"
 }

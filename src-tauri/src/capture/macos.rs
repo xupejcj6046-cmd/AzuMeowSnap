@@ -678,6 +678,7 @@ pub fn capture_active_display() -> Result<CapturedDisplay> {
     let (png_data, pixel_width, pixel_height) = cgimage_to_png(&image)?;
     Ok(CapturedDisplay {
         png_data: png_data.into(),
+        cursor_png_data: None,
         pixel_width,
         pixel_height,
         screen_frame: screen.frame,

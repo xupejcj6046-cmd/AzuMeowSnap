@@ -1240,6 +1240,27 @@ pub fn save_recording_options(
     save_preference_at(&recording_options_path(app), &options.preferences())
 }
 
+/// 截圖含游標：存一個 true／false，預設關（規格 12/25 第 1 題）
+pub fn screenshot_cursor_path(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("azu-screenshot-cursor.json")
+}
+
+/// Missing, unreadable or anything but `true` means off.
+pub fn load_screenshot_cursor(app: &AppHandle) -> bool {
+    parse_screenshot_cursor(std::fs::read(screenshot_cursor_path(app)).ok().as_deref())
+}
+
+pub(crate) fn parse_screenshot_cursor(data: Option<&[u8]>) -> bool {
+    data.and_then(|data| serde_json::from_slice::<bool>(data).ok()).unwrap_or(false)
+}
+
+pub fn save_screenshot_cursor(app: &AppHandle, on: bool) -> std::io::Result<()> {
+    save_preference_at(&screenshot_cursor_path(app), &on)
+}
+
 /// Access the GIF quality preference storage.
 pub fn gif_quality_path(app: &AppHandle) -> PathBuf {
     app.path()
@@ -1336,6 +1357,20 @@ pub(crate) fn save_preference_at(
         let _ = directory.sync_all();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod screenshot_cursor_tests {
+    #[test]
+    fn only_a_saved_true_turns_the_cursor_on() {
+        use super::parse_screenshot_cursor as parse;
+        assert!(parse(Some(b"true")));
+        assert!(!parse(Some(b"false")));
+        assert!(!parse(None), "no file yet: off");
+        for broken in [&b""[..], b"1", b"\"true\"", b"null", b"{}", b"\xff"] {
+            assert!(!parse(Some(broken)), "{broken:?}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1578,6 +1613,7 @@ mod tests {
                 initial_mode: super::CaptureMode::Screenshot,
                 display: CapturedDisplay {
                     png_data: vec![1].into(),
+                    cursor_png_data: None,
                     pixel_width: 1,
                     pixel_height: 1,
                     screen_frame: Rect::new(0.0, 0.0, 1.0, 1.0),

@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Captura con cuenta atrás",
   "Capture After %@ Seconds": "Capturar en %@ segundos",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Para lo que desaparece al hacer clic, como los menús del botón derecho o los avisos que solo salen al pasar el ratón.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Pulsa aquí y abre el menú. Al terminar la cuenta atrás, la pantalla se congela y eliges la zona que quieras."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Pulsa aquí y abre el menú. Al terminar la cuenta atrás, la pantalla se congela y eliges la zona que quieras.",
+  "Cursor": "Cursor",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Incluir también el cursor del ratón (C). Solo esta: Shift+C",
+  "Include the mouse cursor in screenshots": "Incluir el cursor del ratón en las capturas",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Si está activado, la captura incluye el cursor del ratón tal como estaba, útil para tutoriales. Al elegir una zona, pulsa C para cambiarlo; Shift+C solo afecta a esa captura.",
+  "While choosing an area, press C to turn it on or off.": "Al elegir una zona, pulsa C para cambiarlo.",
+  "Couldn't load this setting.": "No se pudo cargar este ajuste.",
+  "Couldn't save this setting.": "No se pudo guardar este ajuste."
 }

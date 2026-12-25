@@ -181,6 +181,7 @@ fn capture_x11_display() -> Result<CapturedDisplay> {
         .collect();
     Ok(CapturedDisplay {
         png_data: png.into(),
+        cursor_png_data: None,
         pixel_width: i64::from(width),
         pixel_height: i64::from(height),
         screen_frame: frame,
@@ -266,6 +267,7 @@ fn capture_active_display_inner() -> Result<CapturedDisplay> {
 
     Ok(CapturedDisplay {
         png_data: Arc::<[u8]>::from(png_bytes.into_boxed_slice()),
+        cursor_png_data: None,
         pixel_width,
         pixel_height,
         screen_frame,

@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Capture avec compte à rebours",
   "Capture After %@ Seconds": "Capturer dans %@ secondes",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Pour ce qui disparaît au clic, comme les menus du clic droit ou les infobulles qui n’apparaissent qu’au survol.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Cliquez ici, puis ouvrez le menu. À la fin du compte à rebours, l’écran se fige et vous encadrez la zone voulue."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Cliquez ici, puis ouvrez le menu. À la fin du compte à rebours, l’écran se fige et vous encadrez la zone voulue.",
+  "Cursor": "Curseur",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Inclure aussi le curseur de la souris (C). Pour cette capture seulement : Shift+C",
+  "Include the mouse cursor in screenshots": "Inclure le curseur de la souris dans les captures",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Une fois activé, la capture inclut le curseur de la souris tel qu’il était, pratique pour les tutoriels. Pendant la sélection d’une zone, C l’active ou le désactive ; Shift+C ne change que cette capture.",
+  "While choosing an area, press C to turn it on or off.": "Pendant la sélection d’une zone, appuyez sur C pour basculer.",
+  "Couldn't load this setting.": "Impossible de charger ce réglage.",
+  "Couldn't save this setting.": "Impossible d’enregistrer ce réglage."
 }

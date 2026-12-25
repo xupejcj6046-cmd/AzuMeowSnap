@@ -17,6 +17,7 @@ function settingsHarness(api, hasUpdate = false) {
       "./DockVisibilityRow": { DockVisibilityRow: "dock-row" },
       "./GifQualityRow": { GifQualityRow: "gif-quality-row" },
       "./StartupSettingsRow": { StartupSettingsRow: "startup-row" },
+      "./ScreenshotCursorRow": { ScreenshotCursorRow: "screenshot-cursor-row" },
       "./AzuUploadSettings": { AzuUploadSettings: "azu-upload-settings" },
       "./AzuPrintScreenSetup": { AzuPrintScreenSetup: "azu-print-screen-setup" },
       "./AzuSettingsTransfer": { AzuSettingsTransfer: "azu-settings-transfer" },

@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Vastleggen na aftellen",
   "Capture After %@ Seconds": "Vastleggen over %@ seconden",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Voor dingen die verdwijnen als je klikt, zoals rechtermuisknopmenu’s of tips die alleen verschijnen als je ergens naar wijst.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Klik hierop en open dan het menu. Na het aftellen staat het scherm stil en sleep je over wat je wilt."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Klik hierop en open dan het menu. Na het aftellen staat het scherm stil en sleep je over wat je wilt.",
+  "Cursor": "Cursor",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Ook de muisaanwijzer vastleggen (C). Alleen deze: Shift+C",
+  "Include the mouse cursor in screenshots": "Muisaanwijzer opnemen in screenshots",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Als dit aan staat, bevat de screenshot de muisaanwijzer zoals hij stond, handig voor handleidingen. Druk tijdens het kiezen van een gebied op C om te wisselen; Shift+C geldt alleen voor die ene screenshot.",
+  "While choosing an area, press C to turn it on or off.": "Druk tijdens het kiezen van een gebied op C om te wisselen.",
+  "Couldn't load this setting.": "Deze instelling kon niet worden geladen.",
+  "Couldn't save this setting.": "Deze instelling kon niet worden opgeslagen."
 }

@@ -125,6 +125,9 @@ pub struct CapturedDisplay {
     /// Shared with the custom protocol and OCR preparation so the full frozen
     /// image has one backing allocation for the lifetime of a capture.
     pub png_data: Arc<[u8]>,
+    /// The same frozen image with the cursor drawn on it (Windows only; `None`
+    /// when the cursor was hidden or off this display). 截圖含游標 picks it.
+    pub cursor_png_data: Option<Arc<[u8]>>,
     /// Pixel dimensions of the captured image.
     pub pixel_width: i64,
     pub pixel_height: i64,

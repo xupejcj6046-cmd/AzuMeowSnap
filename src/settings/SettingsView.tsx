@@ -17,6 +17,7 @@ import { ShortcutsSettings } from "./ShortcutsSettings";
 import { DockVisibilityRow } from "./DockVisibilityRow";
 import { GifQualityRow } from "./GifQualityRow";
 import { StartupSettingsRow } from "./StartupSettingsRow";
+import { ScreenshotCursorRow } from "./ScreenshotCursorRow";
 import { AzuUploadSettings } from "./AzuUploadSettings";
 import { AzuPrintScreenSetup } from "./AzuPrintScreenSetup";
 import { AzuSettingsTransfer } from "./AzuSettingsTransfer";
@@ -541,6 +542,7 @@ function GeneralSettingsSection() {
       </div>
       <DockVisibilityRow />
       <StartupSettingsRow />
+      <ScreenshotCursorRow />
       <GifQualityRow />
       <div className="kiri-settings-card kiri-storage-row">
         <div className="kiri-storage-copy">

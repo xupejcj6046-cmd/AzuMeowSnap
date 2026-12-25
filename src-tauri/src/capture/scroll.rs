@@ -166,6 +166,7 @@ mod tests {
     fn display() -> CapturedDisplay {
         CapturedDisplay {
             png_data: Arc::from([]),
+            cursor_png_data: None,
             pixel_width: 3000,
             pixel_height: 2000,
             screen_frame: Rect::new(-1500.0, 0.0, 1500.0, 1000.0),

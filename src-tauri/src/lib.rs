@@ -373,6 +373,8 @@ pub fn run() {
             commands::convert_to_gif,
             commands::cancel_gif_conversion,
             commands::get_gif_conversion_states,
+            commands::get_screenshot_cursor,
+            commands::set_screenshot_cursor,
             commands::get_gif_quality,
             commands::set_gif_quality,
             commands::export_video_copy,

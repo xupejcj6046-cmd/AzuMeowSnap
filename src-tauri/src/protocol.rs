@@ -115,14 +115,27 @@ struct FrozenCapture {
     capture_id: uuid::Uuid,
     token: String,
     png: Arc<[u8]>,
+    /// 截圖含游標：同一張圖畫上游標，網址是 `frozen/<token>.cursor.png`
+    cursor_png: Option<Arc<[u8]>>,
 }
 
 pub fn set_frozen_png(store: &ProtocolStore, capture_id: uuid::Uuid, png: Arc<[u8]>) -> String {
+    set_frozen_pngs(store, capture_id, png, None)
+}
+
+/// Like `set_frozen_png`, with the cursor copy served beside it.
+pub fn set_frozen_pngs(
+    store: &ProtocolStore,
+    capture_id: uuid::Uuid,
+    png: Arc<[u8]>,
+    cursor_png: Option<Arc<[u8]>>,
+) -> String {
     let token = uuid::Uuid::new_v4().simple().to_string();
     *store.frozen_capture.lock().unwrap() = Some(FrozenCapture {
         capture_id,
         token: token.clone(),
         png,
+        cursor_png,
     });
     token
 }
@@ -414,15 +427,25 @@ fn asset_preview_bytes(
 }
 
 pub(crate) fn frozen_png_for_path(store: &ProtocolStore, path: &str) -> Option<Vec<u8>> {
-    let requested_token = path.strip_prefix("frozen/")?.strip_suffix(".png")?;
+    let requested = path.strip_prefix("frozen/")?.strip_suffix(".png")?;
+    let (requested_token, cursor) = match requested.strip_suffix(".cursor") {
+        Some(token) => (token, true),
+        None => (requested, false),
+    };
     if requested_token.len() != 32 || !requested_token.bytes().all(|byte| byte.is_ascii_hexdigit())
     {
         return None;
     }
     let capture = store.frozen_capture.lock().unwrap();
     let capture = capture.as_ref()?;
-    constant_time_eq(requested_token.as_bytes(), capture.token.as_bytes())
-        .then(|| capture.png.as_ref().to_vec())
+    if !constant_time_eq(requested_token.as_bytes(), capture.token.as_bytes()) {
+        return None;
+    }
+    if cursor {
+        capture.cursor_png.as_ref().map(|png| png.as_ref().to_vec())
+    } else {
+        Some(capture.png.as_ref().to_vec())
+    }
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
@@ -935,6 +958,15 @@ mod tests {
             Some(vec![1, 2, 3])
         );
         assert!(frozen_png_for_path(&store, "frozen.png").is_none());
+        assert!(
+            frozen_png_for_path(&store, &format!("frozen/{token}.cursor.png")).is_none(),
+            "no cursor copy was published"
+        );
+        let with_cursor = set_frozen_pngs(&store, capture_id, vec![4].into(), Some(vec![5].into()));
+        assert_eq!(frozen_png_for_path(&store, &format!("frozen/{with_cursor}.png")), Some(vec![4]));
+        assert_eq!(frozen_png_for_path(&store, &format!("frozen/{with_cursor}.cursor.png")), Some(vec![5]));
+        assert!(frozen_png_for_path(&store, &format!("frozen/{token}.cursor.png")).is_none(), "old token revoked");
+        let token = set_frozen_png(&store, capture_id, vec![1, 2, 3].into());
         assert!(
             frozen_png_for_path(&store, "frozen/00000000000000000000000000000000.png").is_none()
         );

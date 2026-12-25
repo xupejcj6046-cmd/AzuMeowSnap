@@ -1024,5 +1024,12 @@
   "Countdown Capture": "Mit Countdown aufnehmen",
   "Capture After %@ Seconds": "Nach %@ Sekunden aufnehmen",
   "For things that vanish when you click, like right-click menus or tooltips that only appear when you point at something.": "Für alles, was beim Klicken verschwindet, z. B. Kontextmenüs oder Hinweise, die nur beim Darüberzeigen erscheinen.",
-  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Hier klicken, dann das Menü öffnen. Nach dem Countdown hält der Bildschirm an und Sie ziehen einen Rahmen um den gewünschten Bereich."
+  "Pick a countdown below, then open the menu. When it ends, the screen freezes and you drag over what you want.": "Hier klicken, dann das Menü öffnen. Nach dem Countdown hält der Bildschirm an und Sie ziehen einen Rahmen um den gewünschten Bereich.",
+  "Cursor": "Mauszeiger",
+  "Capture the mouse cursor too (C). Just this one: Shift+C": "Mauszeiger mit aufnehmen (C). Nur für diesen: Shift+C",
+  "Include the mouse cursor in screenshots": "Mauszeiger in Screenshots einbeziehen",
+  "When this is on, screenshots include the mouse cursor where it was, which helps for tutorials. You can also press C while choosing an area to turn it on or off; Shift+C changes only that one screenshot.": "Wenn aktiviert, enthält der Screenshot den Mauszeiger an seiner damaligen Stelle – praktisch für Anleitungen. Beim Auswählen eines Bereichs schaltet C das um; Shift+C gilt nur für diesen einen Screenshot.",
+  "While choosing an area, press C to turn it on or off.": "Beim Auswählen eines Bereichs mit C umschalten.",
+  "Couldn't load this setting.": "Diese Einstellung konnte nicht geladen werden.",
+  "Couldn't save this setting.": "Diese Einstellung konnte nicht gespeichert werden."
 }
