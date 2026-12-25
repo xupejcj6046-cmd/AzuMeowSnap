@@ -95,7 +95,7 @@ export function AzuUploadSettings() {
           <div className="kiri-dock-copy">
             <strong>{t("Only needed to share captures as a web link")}</strong>
             <span>{t("If you just copy and paste captures, you can skip this page.")}</span>
-            <span>{t("azu-cat is the AzuTools image site. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.")}</span>
+            <span>{t("azu-cat is the image host for the Azu apps. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.")}</span>
           </div>
           <div className="kiri-storage-actions">
             <button type="button" className="kiri-button kiri-button--secondary" disabled={busy}

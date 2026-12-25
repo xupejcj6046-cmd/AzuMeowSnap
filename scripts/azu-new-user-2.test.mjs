@@ -94,7 +94,7 @@ test("the Upload tab says it can be skipped and opens azu-cat's My Files page", 
   const tree = component.render();
   for (const line of ["Only needed to share captures as a web link",
     "If you just copy and paste captures, you can skip this page.",
-    "azu-cat is the AzuTools image site. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below."]) {
+    "azu-cat is the image host for the Azu apps. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below."]) {
     assert.ok(nodes(tree).includes(line), line);
     translated(line);
   }

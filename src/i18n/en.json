@@ -1004,7 +1004,7 @@
   "An upload key works like a password that lets AzuMeowSnap put pictures in your azu-cat account. It stays in Windows Credential Manager and is never put in the settings file.": "An upload key works like a password that lets AzuMeowSnap put pictures in your azu-cat account. It stays in Windows Credential Manager and is never put in the settings file.",
   "Only needed to share captures as a web link": "Only needed to share captures as a web link",
   "If you just copy and paste captures, you can skip this page.": "If you just copy and paste captures, you can skip this page.",
-  "azu-cat is the AzuTools image site. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.": "azu-cat is the AzuTools image site. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.",
+  "azu-cat is the image host for the Azu apps. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.": "azu-cat is the image host for the Azu apps. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.",
   "Open azu-cat My Files": "Open azu-cat My Files",
   "Couldn't open the azu-cat page. Open azu-cat.com/me in your browser.": "Couldn't open the azu-cat page. Open azu-cat.com/me in your browser.",
   "Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, Kiri restarts normally.": "Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, AzuMeowSnap restarts normally.",
