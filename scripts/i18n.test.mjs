@@ -366,3 +366,22 @@ test("confirmation localizes the batch count while preserving caller-owned raw t
   }
   library.unmount(); dialog.unmount();
 });
+
+// AzuMeowSnap: the Traditional Chinese interface uses Taiwanese wording, also
+// in features this build hides (OCR, recording). Left: the word that must not
+// come back; right: what Taiwan says instead.
+test("Traditional Chinese uses Taiwanese wording, not mainland terms", () => {
+  const banned = {
+    自定義: "自訂", 遠程: "遠端", 本地: "本機", 拖動: "拖曳", 退出: "結束", 運行: "執行",
+    兼容: "相容", 截屏: "截圖", 全屏: "全螢幕", 會話: "工作階段", 發送: "傳送", 縮略圖: "縮圖",
+    刷新: "重新整理", 界面: "介面", 登錄: "登入", 配置: "設定", 高亮: "標示", 裁剪: "裁切",
+    日誌: "紀錄檔", 幀: "格", 窗體: "視窗", 手柄: "控制點", 重命名: "重新命名", 標注: "標註", 單擊: "點一下",
+  };
+  const found = [];
+  for (const [key, value] of Object.entries(dictionaries["zh-Hant"])) {
+    for (const [word, taiwan] of Object.entries(banned)) {
+      if (value.includes(word)) found.push(`${key}: 「${word}」→「${taiwan}」`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
