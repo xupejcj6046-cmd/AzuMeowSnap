@@ -995,6 +995,8 @@ fn start(app: AppHandle, label: String, id: uuid::Uuid, selection: Rect) -> Resu
 struct Stitcher {
     document: ScrollDocument,
     connected: bool,
+    /// 最後一張畫面整個對不上已拼好的內容（不是只有幾列待確認）。
+    unmatched: bool,
     limited: bool,
     revision: u64,
     last_motion: Instant,
@@ -1010,6 +1012,7 @@ impl Stitcher {
         Ok(Self {
             document: ScrollDocument::new(width, height).map_err(|e| e.to_string())?,
             connected: false,
+            unmatched: false,
             limited: false,
             revision: 0,
             last_motion: Instant::now(),
@@ -1048,8 +1051,8 @@ impl Stitcher {
             self.last_motion = Instant::now();
         }
         let was_connected = self.connected;
-        self.connected = !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached)
-            && !self.document.has_unresolved_patches();
+        self.unmatched = matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached);
+        self.connected = !self.unmatched && !self.document.has_unresolved_patches();
         self.limited = update == ScrollUpdate::LimitReached;
         // Only accepted pixels move the detail crop. An unmatched incoming
         // view must never replace the last confirmed region in the preview.
@@ -1099,8 +1102,9 @@ impl Stitcher {
         ) || was_connected != self.connected
         {
             log::debug!(
-                "[scroll] update={update:?} connected={} size={}x{} origin={} viewport={}+{}",
+                "[scroll] update={update:?} connected={} patches={} size={}x{} origin={} viewport={}+{}",
                 self.connected,
+                self.document.has_unresolved_patches(),
                 status.width,
                 status.height,
                 status.content_origin,
@@ -1196,6 +1200,7 @@ impl AutoDriver {
             now: Instant::now(),
             has_frame: stitcher.document.frame_count() > 0,
             connected: stitcher.connected,
+            pending: !stitcher.unmatched && stitcher.document.has_unresolved_patches(),
             limited: stitcher.limited,
             since_motion: stitcher.last_motion.elapsed(),
             document_bottom: origin + i64::from(height),

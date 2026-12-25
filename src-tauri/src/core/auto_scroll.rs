@@ -47,6 +47,9 @@ pub struct Observation {
     pub now: Instant,
     pub has_frame: bool,
     pub connected: bool,
+    /// 畫面有對上已拼好的內容，只是有幾列跟先前看到的不一樣、等換個位置
+    /// 再看一次（網頁平滑捲動時抓到捲到一半的畫面）。這時 connected 是 false。
+    pub pending: bool,
     pub limited: bool,
     /// 距離畫面最後一次有變化多久。
     pub since_motion: Duration,
@@ -124,12 +127,21 @@ impl AutoScroll {
             self.sent = None;
             self.steps += 1;
             if !o.connected {
-                // 一次捲太多，畫面跟已拼好的內容沒有重疊：照原路捲回去，
-                // 之後改小步一點。
                 self.lost += 1;
                 if self.lost > MAX_LOST {
                     return Action::Pause(Pause::Lost);
                 }
+                if o.pending {
+                    // 往回捲會讓那幾列離開畫面、永遠確認不了（12/26 Edge 長網頁
+                    // 捲到一半就停）：小步往下換個位置再看；已經到底捲不動，
+                    // 就往上一小格。
+                    self.notches = (self.notches / 2).max(MIN_NOTCHES);
+                    let stuck = sent.notches > 0 && o.viewport_top == sent.top;
+                    let step = if stuck { -MIN_NOTCHES } else { self.notches };
+                    return self.send(o, step);
+                }
+                // 一次捲太多，畫面跟已拼好的內容沒有重疊：照原路捲回去，
+                // 之後改小步一點。
                 if sent.notches > 0 {
                     self.notches = (sent.notches / 2).max(MIN_NOTCHES);
                     return self.send(o, -sent.notches);
@@ -205,6 +217,7 @@ mod tests {
         per_notch: i64,
         bottom: i64,
         connected: bool,
+        pending: bool,
         last_motion: Duration,
     }
 
@@ -219,6 +232,7 @@ mod tests {
                 per_notch,
                 bottom: viewport,
                 connected: true,
+                pending: false,
                 last_motion: Duration::ZERO,
             }
         }
@@ -227,6 +241,7 @@ mod tests {
                 now: self.start + self.clock,
                 has_frame: true,
                 connected: self.connected,
+                pending: self.pending,
                 limited: false,
                 since_motion: self.clock - self.last_motion,
                 document_bottom: self.bottom,
@@ -371,6 +386,87 @@ mod tests {
         }
         assert_eq!(pauses, Some(Pause::Lost));
         assert_eq!(sent, MAX_LOST + 1, "the first step, then one try back for each loss");
+    }
+
+    #[test]
+    fn rows_awaiting_a_second_look_keep_scrolling_forward_in_small_steps() {
+        let mut page = Page::new(6000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(3));
+        page.wheel(3);
+        // 對上了，但剛拼進來的幾列跟這一格不一樣：往回捲只會讓它們離開畫面。
+        page.connected = false;
+        page.pending = true;
+        page.tick(STEP_TIMEOUT);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(1), "a small step forward");
+        page.wheel(1);
+        page.connected = true;
+        page.pending = false;
+        page.tick(STEP_TIMEOUT);
+        let Action::Scroll(next) = auto.next(page.observe()) else {
+            panic!("keeps scrolling once the rows are confirmed");
+        };
+        assert!(next > 0);
+        page.wheel(next);
+        page.tick(STEP_TIMEOUT);
+        // 又有一列待確認也不會累積到放棄：上一步確認後長出新內容就重新算。
+        page.connected = false;
+        page.pending = true;
+        for _ in 0..MAX_LOST {
+            let Action::Scroll(step) = auto.next(page.observe()) else {
+                panic!("does not give up within MAX_LOST looks");
+            };
+            assert!(step > 0);
+            page.wheel(step);
+            page.tick(STEP_TIMEOUT);
+        }
+    }
+
+    #[test]
+    fn rows_awaiting_a_look_at_the_very_bottom_step_back_up_one_notch() {
+        let mut page = Page::new(1300, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(3));
+        page.wheel(3);
+        page.tick(STEP_TIMEOUT);
+        let Action::Scroll(next) = auto.next(page.observe()) else {
+            panic!("expected another step");
+        };
+        page.wheel(next); // 已經到底，沒有動
+        page.connected = false;
+        page.pending = true;
+        page.tick(STEP_TIMEOUT);
+        assert_eq!(auto.next(page.observe()), Action::Scroll(-MIN_NOTCHES));
+    }
+
+    #[test]
+    fn rows_that_never_confirm_still_stop_auto_scroll() {
+        let mut page = Page::new(6000, 1000, 100);
+        let mut auto = AutoScroll::new();
+        warm(&mut page, &mut auto);
+        page.connected = false;
+        page.pending = true;
+        let mut pauses = None;
+        let mut sent = 0;
+        for _ in 0..(MAX_LOST + 5) {
+            match auto.next(page.observe()) {
+                Action::Scroll(n) => {
+                    assert!(n > 0, "never scrolls back while the view still matches");
+                    sent += 1;
+                    page.wheel(n);
+                }
+                Action::Pause(reason) => {
+                    pauses = Some(reason);
+                    break;
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+            page.tick(STEP_TIMEOUT);
+        }
+        assert_eq!(pauses, Some(Pause::Lost));
+        assert_eq!(sent, MAX_LOST + 1);
     }
 
     #[test]
