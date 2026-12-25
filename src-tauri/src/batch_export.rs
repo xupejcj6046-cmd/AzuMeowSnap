@@ -9,6 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::core::asset::CaptureKind;
+use crate::core::library::is_portable_asset_filename;
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -27,6 +29,26 @@ fn validate_destination_folder(folder: &Path) -> Result<(), String> {
         return Err("The selected destination is not a folder.".into());
     }
     Ok(())
+}
+
+/// The name a library file gets in the export folder. Index names only pass
+/// the looser load check, so one with `:` (on Windows, a hidden stream of
+/// another file), a trailing dot or space, or a device name is exported as
+/// `<id>.<extension>` instead. The library itself is left unchanged.
+fn export_filename(id: uuid::Uuid, kind: CaptureKind, filename: &str) -> String {
+    if is_portable_asset_filename(filename) {
+        return filename.to_string();
+    }
+    let extension = std::path::Path::new(filename)
+        .extension()
+        .and_then(|part| part.to_str())
+        .filter(|part| !part.is_empty() && part.len() <= 8 && part.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or(match kind {
+            CaptureKind::Image => "png",
+            CaptureKind::Gif => "gif",
+            CaptureKind::Video => "mp4",
+        });
+    format!("{}.{extension}", id.to_string().to_lowercase())
 }
 
 fn copy_without_overwrite(source: &mut File, folder: &Path, filename: &str) -> io::Result<()> {
@@ -88,7 +110,7 @@ pub async fn export_selected_assets(
                     failed.push(asset.filename.clone()); continue;
                 }
                 match library.readable_asset_url(asset).and_then(|path| File::open(path).map_err(Into::into)) {
-                    Ok(source) => files.push((asset.filename.clone(), source)),
+                    Ok(source) => files.push((export_filename(asset.id, asset.kind, &asset.filename), source)),
                     Err(_) => failed.push(asset.filename.clone()),
                 }
             }
@@ -136,6 +158,46 @@ mod tests {
         assert!(gap < Duration::from_secs(2), "the copy is dated like the capture, not today ({gap:?})");
         assert_eq!(std::fs::metadata(&source_path).unwrap().modified().unwrap(), before, "the original's date is untouched");
         assert_eq!(std::fs::read(output.join("capture.png")).unwrap(), b"image");
+    }
+
+    #[test]
+    fn unsafe_index_names_are_exported_under_the_asset_id() {
+        let id = uuid::Uuid::parse_str("0f8fad5b-d9cb-469f-a165-70867728950e").unwrap();
+        let by_id = |extension: &str| format!("0f8fad5b-d9cb-469f-a165-70867728950e.{extension}");
+        for (filename, kind, expected) in [
+            ("a.png:hidden", CaptureKind::Image, by_id("png")),
+            ("a:b.png", CaptureKind::Image, by_id("png")),
+            ("shot.png.", CaptureKind::Image, by_id("png")),
+            ("shot.png ", CaptureKind::Image, by_id("png")),
+            ("CON.png", CaptureKind::Image, by_id("png")),
+            ("com1.mp4", CaptureKind::Video, by_id("mp4")),
+            ("a|b.gif", CaptureKind::Gif, by_id("gif")),
+            ("a?b.mov", CaptureKind::Video, by_id("mov")),
+            ("tab\there.png", CaptureKind::Image, by_id("png")),
+            ("noextension", CaptureKind::Gif, by_id("gif")),
+        ] {
+            assert_eq!(export_filename(id, kind, filename), expected, "{filename:?}");
+        }
+        for filename in ["20240101-120000-abc.png", "我的截圖.png", "a.b.mp4", "CONSOLE.png"] {
+            assert_eq!(export_filename(id, CaptureKind::Image, filename), filename);
+        }
+    }
+
+    #[test]
+    fn a_stream_name_never_writes_into_an_existing_export_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("out");
+        std::fs::create_dir(&output).unwrap();
+        std::fs::write(output.join("a.png"), b"old").unwrap();
+        let source_path = folder.path().join("source");
+        std::fs::write(&source_path, b"new").unwrap();
+        let id = uuid::Uuid::new_v4();
+        let name = export_filename(id, CaptureKind::Image, "a.png:hidden");
+        copy_without_overwrite(&mut File::open(&source_path).unwrap(), &output, &name).unwrap();
+        assert_eq!(std::fs::read(output.join("a.png")).unwrap(), b"old");
+        assert_eq!(std::fs::read(output.join(format!("{id}.png"))).unwrap(), b"new");
+        let names: Vec<_> = std::fs::read_dir(&output).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(names.len(), 2, "{names:?}");
     }
 
     #[test]

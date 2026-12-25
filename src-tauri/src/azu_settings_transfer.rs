@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
 pub const FORMAT: &str = "AzuMeowSnap-settings";
 pub const VERSION: u64 = 1;
@@ -257,6 +258,52 @@ fn key_label(key: &str) -> String {
     shortcut_settings::parse(key).map(shortcut_settings::label).unwrap_or_else(|_| key.to_string())
 }
 
+fn action_label(action: ShortcutAction) -> &'static str {
+    if action == ShortcutAction::Capture { "截圖" } else { "開啟素材庫" }
+}
+
+/// True when the key would be taken away from typing in every program: no
+/// Ctrl, Alt or Win, and not one of the few keys that never type text.
+fn blocks_typing(shortcut: Shortcut) -> bool {
+    use Code::*;
+    if shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER) {
+        return false;
+    }
+    !matches!(
+        shortcut.key,
+        PrintScreen | Pause | F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20 | F21 | F22 | F23 | F24
+    )
+}
+
+/// A settings file may come from someone else, so import does not bind a
+/// shortcut that blocks typing: that action keeps the key it has now. Only
+/// import is limited. Keys picked on the settings page, a key the action
+/// already has, and restoring the pre-import backup are left alone.
+fn keep_typing_keys(slots: &impl ShortcutSlots, snapshot: &mut Snapshot) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (action, _) in SHORTCUTS {
+        let before = slots.current(action);
+        let slot = snapshot.shortcut_mut(action);
+        let Some(key) = slot.clone() else { continue };
+        if before.as_deref() == Some(key.as_str())
+            || !shortcut_settings::parse(&key).is_ok_and(blocks_typing)
+        {
+            continue;
+        }
+        let label = action_label(action);
+        problems.push(match &before {
+            Some(kept) => format!(
+                "{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字，「{label}」沒有換，還是用原本的 {}。",
+                key_label(&key),
+                key_label(kept)
+            ),
+            None => format!("{} 沒有搭配 Ctrl、Alt 或 Win，會擋到打字，「{label}」沒有套用。", key_label(&key)),
+        });
+        *slot = before;
+    }
+    problems
+}
+
 /// Assigns the imported shortcuts. A key another program holds does not cost
 /// the user their working shortcut: that action keeps the key it had before.
 fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<String> {
@@ -278,8 +325,8 @@ fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<S
         }
     }
     let mut problems = Vec::new();
-    for (action, name, key, before) in failed {
-        let label = if name == "capture" { "截圖" } else { "開啟素材庫" };
+    for (action, _, key, before) in failed {
+        let label = action_label(action);
         let kept = before.as_deref().filter(|before| slots.replace(action, Some(*before)).is_ok());
         problems.push(match (key, kept) {
             (Some(key), Some(kept)) => format!(
@@ -394,11 +441,12 @@ pub async fn azu_import_settings(window: WebviewWindow) -> Result<TransferStatus
     let Some(source) = source else {
         return status(&app, None);
     };
-    let snapshot = parse(&read_limited(&source)?)?;
+    let mut snapshot = parse(&read_limited(&source)?)?;
     // Back up first; without a backup nothing is changed.
     write_file(&config_dir(&app)?.join(BACKUP_FILE), &to_json(&current(&app))?)
         .map_err(|_| "匯入前備份目前的設定失敗，沒有匯入。".to_string())?;
-    let problems = apply(&app, &snapshot);
+    let mut problems = keep_typing_keys(&NativeShortcuts(&app), &mut snapshot);
+    problems.extend(apply(&app, &snapshot));
     let message = if problems.is_empty() {
         format!("已匯入設定，原本的設定已備份，可以按「還原匯入前的設定」改回來。\n{KEY_NOTICE}")
     } else {
@@ -510,6 +558,61 @@ mod tests {
         assert_eq!(slots.get(ShortcutAction::Capture), None);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("重新設定"), "{problems:?}");
+    }
+
+    #[test]
+    fn imported_shortcuts_that_block_typing_need_ctrl_alt_or_win() {
+        for key in [
+            "KeyE", "Digit1", "Space", "Enter", "Backspace", "Tab", "ArrowUp", "Numpad1", "Comma", "F1", "F5", "F12",
+            "Escape", "MediaPlayPause", "shift+KeyE", "shift+F5", "shift+Digit1",
+        ] {
+            assert!(blocks_typing(shortcut_settings::parse(key).unwrap()), "{key}");
+        }
+        for key in [
+            "PrintScreen", "Pause", "F13", "F18", "F24", "shift+PrintScreen", "control+KeyE", "alt+KeyE", "super+KeyE",
+            "control+shift+KeyA", "alt+F5", "super+Space",
+        ] {
+            assert!(!blocks_typing(shortcut_settings::parse(key).unwrap()), "{key}");
+        }
+    }
+
+    #[test]
+    fn an_imported_bare_letter_keeps_the_current_shortcut() {
+        let mut slots = FakeSlots::new(Some("control+shift+KeyA"), Some("control+shift+alt+KeyL"), &[]);
+        let mut snapshot = wanting(Some("KeyE"), Some("control+alt+KeyM"));
+        let mut problems = keep_typing_keys(&slots, &mut snapshot);
+        assert_eq!(snapshot.capture_shortcut.as_deref(), Some("control+shift+KeyA"));
+        assert_eq!(snapshot.library_shortcut.as_deref(), Some("control+alt+KeyM"));
+        problems.extend(apply_shortcuts(&mut slots, &snapshot));
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("control+shift+KeyA"));
+        assert_eq!(slots.get(ShortcutAction::Library), Some("control+alt+KeyM"), "the good one still applies");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].starts_with("E 沒有搭配 Ctrl、Alt 或 Win，會擋到打字"), "{problems:?}");
+        assert!(problems[0].contains("「截圖」沒有換，還是用原本的"), "{problems:?}");
+    }
+
+    #[test]
+    fn an_imported_shift_letter_with_nothing_before_stays_off() {
+        let mut slots = FakeSlots::new(Some("F9"), None, &[]);
+        let mut snapshot = wanting(Some("F9"), Some("shift+KeyL"));
+        let mut problems = keep_typing_keys(&slots, &mut snapshot);
+        problems.extend(apply_shortcuts(&mut slots, &snapshot));
+        assert_eq!(slots.get(ShortcutAction::Library), None);
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("F9"), "a key the action already has is not touched");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("Shift+L") && problems[0].contains("「開啟素材庫」沒有套用"), "{problems:?}");
+    }
+
+    #[test]
+    fn typing_keys_are_only_limited_on_import_not_when_reading_the_file() {
+        // The pre-import backup is read with the same parser; a bare key the
+        // user picked on the settings page must still restore from it.
+        let file = br#"{"format":"AzuMeowSnap-settings","version":1,"settings":{"shortcuts":{"capture":"KeyE"}}}"#;
+        assert_eq!(parse(file).unwrap().capture_shortcut.as_deref(), Some("KeyE"));
+        let mut slots = FakeSlots::new(Some("control+shift+KeyA"), None, &[]);
+        let problems = apply_shortcuts(&mut slots, &wanting(Some("KeyE"), None));
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("KeyE"));
     }
 
     #[test]

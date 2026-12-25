@@ -1808,19 +1808,30 @@ fn renamed_asset_filename(asset: &CaptureAsset, title: Option<&str>) -> Result<S
     let stem = if title.to_lowercase().ends_with(&suffix.to_lowercase()) {
         &title[..title.len() - suffix.len()]
     } else { title };
-    // Windows's device names and filename restrictions apply on all platforms
-    // to preserve libraries when they are moved to another supported OS.
-    let device = stem.split('.').next().unwrap_or_default().to_uppercase();
-    let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ["COM", "LPT"].iter().any(|prefix| device.strip_prefix(prefix)
-            .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")));
     let filename = format!("{stem}.{extension}");
-    if stem.is_empty() || stem.ends_with(['.', ' ']) || reserved
-        || stem.chars().any(|character| character.is_control() || "<>:\"/\\|?*".contains(character))
-        || !is_safe_library_filename(&filename) || filename.len() > 255 || filename.encode_utf16().count() > 255 {
+    if stem.is_empty() || stem.ends_with(['.', ' ']) || !is_portable_asset_filename(&filename) {
         return Err(AssetLibraryError::InvalidFilename);
     }
     Ok(filename)
+}
+
+/// The stricter name rule used for renames and for files written outside the
+/// library (export). Windows's device names and filename restrictions apply on
+/// all platforms, so a library or an export keeps working on another OS.
+///
+/// Loading the index deliberately keeps the looser `is_safe_library_filename`:
+/// one entry failing this rule would make the whole library refuse to open.
+pub(crate) fn is_portable_asset_filename(filename: &str) -> bool {
+    let Some((stem, extension)) = filename.rsplit_once('.') else { return false };
+    let device = filename.split('.').next().unwrap_or_default().to_uppercase();
+    let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| device.strip_prefix(prefix)
+            .is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")));
+    !stem.is_empty() && !extension.is_empty() && !reserved
+        && !filename.ends_with(['.', ' '])
+        && !filename.chars().any(|character| character.is_control() || "<>:\"/\\|?*".contains(character))
+        && is_safe_library_filename(filename)
+        && filename.len() <= 255 && filename.encode_utf16().count() <= 255
 }
 
 fn capture_filename(id: uuid::Uuid, created_at: f64, extension: &str) -> String {
@@ -3065,6 +3076,42 @@ mod tests {
         ));
         assert_eq!(std::fs::read(&destination).unwrap(), b"winner");
         assert_eq!(std::fs::read(&source).unwrap(), b"source");
+    }
+
+    #[test]
+    fn odd_but_contained_index_names_still_open_so_no_asset_disappears() {
+        let (_dir, root) = temp_root();
+        drop(AssetLibrary::open(root.clone()).unwrap());
+        let names = ["a.png:hidden", "shot.png.", "shot2.png ", "CON.png"];
+        let assets: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let mut asset = AssetLibrary::make_asset(CaptureKind::Image, "png", 1, 1, None, None, 1_700_000_000_000.0);
+                asset.filename = (*name).into();
+                asset
+            })
+            .collect();
+        std::fs::write(root.join("library.json"), serde_json::to_vec(&assets).unwrap()).unwrap();
+        let library = AssetLibrary::open_existing(root).unwrap();
+        for asset in &assets {
+            assert_eq!(library.asset_by_id(&asset.id).unwrap().filename, asset.filename);
+            assert!(!is_portable_asset_filename(&asset.filename), "{:?}", asset.filename);
+        }
+    }
+
+    #[test]
+    fn portable_names_follow_the_rename_rules() {
+        for name in ["20240101-120000-x.png", "我的截圖.png", "a.b.mp4", "CONSOLE.png", "COM10.png", "a b.gif"] {
+            assert!(is_portable_asset_filename(name), "{name:?}");
+        }
+        let long = format!("{}.png", "a".repeat(252));
+        for name in [
+            "", ".png", "a.", "noextension", "a.png.", "a.png ", "a:b.png", "a.png:x", "a<b.png", "a>b.png",
+            "a\"b.png", "a|b.png", "a?b.png", "a*b.png", "a/b.png", "a\\b.png", "a\nb.png", "a\u{7f}b.png",
+            "CON.png", "con.txt.png", "PRN.png", "AUX.png", "NUL.png", "COM1.png", "lpt9.png", "COM¹.png", &long,
+        ] {
+            assert!(!is_portable_asset_filename(name), "{name:?}");
+        }
     }
 
     #[test]
