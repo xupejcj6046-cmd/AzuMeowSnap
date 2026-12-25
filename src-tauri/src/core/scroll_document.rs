@@ -249,6 +249,20 @@ impl ScrollDocument {
             return Ok(ScrollUpdate::Unchanged);
         }
 
+        // A fixed title bar, tab strip or status bar can repaint in place
+        // while nothing scrolls, e.g. when focus returns after the selection
+        // overlay closes. It then no longer equals the last accepted frame, is
+        // not seen as stationary, and every later frame was Unmatched (12/25:
+        // a maximized window never stitched). Only edge bands changed and the
+        // detailed middle is byte-identical: adopt the frame as the reference.
+        if self.unresolved.is_empty() {
+            if let Some((top, bottom)) = self.repainted_edges(&frame) {
+                self.refresh_edge_rows(&frame, top, bottom);
+                self.last_frame = Some(frame);
+                return Ok(ScrollUpdate::Unchanged);
+            }
+        }
+
         let (candidates, frame_keys) = self.candidates(&frame);
         let mut verified = Vec::new();
         let mut evaluated = Vec::with_capacity(candidates.len());
@@ -495,6 +509,68 @@ impl ScrollDocument {
             self.last_unmatched = Some(frame);
         }
         Ok(ScrollUpdate::Unmatched)
+    }
+
+    /// Rows changed only in a top and/or bottom band of at most a third of
+    /// the frame each, with every row between them byte-identical and enough
+    /// detail there to rule out a scroll across blank space.
+    fn repainted_edges(&self, frame: &RgbaImage) -> Option<(u32, u32)> {
+        const MIDDLE_DETAIL_ROWS: usize = 16;
+        let previous = self.last_frame.as_ref()?;
+        let stride = self.width as usize * 4;
+        let equal: Vec<bool> = previous
+            .as_raw()
+            .chunks_exact(stride)
+            .zip(frame.as_raw().chunks_exact(stride))
+            .map(|(left, right)| left == right)
+            .collect();
+        let top = equal.iter().take_while(|&&same| !same).count();
+        let bottom = equal.iter().rev().take_while(|&&same| !same).count();
+        let limit = (self.frame_height / 3) as usize;
+        if top + bottom == 0 || top > limit || bottom > limit {
+            return None;
+        }
+        let middle = top..equal.len() - bottom;
+        if !equal[middle.clone()].iter().all(|&same| same) {
+            return None;
+        }
+        let detailed = frame
+            .as_raw()
+            .chunks_exact(stride)
+            .skip(middle.start)
+            .take(middle.len())
+            .filter(|row| row_has_detail(row, 24))
+            .count();
+        (detailed >= MIDDLE_DETAIL_ROWS).then_some((top as u32, bottom as u32))
+    }
+
+    /// Record a repainted edge as it now looks where the document still
+    /// holds unconfirmed pixels for it. Confirmed rows stay immutable, and
+    /// rows outside the body are a trimmed fixed edge: the document rows at
+    /// those screen positions hold the content behind it, never the edge.
+    fn refresh_edge_rows(&mut self, frame: &RgbaImage, top: u32, bottom: u32) {
+        let stride = self.width as usize * 4;
+        let body = self.body;
+        let rows = (0..top)
+            .chain(self.frame_height - bottom..self.frame_height)
+            .filter(|y| body.top <= *y && *y < body.bottom);
+        for y in rows {
+            let at = self.viewport_top + i64::from(y);
+            let Some(strip) = self
+                .strips
+                .iter_mut()
+                .find(|strip| strip.start <= at && at < strip.end())
+            else {
+                continue;
+            };
+            let local = (at - strip.start) as usize;
+            if strip.confirmed[local] {
+                continue;
+            }
+            let source = y as usize * stride;
+            strip.image.as_mut()[local * stride..(local + 1) * stride]
+                .copy_from_slice(&frame.as_raw()[source..source + stride]);
+        }
     }
 
     fn stationary_rows(&self, frame: &RgbaImage) -> Vec<bool> {
@@ -1415,6 +1491,89 @@ mod tests {
                 255,
             ])
         })
+    }
+
+    /// `page` seen through a 400 px viewport at `y`, with a fixed 10 px bar
+    /// on top and/or bottom painted in `shade`.
+    fn with_bars(page: &RgbaImage, y: u32, shade: u8, top: bool, bottom: bool) -> RgbaImage {
+        let mut view = frame(page, y, 400);
+        let rows = (0..10).filter(|_| top).chain((390..400).filter(|_| bottom));
+        for row in rows {
+            for x in 0..page.width() {
+                view.put_pixel(x, row, Rgba([shade, shade, shade, 255]));
+            }
+        }
+        view
+    }
+
+    #[test]
+    fn a_title_bar_that_repaints_before_scrolling_still_stitches() {
+        // 12/25：選框關掉、焦點回來，標題列變色。之後每一張都接不上。
+        let source = page(200, 2000);
+        let mut document = ScrollDocument::new(200, 400).unwrap();
+        assert_eq!(document.push(with_bars(&source, 0, 200, true, false)).unwrap(), ScrollUpdate::Started);
+        assert_eq!(
+            document.push(with_bars(&source, 0, 120, true, false)).unwrap(),
+            ScrollUpdate::Unchanged,
+            "a repainted bar is not a scroll and not a mismatch"
+        );
+        assert_eq!(
+            document.push(with_bars(&source, 0, 120, true, false)).unwrap(),
+            ScrollUpdate::Unchanged
+        );
+        for y in [180, 360, 540, 720] {
+            let update = document.push(with_bars(&source, y, 120, true, false)).unwrap();
+            assert!(
+                !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached),
+                "{y}: {update:?}"
+            );
+            assert!(!document.has_unresolved_patches(), "{y}");
+        }
+        assert_eq!(document.origin(), 10, "the fixed bar is trimmed");
+        assert_eq!(document.image().unwrap(), frame(&source, 10, 1110));
+    }
+
+    #[test]
+    fn a_status_bar_that_repaints_while_paused_keeps_the_capture_connected() {
+        let source = page(200, 2000);
+        let mut document = ScrollDocument::new(200, 400).unwrap();
+        document.push(with_bars(&source, 0, 90, true, true)).unwrap();
+        document.push(with_bars(&source, 200, 90, true, true)).unwrap();
+        // Paused at 200, both bars repaint (e.g. a clock or focus change).
+        assert_eq!(
+            document.push(with_bars(&source, 200, 160, true, true)).unwrap(),
+            ScrollUpdate::Unchanged
+        );
+        for y in [380, 560] {
+            let update = document.push(with_bars(&source, y, 160, true, true)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Unmatched), "{y}: {update:?}");
+        }
+        assert!(!document.has_unresolved_patches());
+        // Both fixed bars are trimmed: page rows 10 ..= 560 + 390.
+        assert_eq!((document.origin(), document.dimensions()), (10, (200, 940)));
+        assert!(document.image().unwrap() == frame(&source, 10, 940));
+    }
+
+    #[test]
+    fn a_scroll_across_blank_space_is_never_taken_for_a_repainted_edge() {
+        // Only the top band differs and the middle is identical, but the
+        // middle is plain white: that proves nothing about standing still.
+        let width = 200;
+        let blank = |label: u8| {
+            let mut view = RgbaImage::from_pixel(width, 400, Rgba([255, 255, 255, 255]));
+            for y in 0..40 {
+                for x in 0..width {
+                    let ink = (x / 7 + y / 5 + u32::from(label)) % 3 == 0;
+                    view.put_pixel(x, y, Rgba(if ink { [20, 20, 20, 255] } else { [255, 255, 255, 255] }));
+                }
+            }
+            view
+        };
+        let mut document = ScrollDocument::new(width, 400).unwrap();
+        document.push(blank(0)).unwrap();
+        let second = blank(1);
+        assert_eq!(document.repainted_edges(&second), None);
+        assert_ne!(document.push(second).unwrap(), ScrollUpdate::Unchanged);
     }
 
     fn frame(page: &RgbaImage, y: u32, height: u32) -> RgbaImage {
