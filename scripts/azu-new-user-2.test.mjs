@@ -65,6 +65,26 @@ test("the moved setup still runs the same two commands, once per press, and show
   component.unmount();
 });
 
+test("until Print Screen is AzuMeowSnap's, the card says which button to press and that it also starts at login", async () => {
+  const hint = "To make the Print Screen key open AzuMeowSnap, press Turn On Both. That button also makes AzuMeowSnap start with Windows.";
+  translated(hint);
+  assert.equal(zhHant[hint], "要讓 Print Screen 鍵叫出阿梓喵截，請按「兩個都開啟」。這顆按鈕會同時設定開機自動啟動。");
+  const status = { startupEnabled: false, printScreenCaptures: false, snippingValue: 1, backupSaved: false, message: null };
+  const component = mount("AzuPrintScreenSetup", "AzuPrintScreenSetup", {
+    azuRegistrationStatus: async () => status,
+    azuRegister: async () => ({ ...status, startupEnabled: true, printScreenCaptures: true, message: "已開啟" }),
+    azuResetRegistration: async () => status,
+  });
+  assert.ok(!nodes(component.render()).includes(hint), "nothing is said before the state is known");
+  await settleRequests();
+  assert.ok(nodes(component.render()).includes(hint), "shown while Print Screen is not AzuMeowSnap's");
+  assert.ok(nodes(component.render()).includes("Reset puts everything back the way it was before setup."));
+  button(component.render(), "Turn On Both").props.onClick();
+  await settleRequests();
+  assert.ok(!nodes(component.render()).includes(hint), "gone once it is on");
+  component.unmount();
+});
+
 test("the registry logic is untouched: only the words of its messages changed", () => {
   const rust = read("../src-tauri/src/azu_registration.rs");
   assert.ok(!rust.includes("一鍵登記"));
@@ -81,8 +101,10 @@ test("the registry logic is untouched: only the words of its messages changed", 
 test("the first guide step points to the new place", () => {
   const guide = read("../src/settings/AzuGuide.tsx");
   const first = guide.match(/GUIDE_STEPS = \[\s*"([^"]+)"/)?.[1] ?? "";
-  assert.match(first, /Settings → General → Advanced\.$/);
-  assert.ok(zhHant[first].endsWith("到「設定」→「一般」→「進階」開啟。"));
+  assert.match(first, /Settings → General → Advanced and press Turn On Both\. That button also makes AzuMeowSnap start with Windows\.$/);
+  // Real-machine test 12/25: it names the button and says it also turns on start at login.
+  assert.ok(zhHant[first].endsWith("到「設定」→「一般」→「進階」按「兩個都開啟」，這顆按鈕會同時設定開機自動啟動。"));
+  assert.ok(zhHans[first].includes("“两个都开启”") && zhHans[first].includes("开机自动启动"));
   assert.ok(!guide.includes("Set Up Now"));
 });
 

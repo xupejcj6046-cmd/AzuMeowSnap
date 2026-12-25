@@ -2,6 +2,9 @@
 // both back. It changes Windows settings, so it lives under General → Advanced
 // (new-user test 12/25: on the Upload tab nobody understood what it was for).
 // What the two buttons do is unchanged: azu_register / azu_reset_registration.
+// Real-machine test 12/25: with it off, Print Screen did nothing in AzuMeowSnap
+// and nobody knew why, so until it is on the card says which button to press
+// and that the same press also turns on start at login.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AzuRegistrationStatusDto } from "../lib/ipc";
 import { t } from "../i18n";
@@ -74,6 +77,8 @@ export function AzuPrintScreenSetup() {
               ? `${t("Start at login")}: ${t(registration.startupEnabled ? "Turned On" : "Turned Off")}　`
                 + `Print Screen: ${t(registration.printScreenCaptures ? "AzuMeowSnap" : "Not used")}`
               : "…"}</strong>
+            {registration && !registration.printScreenCaptures
+              && <span>{t("To make the Print Screen key open AzuMeowSnap, press Turn On Both. That button also makes AzuMeowSnap start with Windows.")}</span>}
             <span>{t("Reset puts everything back the way it was before setup.")}</span>
           </div>
           <div className="kiri-storage-actions">
