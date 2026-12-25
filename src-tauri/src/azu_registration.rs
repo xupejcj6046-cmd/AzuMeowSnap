@@ -108,7 +108,7 @@ fn status(app: &AppHandle, message: Option<String>) -> Result<RegistrationStatus
 
 fn settings_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != "library" {
-        return Err("一鍵登記只能在設定頁操作。".into());
+        return Err("「開機啟動並使用 Print Screen 鍵」只能在設定頁操作。".into());
     }
     Ok(())
 }
@@ -186,7 +186,7 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
                 snipping::write(snipping_before)?;
             }
             problems.push(
-                "Print Screen 鍵被別的程式佔用（例如 ShareX），沒有交給阿梓喵截。請先在那個程式取消 Print Screen，再按一次「一鍵登記」。"
+                "Print Screen 鍵被別的程式佔用（例如 ShareX），沒有交給阿梓喵截。請先在那個程式取消 Print Screen，再按一次「兩個都開啟」。"
                     .to_string(),
             );
         }
@@ -201,7 +201,7 @@ pub fn register(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
         }
     }
     let message = if problems.is_empty() {
-        "已登記：開機啟動、Print Screen 鍵交給阿梓喵截。".to_string()
+        "已開啟：開機會自動啟動，Print Screen 鍵也交給阿梓喵截了。".to_string()
     } else {
         problems.join("\n")
     };
@@ -221,7 +221,7 @@ pub fn reset(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
         }
         return status(
             app,
-            Some("沒有登記前的備份：已取消開機啟動和 Print Screen，Windows 的設定沒有動。".into()),
+            Some("找不到開啟前的備份：已取消開機啟動和 Print Screen，Windows 的設定沒有動。".into()),
         );
     };
     let mut problems = Vec::new();
@@ -243,7 +243,7 @@ pub fn reset(app: &AppHandle) -> Result<RegistrationStatusDto, String> {
     }
     if problems.is_empty() {
         remove_backup(app)?;
-        status(app, Some("已還原成登記前的狀態。".into()))
+        status(app, Some("已改回開啟前的樣子。".into()))
     } else {
         // Keep the backup so the user can try again.
         status(app, Some(problems.join("\n")))

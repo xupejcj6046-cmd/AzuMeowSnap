@@ -1,9 +1,9 @@
-// AzuMeowSnap: azu-cat upload settings and one-click registration / reset.
+// AzuMeowSnap: azu-cat upload settings. Start at login + Print Screen moved to
+// General → Advanced (AzuPrintScreenSetup): it is not about uploading.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type AzuCopyKind,
-  type AzuRegistrationStatusDto,
   type AzuUploadSettingsDto,
 } from "../lib/ipc";
 import { t } from "../i18n";
@@ -26,7 +26,6 @@ function message(error: unknown): string {
 
 export function AzuUploadSettings() {
   const [upload, setUpload] = useState<AzuUploadSettingsDto | null>(null);
-  const [registration, setRegistration] = useState<AzuRegistrationStatusDto | null>(null);
   const [keyInput, setKeyInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -35,13 +34,9 @@ export function AzuUploadSettings() {
 
   const load = useCallback(async () => {
     try {
-      const [nextUpload, nextRegistration] = await Promise.all([
-        api.azuGetUploadSettings(),
-        api.azuRegistrationStatus(),
-      ]);
+      const nextUpload = await api.azuGetUploadSettings();
       if (!mounted.current) return;
       setUpload(nextUpload);
-      setRegistration(nextRegistration);
     } catch (e) {
       if (mounted.current) setError(message(e));
     }
@@ -85,25 +80,28 @@ export function AzuUploadSettings() {
   const setOptions = (hold: string, copy: AzuCopyKind) => run(async () => {
     setUpload(await api.azuSetUploadOptions(hold, copy));
   });
-  const register = () => run(async () => {
-    const next = await api.azuRegister();
-    setRegistration(next);
-    setNotice(next.message);
-  });
-  const reset = () => run(async () => {
-    const next = await api.azuResetRegistration();
-    setRegistration(next);
-    setNotice(next.message);
-  });
+  // Opens a fixed azu-cat page in the browser; nothing is sent to the site.
+  const openKeyPage = () => run(() => api.azuOpenUploadKeyPage());
 
   return (
     <section className="kiri-settings-section kiri-settings-section--upload" aria-labelledby="upload-settings-title">
       <div className="kiri-settings-section__heading">
         <div>
-          <h2 id="upload-settings-title">{t("Upload to azu-cat")}</h2>
+          <h2 id="upload-settings-title">{t("Upload to azu-cat")}<AzuInfoTip text="An upload key works like a password that lets AzuMeowSnap put pictures in your azu-cat account. It stays in Windows Credential Manager and is never put in the settings file." /></h2>
         </div>
       </div>
       <div className="kiri-settings-group">
+        <div className="kiri-settings-card kiri-dock-row">
+          <div className="kiri-dock-copy">
+            <strong>{t("Only needed to share captures as a web link")}</strong>
+            <span>{t("If you just copy and paste captures, you can skip this page.")}</span>
+            <span>{t("azu-cat is the AzuTools image site. Sign in there, open My Files, make an upload key (it starts with azk_) and paste it below.")}</span>
+          </div>
+          <div className="kiri-storage-actions">
+            <button type="button" className="kiri-button kiri-button--secondary" disabled={busy}
+              onClick={() => void openKeyPage()}>{t("Open azu-cat My Files")}</button>
+          </div>
+        </div>
         <div className="kiri-settings-card kiri-dock-row">
           <div className="kiri-dock-copy">
             <strong>{t("Upload key")}</strong>
@@ -156,30 +154,6 @@ export function AzuUploadSettings() {
               <option key={kind} value={kind}>{t(COPY_LABELS[kind])}</option>
             ))}
           </select>
-        </div>
-      </div>
-
-      <div className="kiri-settings-section__heading">
-        <div>
-          <h2>{t("One-click setup")}<AzuInfoTip text="With Set Up Now, AzuMeowSnap starts with Windows and the Print Screen key opens AzuMeowSnap instead of the Windows snipping tool. Restore Previous Setup puts both back." /></h2>
-        </div>
-      </div>
-      <div className="kiri-settings-group">
-        <div className="kiri-settings-card kiri-dock-row">
-          <div className="kiri-dock-copy">
-            <strong>{t("Start at login and use Print Screen")}</strong>
-            <span>{registration
-              ? `${t("Start at login")}: ${t(registration.startupEnabled ? "Turned On" : "Turned Off")}　`
-                + `Print Screen: ${t(registration.printScreenCaptures ? "AzuMeowSnap" : "Not used")}`
-              : "…"}</span>
-            <span>{t("Reset puts everything back the way it was before setup.")}</span>
-          </div>
-          <div className="kiri-storage-actions">
-            <button type="button" className="kiri-button kiri-button--primary" disabled={busy || !registration}
-              onClick={() => void register()}>{t("Set Up Now")}</button>
-            <button type="button" className="kiri-button kiri-button--secondary"
-              disabled={busy || !registration} onClick={() => void reset()}>{t("Restore Previous Setup")}</button>
-          </div>
         </div>
       </div>
       {notice && <div className="kiri-settings-alert" role="status" style={{ whiteSpace: "pre-line" }}>{notice}</div>}

@@ -38,7 +38,7 @@ pub fn open_release_page() -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn open_external_url(url: &str) -> Result<(), String> {
+pub(crate) fn open_external_url(url: &str) -> Result<(), String> {
     let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
     let url = objc2_foundation::NSURL::URLWithString(&objc2_foundation::NSString::from_str(url))
         .ok_or_else(|| "the release URL is invalid".to_string())?;
@@ -50,7 +50,7 @@ fn open_external_url(url: &str) -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn open_external_url(url: &str) -> Result<(), String> {
+pub(crate) fn open_external_url(url: &str) -> Result<(), String> {
     std::process::Command::new("explorer")
         .arg(url)
         .spawn()
@@ -59,7 +59,7 @@ fn open_external_url(url: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-fn open_external_url(url: &str) -> Result<(), String> {
+pub(crate) fn open_external_url(url: &str) -> Result<(), String> {
     std::process::Command::new("xdg-open")
         .arg(url)
         .spawn()

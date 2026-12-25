@@ -18,6 +18,7 @@ import { DockVisibilityRow } from "./DockVisibilityRow";
 import { GifQualityRow } from "./GifQualityRow";
 import { StartupSettingsRow } from "./StartupSettingsRow";
 import { AzuUploadSettings } from "./AzuUploadSettings";
+import { AzuPrintScreenSetup } from "./AzuPrintScreenSetup";
 import { AzuSettingsTransfer } from "./AzuSettingsTransfer";
 import { AzuErrorReport } from "./AzuErrorReport";
 import { AzuGuideSettingRow } from "./AzuGuide";
@@ -624,8 +625,16 @@ function GeneralSettingsSection() {
       </div>
       </div>
       <AzuGuideSettingRow />
-      <AzuSettingsTransfer />
       <AzuErrorReport />
+      {/* AzuMeowSnap: what changes Windows or replaces the settings stays folded away. */}
+      <details className="azu-advanced">
+        <summary>{t("Advanced")}</summary>
+        <div className="azu-advanced__body">
+          <p className="azu-advanced__note">{t("These change Windows settings or replace your current settings. Most people never need them.")}</p>
+          <AzuPrintScreenSetup />
+          <AzuSettingsTransfer />
+        </div>
+      </details>
     </section>
   );
 }

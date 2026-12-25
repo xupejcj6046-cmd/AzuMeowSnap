@@ -31,8 +31,13 @@ test("relaunching is one explicit request and a refusal keeps the window with it
   const action = harness.mount("AdministratorShortcutsAction", {});
   assert.equal(action.render(), null);
   await settleRequests();
-  const explanation = "This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.";
+  const explanation = "Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, Kiri restarts normally.";
   assert.ok(nodes(action.render()).includes(explanation), "the button is described by the full explanation");
+  // AzuMeowSnap: folded away with the reason written out, not a button by the title.
+  const folded = action.render();
+  assert.equal(folded.type, "details");
+  assert.ok(nodes(folded).some((node) => node?.type === "summary" && nodes(node).includes("A shortcut doesn't work in some windows?")));
+  assert.ok(nodes(folded).some((node) => node?.type === "p" && nodes(node).includes(explanation)), "the reason is visible text");
   const button = relaunchButton(action);
   assert.equal(button.props.title, explanation);
   assert.equal(button.props.disabled, false);

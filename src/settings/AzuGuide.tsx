@@ -10,9 +10,9 @@ export const GUIDE_SEEN_KEY = "azuMeowSnap.guideSeen";
 const OPEN_EVENT = "azu-open-guide";
 
 export const GUIDE_STEPS = [
-  "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, press Set Up Now in Settings → Upload.",
+  "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, turn it on in Settings → General → Advanced.",
   "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.",
-  "To turn a capture into a link: make an upload key under My Files on azu-cat and paste it in Settings → Upload. Anyone with the link can see the picture.",
+  "Optional: to share a capture as a web link, open Settings → Upload. It shows how to get an upload key from azu-cat and has a button that opens the page. If you only copy and paste, skip this.",
   "Everything you capture stays here in the Library. You can see this guide again in Settings → General.",
 ] as const;
 

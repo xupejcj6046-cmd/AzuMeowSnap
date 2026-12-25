@@ -242,7 +242,6 @@ export function ShortcutsSettings() {
                 aria-describedby="shortcut-priority-help"><Info size={14} aria-hidden="true" /></button>
               <span id="shortcut-priority-help" role="tooltip">{t("Global shortcuts take priority over the same keys in other apps. Change or disable any you already use.")}</span>
             </span>}
-            <AdministratorShortcutsAction />
           </div>
           {systemManaged ? <p>{t("Your desktop manages global shortcuts on Wayland.")}</p> :
             <div className="kiri-shortcut-instruction" data-editing={editing !== null || undefined}>
@@ -336,6 +335,7 @@ export function ShortcutsSettings() {
           </div>;
         })}
       </div>}
+      {!systemManaged && <AdministratorShortcutsAction />}
       {systemManaged && <PortalShortcutsCard />}
     </section>
     <ShortcutReference />

@@ -239,6 +239,19 @@ pub fn azu_set_upload_options(
     settings_dto(window.app_handle())
 }
 
+/// azu-cat's "My Files" page, where an upload key is made. Fixed here: the
+/// window cannot ask for any other address, and nothing is sent to the site.
+pub const KEY_PAGE: &str = "https://azu-cat.com/me";
+
+#[tauri::command]
+pub fn azu_open_upload_key_page(window: WebviewWindow) -> Result<(), String> {
+    settings_window(&window)?;
+    crate::updates::open_external_url(KEY_PAGE).map_err(|error| {
+        log::warn!("[azu-upload] could not open the key page: {error}");
+        "Couldn't open the azu-cat page. Open azu-cat.com/me in your browser.".to_string()
+    })
+}
+
 // ---------------------------------------------------------------------------
 // Upload
 // ---------------------------------------------------------------------------

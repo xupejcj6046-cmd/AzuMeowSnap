@@ -352,6 +352,7 @@ export const api = {
   azuRemoveUploadKey: () => invoke<AzuUploadSettingsDto>("azu_remove_upload_key"),
   azuSetUploadOptions: (hold: string, copy: AzuCopyKind) =>
     invoke<AzuUploadSettingsDto>("azu_set_upload_options", { hold, copy }),
+  azuOpenUploadKeyPage: () => invoke<void>("azu_open_upload_key_page"),
   azuStartCapture: () => invoke<void>("azu_start_capture"),
   azuRegistrationStatus: () => invoke<AzuRegistrationStatusDto>("azu_registration_status"),
   azuRegister: () => invoke<AzuRegistrationStatusDto>("azu_register"),

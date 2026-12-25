@@ -24,10 +24,11 @@ function mount(api) {
   return component;
 }
 
-test("the section sits in the General tab after export/import", () => {
+test("the section sits in the General tab after the guide row, outside Advanced", () => {
   const general = settingsView.slice(settingsView.indexOf("function GeneralSettingsSection"));
   const body = general.slice(0, general.indexOf("function DeleteProfileDialog"));
-  assert.match(body, /<AzuSettingsTransfer \/>\s*<AzuErrorReport \/>/);
+  assert.match(body, /<AzuGuideSettingRow \/>\s*<AzuErrorReport \/>/);
+  assert.ok(body.indexOf("<AzuErrorReport />") < body.indexOf('<details className="azu-advanced">'));
 });
 
 test("the default is ask, the three choices are offered and the privacy sentence is shown", async () => {

@@ -18,6 +18,7 @@ function settingsHarness(api, hasUpdate = false) {
       "./GifQualityRow": { GifQualityRow: "gif-quality-row" },
       "./StartupSettingsRow": { StartupSettingsRow: "startup-row" },
       "./AzuUploadSettings": { AzuUploadSettings: "azu-upload-settings" },
+      "./AzuPrintScreenSetup": { AzuPrintScreenSetup: "azu-print-screen-setup" },
       "./AzuSettingsTransfer": { AzuSettingsTransfer: "azu-settings-transfer" },
       "./AzuErrorReport": { AzuErrorReport: "azu-error-report" },
       "./SupportLinks": { SupportLinks: "support-links" },

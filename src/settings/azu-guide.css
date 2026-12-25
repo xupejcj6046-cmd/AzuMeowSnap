@@ -87,3 +87,33 @@
 .azu-info:focus .azu-info__bubble {
   display: block;
 }
+
+/* General → Advanced: what changes Windows or replaces the settings stays
+   folded away until someone opens it. */
+.azu-advanced {
+  border: 1px solid var(--kiri-surface-border);
+  border-radius: 4px;
+}
+.azu-advanced > summary {
+  padding: 9px 12px;
+  color: var(--kiri-label);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.azu-advanced > summary:focus-visible {
+  outline: 2px solid var(--kiri-accent, #4a9eff);
+  outline-offset: 2px;
+}
+.azu-advanced__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 12px 12px;
+}
+.azu-advanced__note {
+  margin: 0;
+  color: var(--kiri-secondary-label);
+  font-size: 12px;
+  line-height: 1.5;
+}

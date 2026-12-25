@@ -4,9 +4,12 @@ import { api, type ElevationStatusDto } from "../lib/ipc";
 import { t } from "../i18n";
 
 // Windows only. Elevation is an optional workaround for shortcut failures.
-// The action belongs to the Global Shortcuts heading it qualifies; it adds no
-// row to the page. Windows still asks for consent, and a declined prompt
-// starts Kiri again normally.
+// AzuMeowSnap: Windows never says when a shortcut press was dropped, so the
+// relaunch cannot appear only on failure. It sits folded under the shortcut
+// list with the reason written out, instead of next to the page title
+// (new-user test 12/25: it looked like something everyone had to press).
+// Windows still asks for consent, and a declined prompt starts Kiri again
+// normally.
 export function AdministratorShortcutsAction() {
   const descriptionId = useId();
   const [status, setStatus] = useState<ElevationStatusDto | null>(null);
@@ -30,7 +33,7 @@ export function AdministratorShortcutsAction() {
     </span>;
   }
 
-  const explanation = t("This may help if shortcuts fail in an administrator window. If you decline the Windows prompt, Kiri restarts normally.");
+  const explanation = t("Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, Kiri restarts normally.");
   const relaunch = async () => {
     if (pending.current) return;
     pending.current = true;
@@ -46,12 +49,17 @@ export function AdministratorShortcutsAction() {
     }
   };
 
-  return <>
-    <button type="button" className="kiri-shortcuts-admin-action" disabled={busy}
-      aria-describedby={descriptionId} title={explanation} onClick={() => void relaunch()}>
-      {t("Relaunch as Administrator")}
-    </button>
-    <span id={descriptionId} className="kiri-visually-hidden">{explanation}</span>
-    {error && <span className="kiri-shortcuts-admin-error" role="alert">{t(error)}</span>}
-  </>;
+  return <details className="azu-advanced kiri-shortcuts-admin">
+    <summary>{t("A shortcut doesn't work in some windows?")}</summary>
+    <div className="azu-advanced__body">
+      <p id={descriptionId} className="azu-advanced__note">{explanation}</p>
+      <div>
+        <button type="button" className="kiri-button kiri-button--secondary" disabled={busy}
+          aria-describedby={descriptionId} title={explanation} onClick={() => void relaunch()}>
+          {t("Relaunch as Administrator")}
+        </button>
+      </div>
+      {error && <span className="kiri-shortcuts-admin-error" role="alert">{t(error)}</span>}
+    </div>
+  </details>;
 }

@@ -294,6 +294,7 @@ pub fn run() {
             azu_upload::azu_save_upload_key,
             azu_upload::azu_remove_upload_key,
             azu_upload::azu_set_upload_options,
+            azu_upload::azu_open_upload_key_page,
             azu_start_capture,
             azu_registration::azu_registration_status,
             azu_registration::azu_register,

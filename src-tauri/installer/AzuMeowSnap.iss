@@ -1,6 +1,6 @@
 ﻿; 阿梓喵截安裝檔（Inno Setup 6.7 以上）：只裝給目前的使用者，不用系統管理員。
 ; 編譯：ISCC /DAppVersion=1.7.3 /DNumericVersion=1.7.3.0 /DExe=<AzuMeowSnap.exe> /DOutputDir=<輸出資料夾> AzuMeowSnap.iss
-; 安裝檔本身不登記任何東西：開機啟動和 Print Screen 由程式裡的「一鍵登記」自己做。
+; 安裝檔本身不登記任何東西：開機啟動和 Print Screen 由程式裡「設定 → 一般 → 進階」的「開機啟動並使用 Print Screen 鍵」自己做。
 ; 解除安裝時，刪檔前叫程式 --azu-uninstall 把那份登記還原（只在登記是這一份做的時候）。
 
 #ifndef AppVersion
@@ -60,9 +60,9 @@ Name: "zhcn"; MessagesFile: "compiler:Default.isl,lang\zh-CN.isl"
 en.FixedDir=AzuMeowSnap is always installed to:%n%n%1%n%nTo keep a copy somewhere else, use the portable AzuMeowSnap.exe instead.
 zhtw.FixedDir=阿梓喵截固定裝在：%n%n%1%n%n想放在別的地方，請改用免安裝版 AzuMeowSnap.exe。
 zhcn.FixedDir=阿梓喵截固定安装在：%n%n%1%n%n想放在别的地方，请改用免安装版 AzuMeowSnap.exe。
-en.ResetFailed=AzuMeowSnap could not undo everything "One-click setup" changed. After uninstalling, check the Print Screen key setting in Windows Settings → Accessibility → Keyboard, and Settings → Apps → Startup.
-zhtw.ResetFailed=沒能把「一鍵登記」改過的設定全部還原。解除安裝後，請到 Windows「設定 → 協助工具 → 鍵盤」檢查 Print Screen 鍵的設定，以及「設定 → 應用程式 → 啟動」。
-zhcn.ResetFailed=没能把“一键登记”改过的设置全部还原。卸载后，请到 Windows“设置 → 辅助功能 → 键盘”检查 Print Screen 键的设置，以及“设置 → 应用 → 启动”。
+en.ResetFailed=AzuMeowSnap could not undo everything "Start at login and use the Print Screen key" changed. After uninstalling, check the Print Screen key setting in Windows Settings → Accessibility → Keyboard, and Settings → Apps → Startup.
+zhtw.ResetFailed=沒能把「開機啟動並使用 Print Screen 鍵」改過的設定全部還原。解除安裝後，請到 Windows「設定 → 協助工具 → 鍵盤」檢查 Print Screen 鍵的設定，以及「設定 → 應用程式 → 啟動」。
+zhcn.ResetFailed=没能把“开机启动并使用 Print Screen 键”改过的设置全部还原。卸载后，请到 Windows“设置 → 辅助功能 → 键盘”检查 Print Screen 键的设置，以及“设置 → 应用 → 启动”。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -99,7 +99,7 @@ begin
     DelTree(ExpandConstant('{app}\.azu-update'), True, True, True);
 end;
 
-// 刪檔前叫程式還原「一鍵登記」：開機啟動指著這裡就拿掉；登記是這一份做的，
+// 刪檔前叫程式還原「開機啟動並使用 Print Screen 鍵」：開機啟動指著這裡就拿掉；登記是這一份做的，
 // Print Screen 和截圖快捷鍵也還原（各自只在還是喵截寫的值時）。別的一份（免安裝版）的登記不動。
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var

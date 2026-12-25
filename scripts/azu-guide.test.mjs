@@ -87,7 +87,7 @@ test("a library that failed to load or is moving is not taken for an empty one",
 test("the library window hosts the guide and General settings can open it again", () => {
   assert.match(read("../src/windows/LibraryWindow.tsx"), /<AzuGuide libraryEmpty=/);
   const settings = read("../src/settings/SettingsView.tsx");
-  assert.match(settings, /<AzuGuideSettingRow \/>\s*<AzuSettingsTransfer \/>/);
+  assert.match(settings, /<AzuGuideSettingRow \/>\s*<AzuErrorReport \/>/);
 });
 
 test("the azu sections carry an ⓘ with a translated sentence", () => {
