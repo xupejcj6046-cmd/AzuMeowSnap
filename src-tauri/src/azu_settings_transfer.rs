@@ -231,24 +231,64 @@ fn apply(app: &AppHandle, snapshot: &Snapshot) -> Vec<String> {
         problems.push("上傳設定沒有存成功。".to_string());
     }
 
-    // Turn shortcuts off before assigning new ones, so swapping two keys
-    // between actions does not collide with the old binding.
+    problems.extend(apply_shortcuts(&mut NativeShortcuts(app), snapshot));
+    problems
+}
+
+/// Where imported shortcuts are assigned. Tests use a fake so they never touch
+/// the user's real global shortcuts.
+trait ShortcutSlots {
+    fn current(&self, action: ShortcutAction) -> Option<String>;
+    fn replace(&mut self, action: ShortcutAction, key: Option<&str>) -> Result<(), String>;
+}
+
+struct NativeShortcuts<'a>(&'a AppHandle);
+
+impl ShortcutSlots for NativeShortcuts<'_> {
+    fn current(&self, action: ShortcutAction) -> Option<String> {
+        shortcut_settings::current(self.0, action).map(|key| key.to_string())
+    }
+    fn replace(&mut self, action: ShortcutAction, key: Option<&str>) -> Result<(), String> {
+        shortcut_settings::replace(self.0, action, key)
+    }
+}
+
+fn key_label(key: &str) -> String {
+    shortcut_settings::parse(key).map(shortcut_settings::label).unwrap_or_else(|_| key.to_string())
+}
+
+/// Assigns the imported shortcuts. A key another program holds does not cost
+/// the user their working shortcut: that action keeps the key it had before.
+fn apply_shortcuts(slots: &mut impl ShortcutSlots, snapshot: &Snapshot) -> Vec<String> {
     let wanted: Vec<_> = SHORTCUTS
         .iter()
-        .map(|(action, name)| (*action, *name, snapshot.shortcut(*action).map(str::to_string)))
-        .filter(|(action, _, key)| {
-            shortcut_settings::current(app, *action).map(|current| current.to_string()) != *key
-        })
+        .map(|(action, name)| (*action, *name, snapshot.shortcut(*action).map(str::to_string), slots.current(*action)))
+        .filter(|(_, _, key, before)| key != before)
         .collect();
-    for (action, _, _) in &wanted {
-        let _ = shortcut_settings::replace(app, *action, None);
+    // Turn them off first, so swapping two keys between actions does not
+    // collide with the old binding.
+    for (action, _, _, _) in &wanted {
+        let _ = slots.replace(*action, None);
     }
-    for (action, name, key) in wanted {
-        if let Err(error) = shortcut_settings::replace(app, action, key.as_deref()) {
+    let mut failed = Vec::new();
+    for (action, name, key, before) in wanted {
+        if let Err(error) = slots.replace(action, key.as_deref()) {
             log::warn!("[settings-transfer] shortcut {name} failed: {error}");
-            let label = if name == "capture" { "截圖" } else { "開啟素材庫" };
-            problems.push(format!("「{label}」快捷鍵沒有設定成功（可能被別的程式佔用），請到「快捷鍵」分頁重新設定。"));
+            failed.push((action, name, key, before));
         }
+    }
+    let mut problems = Vec::new();
+    for (action, name, key, before) in failed {
+        let label = if name == "capture" { "截圖" } else { "開啟素材庫" };
+        let kept = before.as_deref().filter(|before| slots.replace(action, Some(*before)).is_ok());
+        problems.push(match (key, kept) {
+            (Some(key), Some(kept)) => format!(
+                "「{label}」要換成的 {} 可能被別的程式佔用，沒有換，保留原本的 {}。",
+                key_label(&key),
+                key_label(kept)
+            ),
+            _ => format!("「{label}」快捷鍵沒有設定成功（可能被別的程式佔用），請到「快捷鍵」分頁重新設定。"),
+        });
     }
     problems
 }
@@ -398,6 +438,78 @@ mod tests {
         snapshot.upload_hold = "30d".into();
         snapshot.upload_copy = CopyKind::Bbcode;
         snapshot
+    }
+
+    /// Fake shortcut slots: `occupied` keys belong to another program.
+    struct FakeSlots {
+        keys: std::collections::BTreeMap<ShortcutAction, Option<String>>,
+        occupied: Vec<&'static str>,
+    }
+
+    impl FakeSlots {
+        fn new(capture: Option<&str>, library: Option<&str>, occupied: &[&'static str]) -> Self {
+            let keys = [(ShortcutAction::Capture, capture), (ShortcutAction::Library, library)]
+                .into_iter()
+                .map(|(action, key)| (action, key.map(str::to_string)))
+                .collect();
+            Self { keys, occupied: occupied.to_vec() }
+        }
+        fn get(&self, action: ShortcutAction) -> Option<&str> {
+            self.keys[&action].as_deref()
+        }
+    }
+
+    impl ShortcutSlots for FakeSlots {
+        fn current(&self, action: ShortcutAction) -> Option<String> {
+            self.keys[&action].clone()
+        }
+        fn replace(&mut self, action: ShortcutAction, key: Option<&str>) -> Result<(), String> {
+            if let Some(key) = key {
+                if self.occupied.contains(&key) {
+                    return Err("occupied".into());
+                }
+                if self.keys.iter().any(|(other, held)| *other != action && held.as_deref() == Some(key)) {
+                    return Err("already assigned".into());
+                }
+            }
+            self.keys.insert(action, key.map(str::to_string));
+            Ok(())
+        }
+    }
+
+    fn wanting(capture: Option<&str>, library: Option<&str>) -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        snapshot.capture_shortcut = capture.map(str::to_string);
+        snapshot.library_shortcut = library.map(str::to_string);
+        snapshot
+    }
+
+    #[test]
+    fn an_occupied_imported_shortcut_keeps_the_one_that_worked() {
+        let mut slots = FakeSlots::new(Some("control+shift+KeyA"), Some("control+shift+alt+KeyL"), &["PrintScreen"]);
+        let problems = apply_shortcuts(&mut slots, &wanting(Some("PrintScreen"), Some("control+shift+alt+KeyL")));
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("control+shift+KeyA"));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("「截圖」") && problems[0].contains("Print Screen"), "{problems:?}");
+        assert!(problems[0].contains("保留原本的"), "{problems:?}");
+    }
+
+    #[test]
+    fn imported_shortcuts_that_are_free_still_swap_between_actions() {
+        let mut slots = FakeSlots::new(Some("F9"), Some("F10"), &[]);
+        let problems = apply_shortcuts(&mut slots, &wanting(Some("F10"), Some("F9")));
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(slots.get(ShortcutAction::Capture), Some("F10"));
+        assert_eq!(slots.get(ShortcutAction::Library), Some("F9"));
+    }
+
+    #[test]
+    fn a_shortcut_with_nothing_to_fall_back_to_says_to_set_it_again() {
+        let mut slots = FakeSlots::new(None, Some("F10"), &["PrintScreen"]);
+        let problems = apply_shortcuts(&mut slots, &wanting(Some("PrintScreen"), Some("F10")));
+        assert_eq!(slots.get(ShortcutAction::Capture), None);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("重新設定"), "{problems:?}");
     }
 
     #[test]
