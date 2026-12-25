@@ -213,6 +213,7 @@ export function OverlayWindow() {
   const finishOnReleaseRef = useRef(false);
   const launchFormatRef = useRef<RecordingOptions["outputFormat"] | null>(null);
   const [finishAfterRelease, setFinishAfterRelease] = useState(false);
+  const startScrollCaptureRef = useRef<() => Promise<void>>(async () => {});
   const [micSupported, setMicSupported] = useState(true);
   const [platformCaps, setPlatformCaps] = useState<PlatformCapabilitiesDto>({
     scrollingCapture: false,
@@ -500,7 +501,8 @@ export function OverlayWindow() {
   }, [discardPreparedOcr, discardQr]);
 
   const complete = useCallback(
-    async (pinOnTop = false, upload = false) => {
+    // 選範圍畫面單鍵：E = 完成並開編輯器（跟 Enter 一樣存好、複製好）
+    async (pinOnTop = false, upload = false, openEditor = false) => {
       if (!completionLock.acquire()) return;
       const modeSelectorGesture = modeSelectorDragRef.current;
       if (modeSelectorGesture) {
@@ -531,7 +533,8 @@ export function OverlayWindow() {
         const metadata = { selection, document: result.document };
         // Plain Done and Pin keep the upstream call shape; only Upload and the
         // cursor choice add flags. The editable original follows the cursor choice.
-        if (withCursorRef.current) await api.confirmCapture(result.png, metadata, pinOnTop, upload, true);
+        if (openEditor) await api.confirmCapture(result.png, metadata, pinOnTop, upload, withCursorRef.current, true);
+        else if (withCursorRef.current) await api.confirmCapture(result.png, metadata, pinOnTop, upload, true);
         else if (upload) await api.confirmCapture(result.png, metadata, pinOnTop, true);
         else await api.confirmCapture(result.png, metadata, pinOnTop);
         saved = true;
@@ -566,6 +569,7 @@ export function OverlayWindow() {
       setCompleting(false);
     }
   }, [completionLock, context?.captureId, platformCaps.scrollingCapture, selectedMarkEditing, selection]);
+  startScrollCaptureRef.current = startScrollCapture;
 
   const recognizePreparedLocal = useCallback(async () => {
     const pending = preparedOcrRef.current;
@@ -810,6 +814,25 @@ export function OverlayWindow() {
         toggleCursorRef.current(!e.shiftKey);
         return;
       }
+      if (!mod && !e.altKey && !e.shiftKey && modeRef.current === "screenshot"
+        && ["f", "e", "s"].includes(e.key.toLowerCase())) {
+        // 選範圍畫面單鍵：F 整個螢幕直接完成、E 完成並開編輯器、S 捲動截圖
+        if (e.repeat) return;
+        const key = e.key.toLowerCase();
+        const ph = phaseRef.current;
+        const chosen = !!selectionRef.current && isValidSelection(selectionRef.current, 3);
+        if (key === "f" && (ph === "mode-select" || ph === "selecting") && !hasAnnotationContentRef.current) {
+          e.preventDefault();
+          chooseWholeScreenRef.current();
+        } else if (key === "e" && (ph === "annotating" || (ph === "selecting" && chosen))) {
+          e.preventDefault();
+          void complete(false, false, true);
+        } else if (key === "s" && ph === "selecting" && chosen) {
+          e.preventDefault();
+          void startScrollCaptureRef.current();
+        }
+        return;
+      }
       if (!mod && !e.altKey) {
         const key = e.key.toLowerCase();
         const map: Record<string, Tool> = {
@@ -858,6 +881,8 @@ export function OverlayWindow() {
   }, [cursorSrc, withCursor]);
   const toggleCursorRef = useRef(toggleCursor);
   toggleCursorRef.current = toggleCursor;
+  // F：the whole frozen screen becomes the selection and is saved like Enter.
+  const chooseWholeScreenRef = useRef<() => void>(() => {});
   const selectionRef = useRef<Rect | null>(null);
   selectionRef.current = selection;
   const hoverWindowRef = useRef<Rect | null>(null);
@@ -1019,6 +1044,18 @@ export function OverlayWindow() {
     },
     [toPoint, bounds, context, drag, resizeHandle, moveDrag],
   );
+
+  chooseWholeScreenRef.current = () => {
+    if (!context) return;
+    const whole = { ...bounds };
+    setDrag(null);
+    setHoverWindow(null);
+    hoverWindowRef.current = null;
+    setSelection(whole);
+    selectionRef.current = whole;
+    afterSelection(whole);
+    setFinishAfterRelease(true);
+  };
 
   // complete() reads the rendered selection, so it runs once that render is in.
   useEffect(() => {
@@ -1446,7 +1483,7 @@ export function OverlayWindow() {
                 mode === "screenshot"
                   ? context?.launch?.finishOnRelease
                     ? t("Drag or click a window: it is saved and copied when you let go   ·   Esc to cancel")
-                    : t("Drag to choose a capture area   ·   Click a window   ·   Esc to cancel")
+                    : t("Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel")
                   : mode === "record"
                     ? firstRecordHint
                       ? t("Drag over the area to record, then press Start Recording   ·   Esc to cancel")
@@ -1587,6 +1624,7 @@ export function OverlayWindow() {
           onUndo={() => canvasRef.current?.undo()}
           onRedo={() => canvasRef.current?.redo()}
           onDone={() => void complete()}
+          onDoneEdit={() => void complete(false, false, true)}
           onPin={() => void complete(true)}
           onUpload={() => void complete(false, true)}
           onScrollCapture={() => void startScrollCapture()}
@@ -1979,6 +2017,7 @@ interface ToolbarProps {
   onUndo(): void;
   onRedo(): void;
   onDone(): void;
+  onDoneEdit(): void;
   onPin(): void;
   onUpload?(): void;
   onOcr(): void;
@@ -2079,7 +2118,7 @@ function useToolbarDrag(position: Point, enabled: boolean, onMove: (point: Point
 
 export function Toolbar(props: ToolbarProps) {
   const {selection, bounds, tool, setTool, canUndo, canRedo, canSetSize, sizeControlsOpen, onToggleSize,
-    disabled, onUndo, onRedo, onDone, onPin, onUpload, onOcr, onQr, onCancel} = props;
+    disabled, onUndo, onRedo, onDone, onDoneEdit, onPin, onUpload, onOcr, onQr, onCancel} = props;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsHidden = useRef(false);
   useEffect(() => {
@@ -2211,12 +2250,13 @@ export function Toolbar(props: ToolbarProps) {
             <ToolButton icon="qrcode" title={t("Recognize QR Codes")} disabled={disabled} onClick={onQr}/>
             {props.onScrollCapture && <ToolButton icon="arrows.up.down"
               title={props.scrollCaptureUnavailable ? `${t("Scrolling Screenshot")} · ${t(props.scrollCaptureUnavailable)}` : t("Scrolling Screenshot")}
-              disabled={disabled || !!props.scrollCaptureUnavailable} onClick={props.onScrollCapture}/>}
+              shortcut="S" disabled={disabled || !!props.scrollCaptureUnavailable} onClick={props.onScrollCapture}/>}
             <ToolButton icon="slider.horizontal.3" title={t(canSetSize ? "Resize selection" : "Tool options")}
               active={canSetSize ? sizeControlsOpen : detailsOpen} expanded={canSetSize ? sizeControlsOpen : detailsOpen}
               onClick={() => canSetSize ? onToggleSize() : toggleDetails()}/>
             <ToolButton icon="pin" title={t("Pin Screenshot on Top")} disabled={disabled} onClick={onPin}/>
             {onUpload && <ToolButton icon="square.and.arrow.up" title={t("Upload to azu-cat and copy link")} shortcut="Mod+U" disabled={disabled} onClick={onUpload}/>}
+            <ToolButton icon="pencil.tip" title={t("Done and Open Editor")} shortcut="E" disabled={disabled} onClick={onDoneEdit}/>
             <ToolButton icon="checkmark" title={t("Done — Copy to clipboard")} label={t("Copy")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
           </div>
         </div>

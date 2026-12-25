@@ -121,7 +121,7 @@
   "Clear Annotations": "Ek Açıklamaları Temizle",
   "Release for recording settings": "Kayıt ayarları için bırakın",
   "Release to show tools": "Araçları göstermek için bırakın",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "Yakalama alanını seçmek için sürükleyin   ·   Bir pencereye tıklayın   ·   İptal etmek için Esc",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "Yakalama alanını seçmek için sürükleyin   ·   Bir pencereye tıklayın   ·   Tüm ekran için F   ·   İptal etmek için Esc",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "Kayıt alanını seçmek için sürükleyin   ·   Bir pencereye tıklayın   ·   İptal etmek için Esc",
   "Line": "Çizgi",
   "Brush": "Fırça",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "ShareX kısayollarını devral",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: bırakınca biter · Alt+Print Screen: öndeki pencere · Shift+Print Screen: MP4 kaydet · Ctrl+Shift+Print Screen: GIF kaydet",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX hâlâ bir tuşu kullanıyorsa burada yazar; önce ShareX'te o tuşu kapatın, sonra tekrar basın.",
-  "Take Over Keys": "Kısayolları devral"
+  "Take Over Keys": "Kısayolları devral",
+  "Done and Open Editor": "Bitti ve düzenleyiciyi aç"
 }

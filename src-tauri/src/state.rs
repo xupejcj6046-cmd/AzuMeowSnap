@@ -216,6 +216,8 @@ pub struct PendingCaptureCompletion {
     pub preview: CompletionPreviewDto,
     pub monitor: Option<Monitor>,
     pub pin_on_top: bool,
+    /// 選範圍畫面 E：open the saved picture in the editor instead of the card.
+    pub open_editor: bool,
 }
 
 #[derive(Debug, Clone)]

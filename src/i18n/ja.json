@@ -121,7 +121,7 @@
   "Clear Annotations": "注釈をクリア",
   "Release for recording settings": "離すと録画設定を表示",
   "Release to show tools": "離すとツールを表示",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "領域をドラッグで選択  ·  ウィンドウをクリック  ·  Esc でキャンセル",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "領域をドラッグで選択  ·  ウィンドウをクリック  ·  F で画面全体をキャプチャ  ·  Esc でキャンセル",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "録画領域をドラッグで選択  ·  ウィンドウをクリック  ·  Esc でキャンセル",
   "Line": "線",
   "Brush": "ブラシ",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "ShareX のショートカットを引き継ぐ",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen：離すと完了 · Alt+Print Screen：前面のウィンドウ · Shift+Print Screen：MP4 を録画 · Ctrl+Shift+Print Screen：GIF を録画",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX が使っているキーはそう表示されます。ShareX でそのキーを外してから、もう一度押してください。",
-  "Take Over Keys": "引き継ぐ"
+  "Take Over Keys": "引き継ぐ",
+  "Done and Open Editor": "完了してエディターを開く"
 }

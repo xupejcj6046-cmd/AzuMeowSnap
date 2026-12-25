@@ -2913,6 +2913,13 @@ pub fn confirm_capture(
         Some(value) if value == "true" => true,
         Some(_) => return Err("The capture upload action is invalid.".into()),
     };
+    // 選範圍畫面 E：存好、複製好之後開編輯器
+    let open_editor = match request.headers().get("x-azu-open-editor") {
+        None => false,
+        Some(value) if value == "false" => false,
+        Some(value) if value == "true" => true,
+        Some(_) => return Err("The capture editor choice is invalid.".into()),
+    };
     // 截圖含游標：這一張畫面上有沒有游標，可再編輯的原圖跟著一樣
     let with_cursor = match request.headers().get("x-azu-cursor") {
         None => false,
@@ -3026,6 +3033,7 @@ pub fn confirm_capture(
         preview: session_feedback.preview,
         monitor: session_feedback.monitor,
         pin_on_top,
+        open_editor,
     });
     drop(pending);
     if azu_upload {
@@ -3313,6 +3321,19 @@ pub(crate) fn finalize_confirmed_capture_after_overlay_destroyed(app: &AppHandle
 
     if let Some(completed) = completed {
         restore_focus(app, &completed.session);
+        if completed.open_editor && !completed.pin_on_top {
+            // The picture is already saved and copied; the editor replaces the card.
+            let opened = completed.preview.asset_id.clone()
+                .ok_or_else(|| "The saved capture has no id.".to_string())
+                .and_then(|id| open_editor(app.clone(), id, None));
+            match opened {
+                Ok(()) => {
+                    log::info!("confirm_capture: editor opened after overlay destruction");
+                    return;
+                }
+                Err(error) => log::warn!("confirm_capture: editor could not open, showing the card: {error}"),
+            }
+        }
         present_saved_capture(app, completed.preview, completed.monitor, completed.pin_on_top);
         log::info!("confirm_capture: completion flow returned after overlay destruction");
     }

@@ -121,7 +121,7 @@
   "Clear Annotations": "주석 지우기",
   "Release for recording settings": "놓아서 녹화 설정 열기",
   "Release to show tools": "놓아서 도구 표시",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "드래그하여 캡처 영역 선택   ·   창 클릭   ·   Esc로 취소",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "드래그하여 캡처 영역 선택   ·   창 클릭   ·   F로 전체 화면 캡처   ·   Esc로 취소",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "드래그하여 녹화 영역 선택   ·   창 클릭   ·   Esc로 취소",
   "Line": "선",
   "Brush": "브러시",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "ShareX 단축키 가져오기",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: 놓으면 완료 · Alt+Print Screen: 앞쪽 창 · Shift+Print Screen: MP4 녹화 · Ctrl+Shift+Print Screen: GIF 녹화",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ShareX가 아직 쓰는 키는 그렇다고 알려 줍니다. ShareX에서 그 키를 먼저 끄고 다시 누르세요.",
-  "Take Over Keys": "단축키 가져오기"
+  "Take Over Keys": "단축키 가져오기",
+  "Done and Open Editor": "완료하고 편집기 열기"
 }

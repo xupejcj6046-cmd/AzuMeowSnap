@@ -121,7 +121,7 @@
   "Clear Annotations": "清除标注",
   "Release for recording settings": "松开以设置录屏",
   "Release to show tools": "松开以显示工具",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "拖动选择截图区域   ·   点一下选整个窗口   ·   Esc 取消",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "拖动选择截图区域   ·   点一下选整个窗口   ·   F 截取整个屏幕   ·   Esc 取消",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "拖动选择录屏区域   ·   点一下选整个窗口   ·   Esc 取消",
   "Line": "线条",
   "Brush": "笔刷",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "从 ShareX 接管快捷键",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen：框选后直接完成 · Alt+Print Screen：截取最前面的窗口 · Shift+Print Screen：录制 MP4 · Ctrl+Shift+Print Screen：录制 GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "如果 ShareX 还占用某个键，结果里会写明；请先在 ShareX 里取消那个键，再按一次“接管快捷键”。",
-  "Take Over Keys": "接管快捷键"
+  "Take Over Keys": "接管快捷键",
+  "Done and Open Editor": "完成并打开编辑器"
 }

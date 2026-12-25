@@ -487,6 +487,7 @@ export const api = {
     pinOnTop = false,
     upload = false,
     withCursor = false,
+    openEditor = false,
   ) => {
     const token = await invoke<string>("prepare_capture_annotation", {
       request: {
@@ -500,6 +501,8 @@ export const api = {
         "x-kiri-pin-on-top": String(pinOnTop),
         "x-azu-upload": String(upload),
         "x-azu-cursor": String(withCursor),
+        // 選範圍畫面 E：存好後開編輯器（只有按 E 才帶這個）
+        ...(openEditor ? { "x-azu-open-editor": "true" } : {}),
       },
     });
   },

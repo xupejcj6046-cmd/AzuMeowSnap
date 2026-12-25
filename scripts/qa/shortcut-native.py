@@ -33,7 +33,7 @@ defaults = {"Record": "Shift+Ctrl+Alt+R", "Recognize Text": "Shift+Ctrl+Alt+O",
 recording_defaults = {"Pause/Resume Recording": "Shift+Ctrl+Alt+P",
                       "Stop and Save Recording": "Shift+Ctrl+Alt+S"}
 mode_hints = {
-    "Screenshot": "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel",
+    "Screenshot": "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel",
     "Record": "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel",
     "OCR": "Drag to choose text to recognize   ·   Esc to cancel",
 }

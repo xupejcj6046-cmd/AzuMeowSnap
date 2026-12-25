@@ -121,7 +121,7 @@
   "Clear Annotations": "ล้างคำอธิบายประกอบ",
   "Release for recording settings": "ปล่อยเพื่อเปิดการตั้งค่าการบันทึก",
   "Release to show tools": "ปล่อยเพื่อแสดงเครื่องมือ",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "ลากเพื่อเลือกพื้นที่จับภาพ   ·   คลิกที่หน้าต่าง   ·   Esc เพื่อยกเลิก",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "ลากเพื่อเลือกพื้นที่จับภาพ   ·   คลิกที่หน้าต่าง   ·   F เพื่อจับภาพทั้งหน้าจอ   ·   Esc เพื่อยกเลิก",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "ลากเพื่อเลือกพื้นที่บันทึก   ·   คลิกที่หน้าต่าง   ·   Esc เพื่อยกเลิก",
   "Line": "เส้นตรง",
   "Brush": "แปรง",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "รับปุ่มลัดจาก ShareX",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: เสร็จเมื่อปล่อย · Alt+Print Screen: หน้าต่างด้านหน้า · Shift+Print Screen: อัด MP4 · Ctrl+Shift+Print Screen: อัด GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "ถ้า ShareX ยังใช้ปุ่มใดอยู่ จะแจ้งไว้ตรงนี้ ให้ปิดปุ่มนั้นใน ShareX ก่อน แล้วกดอีกครั้ง",
-  "Take Over Keys": "รับปุ่มลัด"
+  "Take Over Keys": "รับปุ่มลัด",
+  "Done and Open Editor": "เสร็จและเปิดตัวแก้ไข"
 }

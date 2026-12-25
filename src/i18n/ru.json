@@ -121,7 +121,7 @@
   "Clear Annotations": "Очистить пометки",
   "Release for recording settings": "Отпустите для настроек записи",
   "Release to show tools": "Отпустите, чтобы показать инструменты",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "Перетащите, чтобы выбрать область захвата   ·   Нажмите на окно   ·   Esc — отмена",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "Перетащите, чтобы выбрать область захвата   ·   Нажмите на окно   ·   F — снимок всего экрана   ·   Esc — отмена",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "Перетащите, чтобы выбрать область записи   ·   Нажмите на окно   ·   Esc — отмена",
   "Line": "Линия",
   "Brush": "Кисть",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "Взять клавиши ShareX",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: готово при отпускании · Alt+Print Screen: переднее окно · Shift+Print Screen: записать MP4 · Ctrl+Shift+Print Screen: записать GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Если ShareX ещё занимает клавишу, здесь это будет сказано; сначала отключите её в ShareX, затем нажмите снова.",
-  "Take Over Keys": "Взять клавиши"
+  "Take Over Keys": "Взять клавиши",
+  "Done and Open Editor": "Готово и открыть редактор"
 }

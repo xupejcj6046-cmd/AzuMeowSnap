@@ -121,7 +121,7 @@
   "Clear Annotations": "Annotaties wissen",
   "Release for recording settings": "Laat los voor opname-instellingen",
   "Release to show tools": "Laat los om gereedschappen te tonen",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "Sleep om een gebied vast te leggen   ·   Klik op een venster   ·   Esc om te annuleren",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "Sleep om een gebied vast te leggen   ·   Klik op een venster   ·   F voor volledig scherm   ·   Esc om te annuleren",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "Sleep om een opnamegebied te kiezen   ·   Klik op een venster   ·   Esc om te annuleren",
   "Line": "Lijn",
   "Brush": "Penseel",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "ShareX-sneltoetsen overnemen",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: klaar bij loslaten · Alt+Print Screen: voorste venster · Shift+Print Screen: MP4 opnemen · Ctrl+Shift+Print Screen: GIF opnemen",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Gebruikt ShareX nog een toets, dan staat dat hier; zet die eerst uit in ShareX en druk dan opnieuw.",
-  "Take Over Keys": "Sneltoetsen overnemen"
+  "Take Over Keys": "Sneltoetsen overnemen",
+  "Done and Open Editor": "Klaar en editor openen"
 }

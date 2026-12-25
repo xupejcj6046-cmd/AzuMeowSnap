@@ -186,7 +186,7 @@ test("the capture check mark also says Copy", () => {
 // #12～#14 --------------------------------------------------------------------
 
 test("Taiwanese wording: click a window, control points, rename, 標註", () => {
-  assert.ok(zhHant["Drag to choose a capture area   ·   Click a window   ·   Esc to cancel"].includes("點一下選整個視窗"));
+  assert.ok(zhHant["Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel"].includes("點一下選整個視窗"));
   assert.ok(zhHant["Drag to choose a recording area   ·   Click a window   ·   Esc to cancel"].includes("點一下選整個視窗"));
   assert.equal(zhHant.Rename, "重新命名");
   for (const [key, value] of Object.entries(zhHant)) {

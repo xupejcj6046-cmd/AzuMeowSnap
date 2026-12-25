@@ -121,7 +121,7 @@
   "Clear Annotations": "Hapus Anotasi",
   "Release for recording settings": "Lepaskan untuk membuka pengaturan rekaman",
   "Release to show tools": "Lepaskan untuk menampilkan alat",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "Seret untuk memilih area tangkapan   ·   Klik sebuah jendela   ·   Esc untuk membatalkan",
+  "Drag to choose a capture area   ·   Click a window   ·   F for full screen   ·   Esc to cancel": "Seret untuk memilih area tangkapan   ·   Klik sebuah jendela   ·   F untuk layar penuh   ·   Esc untuk membatalkan",
   "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "Seret untuk memilih area rekaman   ·   Klik sebuah jendela   ·   Esc untuk membatalkan",
   "Line": "Garis",
   "Brush": "Kuas",
@@ -1085,5 +1085,6 @@
   "Take Over ShareX Keys": "Ambil alih pintasan ShareX",
   "Ctrl+Print Screen: done when you let go · Alt+Print Screen: front window · Shift+Print Screen: record MP4 · Ctrl+Shift+Print Screen: record GIF": "Ctrl+Print Screen: selesai saat dilepas · Alt+Print Screen: jendela terdepan · Shift+Print Screen: rekam MP4 · Ctrl+Shift+Print Screen: rekam GIF",
   "If ShareX still holds a key, the result says so. Turn that key off in ShareX, then press Take Over Keys again.": "Jika ShareX masih memakai sebuah tombol, akan tertulis di sini; matikan dulu di ShareX, lalu tekan lagi.",
-  "Take Over Keys": "Ambil alih pintasan"
+  "Take Over Keys": "Ambil alih pintasan",
+  "Done and Open Editor": "Selesai dan buka editor"
 }
