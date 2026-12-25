@@ -187,12 +187,29 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
 /** AzuMeowSnap: while the text size is still the untouched default, new text
  *  grows with big captures (about 1/30 of the short side, up to the control's
  *  64), so it is not tiny on a full-screen capture. A size the user picked is
- *  used as it is. */
-export function newTextFontSize(chosen: number, documentSize: { width: number; height: number }): number {
-  if (chosen !== DEFAULT_APPEARANCE.textFontSize) return chosen;
+ *  used as it is, also when they picked the default 18 again (`picked`). */
+export function newTextFontSize(chosen: number, documentSize: { width: number; height: number }, picked = false): number {
+  if (picked || chosen !== DEFAULT_APPEARANCE.textFontSize) return chosen;
   const side = Math.min(documentSize.width, documentSize.height);
   if (!Number.isFinite(side) || side <= 0) return chosen;
   return Math.max(chosen, Math.min(64, Math.round(side / 30)));
+}
+
+// AzuMeowSnap: "the user has changed the text size once" lives in this
+// WebView's storage (shared by the capture and editor windows, never in the
+// settings file). Without storage, sizes simply keep growing with captures.
+const TEXT_SIZE_PICKED_KEY = "azu-text-size-picked";
+type FlagStore = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+function webStorage(): FlagStore | null {
+  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+}
+
+export function textSizePicked(store: FlagStore | null = webStorage()): boolean {
+  try { return store?.getItem(TEXT_SIZE_PICKED_KEY) === "1"; } catch { return false; }
+}
+
+export function rememberTextSizePicked(store: FlagStore | null = webStorage()): void {
+  try { store?.setItem(TEXT_SIZE_PICKED_KEY, "1"); } catch { /* Sizes keep growing with captures. */ }
 }
 
 /** Rejects whitespace-only edits without normalizing meaningful user text. */

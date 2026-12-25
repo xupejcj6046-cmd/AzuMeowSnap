@@ -2027,6 +2027,38 @@ test("the untouched default text size grows with the capture, a picked size stay
   assert.equal(model.newTextFontSize(18, {width: 0, height: 0}), 18);
 });
 
+test("once the user picks a text size, even the default 18, new text keeps it", () => {
+  assert.equal(model.newTextFontSize(18, {width: 1920, height: 1080}, true), 18, "picked 18 again: not enlarged");
+  assert.equal(model.newTextFontSize(24, {width: 1920, height: 1080}, true), 24);
+  const values = {};
+  const store = {getItem: key => values[key] ?? null, setItem: (key, value) => { values[key] = value; }};
+  assert.equal(model.textSizePicked(store), false);
+  model.rememberTextSizePicked(store);
+  assert.equal(model.textSizePicked(store), true);
+  assert.equal(model.textSizePicked(null), false, "no storage: sizes keep growing");
+  model.rememberTextSizePicked({setItem() { throw new Error("full"); }});
+
+  // The real canvas: the size control sets the flag, the next text obeys it.
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {value: store, configurable: true, writable: true});
+  delete values["azu-text-size-picked"];
+  try {
+    const big = {schemaVersion: 1, canvas: {width: 1920, height: 1080}, sourcePixels: {width: 1920, height: 1080}, marks: []};
+    const h = annotation(big, {tool: "text", autoTextSize: true});
+    blankPress(h);
+    assert.equal(inlineEditor(h).props.editing.fontSize, 36, "untouched: grows with the capture");
+    h.ref.current.updateSelectionAppearance({textFontSize: 18}); h.component.render();
+    assert.equal(inlineEditor(h).props.editing.fontSize, 18, "the text being typed takes the picked size");
+    assert.equal(values["azu-text-size-picked"], "1");
+    h.ref.current.commitTextEditing(); h.component.render();
+    blankPress(h);
+    assert.equal(inlineEditor(h).props.editing.fontSize, 18, "the next text stays at the picked 18");
+    h.component.unmount();
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous); else delete globalThis.localStorage;
+  }
+});
+
 for (const [autoTextSize, expected] of [[true, 36], [false, 18]]) {
   test(`new text on a 1920×1080 capture starts at ${expected} when autoTextSize is ${autoTextSize}`, () => {
     const big = {schemaVersion: 1, canvas: {width: 1920, height: 1080}, sourcePixels: {width: 1920, height: 1080}, marks: []};

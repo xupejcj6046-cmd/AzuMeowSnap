@@ -31,6 +31,8 @@ import {
   labelGeometry,
   labelRectAtAnchor,
   newTextFontSize,
+  rememberTextSizePicked,
+  textSizePicked,
   translateMark,
   type AnnotationMark,
   type CalloutMark,
@@ -921,6 +923,8 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
       documentSize.width, documentSize.height, hitTestScale.radial]);
 
     const updateSelectionAppearance=useCallback((patch:Partial<AppearanceSettings>,transient=false)=>{
+      // AzuMeowSnap: from now on new text uses the size the user picks, even 18.
+      if(patch.textFontSize!==undefined)rememberTextSizePicked();
       if(interactionsDisabled())return;
       const editing=editingRef.current;
       if(editing){
@@ -1122,7 +1126,7 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
             color: ap.colorPreset,
             background: ap.textBackgroundStyle,
             fontSize: t === "label" ? Math.min(ap.textFontSize, documentSize.width / 8, documentSize.height / 3)
-              : autoTextSizeRef.current && t === "text" ? newTextFontSize(ap.textFontSize, documentSize) : ap.textFontSize,
+              : autoTextSizeRef.current && t === "text" ? newTextFontSize(ap.textFontSize, documentSize, textSizePicked()) : ap.textFontSize,
             ...(t === "label" ? {labelDirection: ap.labelDirection} : {}),
           };
           editingRef.current = nextEditing;
