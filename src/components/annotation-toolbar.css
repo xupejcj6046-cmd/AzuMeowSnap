@@ -17,6 +17,9 @@
 .kiri-annotation-toolbar-button.kiri-toolbar-button[data-primary]:hover:not(:disabled) {background:#fff; border-color:#fff;}
 .kiri-annotation-toolbar-button[data-primary] .kiri-annotation-toolbar-key {position:static; margin-left:3px; color:#666; font-size:12px; line-height:1;}
 .kiri-annotation-toolbar-button:disabled {opacity:.32;}
+/* AzuMeowSnap: the check mark also says "Copy", so it grows to fit the word. */
+.kiri-annotation-toolbar-button.kiri-toolbar-button[data-primary][data-label] {width:auto; flex-basis:auto; padding:0 9px;}
+.kiri-annotation-toolbar-label {font:600 12.5px/1 var(--kiri-font-ui);}
 .kiri-annotation-toolbar-button.kiri-toolbar-button:focus-visible {outline:2px solid #aaa; outline-offset:1px; box-shadow:none;}
 .kiri-annotation-toolbar-tooltip {position:fixed; z-index:1000; max-width:min(260px, calc(100vw - 16px)); box-sizing:border-box; padding:5px 8px; border:1px solid #414141; border-radius:4px; background:#242424; color:#eee; pointer-events:none; font:400 11px/1.45 var(--kiri-font-ui); overflow-wrap:anywhere;}
 :is(.kiri-capture-toolbar, .kiri-image-editor-tools) .kiri-annotation-tool-group {gap:1px; flex-wrap:wrap; max-width:100%; box-sizing:border-box;}

@@ -121,8 +121,8 @@
   "Clear Annotations": "清除标注",
   "Release for recording settings": "松开以设置录屏",
   "Release to show tools": "松开以显示工具",
-  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "拖动选择截图区域   ·   单击选择窗体   ·   Esc 取消",
-  "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "拖动选择录屏区域   ·   单击选择窗体   ·   Esc 取消",
+  "Drag to choose a capture area   ·   Click a window   ·   Esc to cancel": "拖动选择截图区域   ·   点一下选整个窗口   ·   Esc 取消",
+  "Drag to choose a recording area   ·   Click a window   ·   Esc to cancel": "拖动选择录屏区域   ·   点一下选整个窗口   ·   Esc 取消",
   "Line": "线条",
   "Brush": "笔刷",
   "Font": "字号",
@@ -972,7 +972,7 @@
   "Don't send": "不要发送",
   "Open log folder": "打开记录文件夹",
   "Report a problem": "回报问题",
-  "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "打开 GitHub 新问题页，程序、版本和最后一个错误会先填好。要附完整记录的话，请自己先看过再粘贴。",
+  "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.": "在浏览器打开反馈问题的网页（在 GitHub 网站上），程序、版本和最后一个错误会先填好。要附完整记录的话，请自己先看过再粘贴。",
   "This choice stays on this Windows account only: it is not exported with the settings. Choosing Don't send also clears reports waiting to be sent.": "这个选项只保存在当前 Windows 账户，不会跟着设置导出。改成“不要发送”时，还没发出的报告也会一起清掉。",
   "Small buttons appear next to it: draw or type on the picture. Press the check mark to copy it, then press Ctrl+V in a chat to paste it.": "旁边会出现一排小按钮，可以在图上画线、打字。点对勾就复制好了，到聊天窗口按 Ctrl+V 粘贴。",
   "Everything you capture stays here in the Library. You can see this guide again in Settings → General.": "截过的图都保存在这里的“素材库”。这份说明可以在“设置”→“通用”里再看一次。",
@@ -1010,5 +1010,6 @@
   "Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, Kiri restarts normally.": "用管理员身份打开的窗口（例如任务管理器）在最前面时，Windows 会挡住快捷键。改用管理员身份重新启动阿梓喵截，在那些窗口里也能用。Windows 弹出询问时按“否”的话，阿梓喵截会照平常方式重新启动。",
   "A shortcut doesn't work in some windows?": "快捷键在某些窗口没反应？",
   "Press Take a Screenshot at the top of this window, or the screenshot shortcut (shown under Settings → Shortcuts), then drag over the part you want. To use the Print Screen key instead, turn it on in Settings → General → Advanced.": "按这个窗口上方的“截图”，或按截图快捷键（在“设置”→“快捷键”看得到），再拖出要截的范围。想改用键盘上的 Print Screen 键，到“设置”→“通用”→“高级”开启。",
-  "Optional: to share a capture as a web link, open Settings → Upload. It shows how to get an upload key from azu-cat and has a button that opens the page. If you only copy and paste, skip this.": "可选：想把截图变成网址分享，到“设置”→“上传”，那里有教怎么到 azu-cat 拿上传密钥，也有按钮直接打开网页。只是复制粘贴的话，可以跳过。"
+  "Optional: to share a capture as a web link, open Settings → Upload. It shows how to get an upload key from azu-cat and has a button that opens the page. If you only copy and paste, skip this.": "可选：想把截图变成网址分享，到“设置”→“上传”，那里有教怎么到 azu-cat 拿上传密钥，也有按钮直接打开网页。只是复制粘贴的话，可以跳过。",
+  "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).": "阿梓喵截还在运行，图标在任务栏右边（没看到就按 ^）。"
 }

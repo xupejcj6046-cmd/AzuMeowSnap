@@ -135,3 +135,61 @@ test("Relaunch as Administrator is folded under the shortcut list, not next to t
   for (const key of ["A shortcut doesn't work in some windows?",
     "Windows blocks shortcuts while a window opened as administrator (such as Task Manager) is in front. Relaunching as administrator lets them work there too. If you decline the Windows prompt, Kiri restarts normally."]) translated(key);
 });
+
+// #7 ---------------------------------------------------------------------------
+
+test("the capture and the image editor size new text to the capture; video keeps its own scaling", () => {
+  const props = (file) => read(`../src/windows/${file}.tsx`).match(/<AnnotationCanvas\s[\s\S]*?\/>/)?.[0] ?? "";
+  assert.match(props("OverlayWindow"), /\sautoTextSize\s/);
+  assert.match(props("EditorWindow"), /\sautoTextSize\s/);
+  assert.ok(!props("VideoAnnotationsEditor").includes("autoTextSize"), "video already scales sizes to the video");
+});
+
+// #8 ---------------------------------------------------------------------------
+
+test("the capture check mark also says Copy", () => {
+  const overlay = read("../src/windows/OverlayWindow.tsx");
+  assert.match(overlay, /<ToolButton icon="checkmark" title=\{t\("Done — Copy to clipboard"\)\} label=\{t\("Copy"\)\} shortcut="Enter" primary/);
+  assert.equal(zhHant.Copy, "複製");
+  const button = read("../src/components/AnnotationToolbarButton.tsx");
+  assert.match(button, /\{props\.label && <span className="kiri-annotation-toolbar-label">\{props\.label\}<\/span>\}/);
+  const css = read("../src/components/annotation-toolbar.css");
+  assert.match(css, /\[data-primary\]\[data-label\] \{width:auto; flex-basis:auto;/, "the button grows to fit the word");
+});
+
+// #12～#14 --------------------------------------------------------------------
+
+test("Taiwanese wording: click a window, control points, rename, 標註", () => {
+  assert.ok(zhHant["Drag to choose a capture area   ·   Click a window   ·   Esc to cancel"].includes("點一下選整個視窗"));
+  assert.ok(zhHant["Drag to choose a recording area   ·   Click a window   ·   Esc to cancel"].includes("點一下選整個視窗"));
+  assert.equal(zhHant.Rename, "重新命名");
+  for (const [key, value] of Object.entries(zhHant)) {
+    for (const word of ["窗體", "手柄", "重命名", "標注", "單擊"]) assert.ok(!value.includes(word), `${key}: ${word}`);
+  }
+  assert.equal(zhHant["Clear Annotations"], "清除標註");
+  assert.equal(zhHant["Numbered callout"], "序號標註");
+});
+
+// #15 --------------------------------------------------------------------------
+
+test("closing the Library says once per run that the program keeps running", () => {
+  const lib = read("../src-tauri/src/lib.rs");
+  const close = lib.match(/if let tauri::WindowEvent::CloseRequested \{ api, \.\. \} = event \{[\s\S]*?\n {16}\}/)?.[0] ?? "";
+  assert.match(close, /api\.prevent_close\(\);\s*let _ = window\.hide\(\);/, "closing still only hides it");
+  assert.match(close, /!state::toast_is_visible\(window\.app_handle\(\)\)/, "never over a completion card");
+  assert.match(close, /LIBRARY_HIDDEN_HINT_SHOWN\.swap\(true/, "once per run");
+  assert.match(close, /state::emit_hint\(/);
+  const hint = lib.match(/const LIBRARY_HIDDEN_HINT: &str =\s*"([^"]+)";/)?.[1];
+  assert.ok(hint);
+  translated(hint);
+  assert.ok(zhHant[hint].includes("工作列"));
+});
+
+// Shared list: technical words in plain language --------------------------------
+
+test("the report link says it opens a web page, and old variant characters are gone", () => {
+  const key = "Opens a new GitHub issue with the program, version and last error filled in. To attach the full log, read it first and paste it yourself.";
+  assert.ok(zhHant[key].startsWith("在瀏覽器開啟回報問題的網頁"));
+  assert.ok(!zhHant[key].includes("新問題頁"));
+  assert.ok(!Object.values(zhHant).some((value) => value.includes("啓")));
+});

@@ -30,6 +30,7 @@ import {
   selectionBounds,
   labelGeometry,
   labelRectAtAnchor,
+  newTextFontSize,
   translateMark,
   type AnnotationMark,
   type CalloutMark,
@@ -134,6 +135,8 @@ interface Props {
   onError?(message: string): void;
   /** Capture-only: stationary blank double-clicks confirm with any annotation tool. */
   onFinishOnBlankDoubleClick?(): void;
+  /** AzuMeowSnap (capture and image editor): the default text size follows the capture size. */
+  autoTextSize?: boolean;
 }
 
 interface EditingState {
@@ -285,9 +288,12 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
       onCancel,
       onError,
       onFinishOnBlankDoubleClick,
+      autoTextSize = false,
     },
     ref,
   ) {
+    const autoTextSizeRef = useRef(autoTextSize);
+    autoTextSizeRef.current = autoTextSize;
     const initialProjectRef = useRef<AnnotationDocumentV1 | null | undefined>(undefined);
     if (initialProjectRef.current === undefined) {
       initialProjectRef.current = initialDocument
@@ -1115,7 +1121,8 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
             maxWidth: Math.max(width,documentSize.width-frame.x),
             color: ap.colorPreset,
             background: ap.textBackgroundStyle,
-            fontSize: t === "label" ? Math.min(ap.textFontSize, documentSize.width / 8, documentSize.height / 3) : ap.textFontSize,
+            fontSize: t === "label" ? Math.min(ap.textFontSize, documentSize.width / 8, documentSize.height / 3)
+              : autoTextSizeRef.current && t === "text" ? newTextFontSize(ap.textFontSize, documentSize) : ap.textFontSize,
             ...(t === "label" ? {labelDirection: ap.labelDirection} : {}),
           };
           editingRef.current = nextEditing;

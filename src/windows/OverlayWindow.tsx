@@ -1248,6 +1248,7 @@ export function OverlayWindow() {
             interactionLock={completionLock}
             tool={tool}
             appearance={appearance}
+            autoTextSize
             mosaicShape={appearance.mosaicShape}
             onError={setAnnotationError}
             calloutNumber={calloutNumber}
@@ -2012,7 +2013,7 @@ export function Toolbar(props: ToolbarProps) {
               onClick={() => canSetSize ? onToggleSize() : toggleDetails()}/>
             <ToolButton icon="pin" title={t("Pin Screenshot on Top")} disabled={disabled} onClick={onPin}/>
             {onUpload && <ToolButton icon="square.and.arrow.up" title={t("Upload to azu-cat and copy link")} shortcut="Mod+U" disabled={disabled} onClick={onUpload}/>}
-            <ToolButton icon="checkmark" title={t("Done — Copy to clipboard")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
+            <ToolButton icon="checkmark" title={t("Done — Copy to clipboard")} label={t("Copy")} shortcut="Enter" primary disabled={disabled} onClick={onDone}/>
           </div>
         </div>
         {showOptions && <div ref={optionsRef} className="kiri-hud kiri-capture-tool-options"

@@ -578,6 +578,7 @@ export function EditorWindow(props: { id: string }) {
               interactionLock={canvasLock}
               tool={tool === "crop" ? "select" : tool}
               appearance={appearance}
+              autoTextSize
               mosaicShape={appearance.mosaicShape}
               onError={setActionError}
               calloutNumber={calloutNumber}

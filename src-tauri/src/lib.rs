@@ -60,6 +60,16 @@ use tauri::{Emitter, Manager};
 
 use crate::state::AppState;
 
+/// AzuMeowSnap: closing the Library only hides it. The first time in each run,
+/// a hint says the program keeps running in the notification area.
+#[cfg(windows)]
+static LIBRARY_HIDDEN_HINT_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(windows)]
+const LIBRARY_HIDDEN_HINT: &str =
+    "AzuMeowSnap is still running. Its icon is at the right end of the taskbar (press ^ if hidden).";
+#[cfg(windows)]
+const LIBRARY_HIDDEN_HINT_DWELL_MS: u64 = 6_000;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // A relaunch helper never becomes a Kiri instance, so it must not reach
@@ -274,6 +284,20 @@ pub fn run() {
                     log::info!("[window] library close requested; hiding resident window");
                     api.prevent_close();
                     let _ = window.hide();
+                    // AzuMeowSnap: say once per run where the program went
+                    // (new-user test 12/25: closing looked like quitting).
+                    #[cfg(windows)]
+                    // A completion card keeps the feedback window; the hint waits for the next close.
+                    if !state::toast_is_visible(window.app_handle())
+                        && !LIBRARY_HIDDEN_HINT_SHOWN.swap(true, std::sync::atomic::Ordering::Relaxed)
+                    {
+                        state::emit_hint(
+                            window.app_handle(),
+                            LIBRARY_HIDDEN_HINT.into(),
+                            "camera.viewfinder".into(),
+                            LIBRARY_HIDDEN_HINT_DWELL_MS,
+                        );
+                    }
                 }
             }
         })

@@ -2017,3 +2017,25 @@ test("double-clicking a text mark in a scrolled preview uses the full document f
   assert.deepEqual(h.changes, []);
   h.component.unmount();
 });
+
+// AzuMeowSnap new-user test 12/25: default text was tiny on big captures.
+test("the untouched default text size grows with the capture, a picked size stays", () => {
+  assert.equal(model.newTextFontSize(18, {width: 400, height: 300}), 18, "small captures keep 18");
+  assert.equal(model.newTextFontSize(18, {width: 1920, height: 1080}), 36);
+  assert.equal(model.newTextFontSize(18, {width: 7680, height: 4320}), 64, "never past the control's 64");
+  assert.equal(model.newTextFontSize(24, {width: 1920, height: 1080}), 24, "a size the user picked is used as it is");
+  assert.equal(model.newTextFontSize(18, {width: 0, height: 0}), 18);
+});
+
+for (const [autoTextSize, expected] of [[true, 36], [false, 18]]) {
+  test(`new text on a 1920×1080 capture starts at ${expected} when autoTextSize is ${autoTextSize}`, () => {
+    const big = {schemaVersion: 1, canvas: {width: 1920, height: 1080}, sourcePixels: {width: 1920, height: 1080}, marks: []};
+    const h = annotation(big, {tool: "text", autoTextSize});
+    blankPress(h);
+    assert.equal(inlineEditor(h).props.editing.fontSize, expected);
+    h.component.render({...h.props, tool: "label"});
+    blankPress(h); blankPress(h);
+    const label = inlineEditor(h)?.props.editing;
+    if (label) assert.ok(label.fontSize <= 18, "labels keep their own size");
+  });
+}

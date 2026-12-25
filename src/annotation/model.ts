@@ -184,6 +184,17 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   watermarkSpacing: 80,
 };
 
+/** AzuMeowSnap: while the text size is still the untouched default, new text
+ *  grows with big captures (about 1/30 of the short side, up to the control's
+ *  64), so it is not tiny on a full-screen capture. A size the user picked is
+ *  used as it is. */
+export function newTextFontSize(chosen: number, documentSize: { width: number; height: number }): number {
+  if (chosen !== DEFAULT_APPEARANCE.textFontSize) return chosen;
+  const side = Math.min(documentSize.width, documentSize.height);
+  if (!Number.isFinite(side) || side <= 0) return chosen;
+  return Math.max(chosen, Math.min(64, Math.round(side / 30)));
+}
+
 /** Rejects whitespace-only edits without normalizing meaningful user text. */
 export function annotationTextForCommit(text: string): string | null {
   return text.trim() ? text : null;
