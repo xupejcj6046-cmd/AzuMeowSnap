@@ -1017,7 +1017,8 @@ export function LibraryWindow() {
             onClick={run(() => void api.moveToTrash(asset.id).catch(() => setError({ message: "Couldn't complete this action", recovery: null })))}
           />
         )}
-        <MenuRow
+        {/* AzuMeowSnap: permanent deletion only in Trash, never right next to Move to Trash. */}
+        {showingTrash && <MenuRow
           icon="trash.fill"
           label={t("Delete Permanently")}
           destructive
@@ -1031,7 +1032,7 @@ export function LibraryWindow() {
               true,
             ),
           )}
-        />
+        />}
       </div>
     ),
     [
@@ -2836,7 +2837,7 @@ function BatchActionBar(props: {
         </>
       )}
       <div style={{ width: 1, height: 22, background: "var(--kiri-surface-border)" }} />
-      <BatchBarButton icon="trash.fill" label={t("Delete Permanently (N)").replace("{n}", String(count))} disabled={busy} destructive onClick={onDelete} />
+      {showingTrash && <BatchBarButton icon="trash.fill" label={t("Delete Permanently (N)").replace("{n}", String(count))} disabled={busy} destructive onClick={onDelete} />}
       <BatchBarButton icon="xmark" label={t("Cancel")} disabled={busy} onClick={onClear} />
     </div>
   );

@@ -1207,7 +1207,7 @@ test("local trash confirmation isolates shortcuts and Escape never dispatches de
 
 for (const kind of ["image", "video", "gif"]) {
   for (const trashed of [false, true]) {
-    test(`${kind} ${trashed ? "Trash" : "Library"} menu confirms permanent deletion before mutating`, async () => {
+    test(`${kind} ${trashed ? "Trash menu confirms permanent deletion before mutating" : "Library menu has no permanent deletion next to Move to Trash"}`, async () => {
       const confirmations = [];
       const harness = createLibraryHarness({
         listAssets: async () => [{ ...testAsset, kind }],
@@ -1228,10 +1228,18 @@ for (const kind of ["image", "video", "gif"]) {
       const updated = nodes(library.render()).find(node => node?.type?.name === "AssetCard");
       const menu = nodes(updated.props.menu);
       const remove = menu.find(node => node?.props?.label === "Delete Permanently");
-      assert.ok(remove);
-      assert.equal(remove.props.destructive, true);
       assert.equal(menu.some(node => node?.props?.label === "Move to Trash"), !trashed);
       assert.equal(menu.some(node => node?.props?.label === "Restore"), trashed);
+      // AzuMeowSnap: permanent deletion lives only in Trash, so a slip of the mouse
+      // next to Move to Trash can never delete a capture for good.
+      if (!trashed) {
+        assert.equal(remove, undefined, "no Delete Permanently in the Library menu");
+        assert.deepEqual(confirmations, []);
+        library.unmount();
+        return;
+      }
+      assert.ok(remove);
+      assert.equal(remove.props.destructive, true);
       remove.props.onClick();
       assert.deepEqual(confirmations, [[
         `delete:${testAsset.id}`, "Delete this capture permanently?", "This cannot be undone.", "Delete Permanently", undefined, true,
@@ -1241,7 +1249,30 @@ for (const kind of ["image", "video", "gif"]) {
   }
 }
 
-test("selected Library captures confirm direct permanent deletion with the exact ID snapshot", async () => {
+test("selected Library captures offer Move to Trash but no permanent deletion", async () => {
+  const assets = [testAsset, { ...testAsset, id: "00000000-0000-4000-8000-000000000002" }];
+  const harness = createLibraryHarness({
+    listAssets: async () => assets,
+    showConfirmDialog: async () => { throw new Error("nothing to confirm"); },
+    batchPermanentlyDelete: () => { throw new Error("no permanent deletion outside Trash"); },
+  });
+  const library = harness.mount("LibraryWindow", {});
+  library.render(); await settleRequests();
+  selectButton(library.render()).props.onClick();
+  for (const card of assetCards(library.render())) card.props.onToggleSelection();
+  const batch = batchBar(library.render());
+  assert.equal(batch.props.count, 2);
+  assert.equal(batch.props.showingTrash, false);
+  const bar = harness.mount("BatchActionBar", batch.props);
+  const actions = nodes(bar.render());
+  assert.ok(actions.some(node => node?.props?.label === "Move to Trash (2)" && !node.props.destructive));
+  assert.ok(actions.some(node => node?.props?.label === "Export Selected"));
+  assert.ok(!actions.some(node => node?.props?.label === "Delete Permanently (N)"), "permanent deletion only in Trash");
+  assert.ok(!actions.some(node => node?.props?.destructive), "nothing destructive next to Move to Trash");
+  bar.unmount(); library.unmount();
+});
+
+test("selected Trash captures confirm direct permanent deletion with the exact ID snapshot", async () => {
   const confirmations = [];
   const assets = [testAsset, { ...testAsset, id: "00000000-0000-4000-8000-000000000002" }];
   const harness = createLibraryHarness({
@@ -1252,14 +1283,16 @@ test("selected Library captures confirm direct permanent deletion with the exact
   });
   const library = harness.mount("LibraryWindow", {});
   library.render(); await settleRequests();
+  nodes(library.render()).find(node => node?.type?.name === "SegmentedPicker").props.onChange(3);
+  library.render(); await settleRequests();
   selectButton(library.render()).props.onClick();
   for (const card of assetCards(library.render())) card.props.onToggleSelection();
   const batch = batchBar(library.render());
   assert.equal(batch.props.count, 2);
+  assert.equal(batch.props.showingTrash, true);
   const bar = harness.mount("BatchActionBar", batch.props);
   const actions = nodes(bar.render());
-  assert.ok(actions.some(node => node?.props?.label === "Move to Trash (2)" && !node.props.destructive));
-  assert.ok(actions.some(node => node?.props?.label === "Export Selected"));
+  assert.ok(actions.some(node => node?.props?.label === "Restore (N)"));
   actions.find(node => node?.props?.label === "Delete Permanently (N)").props.onClick();
   assert.deepEqual(confirmations, [[
     "batchDelete", "Delete these captures permanently?", "This cannot be undone.", "Delete Permanently (N)", assets.map(asset => asset.id), true,
