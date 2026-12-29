@@ -3,7 +3,9 @@
 //! 之間照樣留一個空格。韓文用空格分詞，不動。
 //!
 //! 半形標點（, . ( ) 等）跟著旁邊最近的字走：旁邊是中日文就黏起來，
-//! 是英文就照原本留空格。整行只看一次，不會因為行很長變慢。
+//! 是英文就照原本留空格。自己一段的收尾標點（, . : ) 等）左邊是中日文時
+//! 黏到左邊（「價格: 100」）。全形英文字母和數字當成英數字，空格照留。
+//! 整行只看一次，不會因為行很長變慢。
 
 /// 中文、日文假名、注音、全形標點和全形字母。
 fn is_cjk(character: char) -> bool {
@@ -19,9 +21,26 @@ fn is_cjk(character: char) -> bool {
         | 0xF900..=0xFAFF    // 相容漢字
         | 0xFE10..=0xFE1F    // 直排標點
         | 0xFE30..=0xFE4F    // 相容標點
-        | 0xFF00..=0xFFEF    // 全形標點、全形字母、半形片假名
+        | 0xFF00..=0xFFEF    // 全形標點、半形片假名（全形英數字在下面排除）
         | 0x20000..=0x3FFFF  // 漢字擴充 B 以後
-    )
+    ) && !is_fullwidth_alphanumeric(character)
+}
+
+/// 全形數字和英文字母（「３」「ＡＢＣ」）：跟半形英數字一樣，之間的空格照留。
+fn is_fullwidth_alphanumeric(character: char) -> bool {
+    matches!(character, '\u{FF10}'..='\u{FF19}' | '\u{FF21}'..='\u{FF3A}' | '\u{FF41}'..='\u{FF5A}')
+}
+
+/// 韓文字母和音節。韓文用空格分詞，英文辨識也讀不了，不重讀。
+fn is_hangul(character: char) -> bool {
+    matches!(character as u32, 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7AF)
+}
+
+/// 自己一段時要黏到左邊中日文的收尾標點（「價 格 : 100」→「價格: 100」）。
+/// `$`、`(` 這類放在前面的符號不算。
+fn closes_to_the_left(character: char) -> bool {
+    matches!(character, ',' | '.' | ':' | ';' | '!' | '?' | ')' | ']' | '}' | '%'
+        | '\u{2019}' | '\u{201D}' | '\u{2026}')
 }
 
 /// 會跟著旁邊的字走的標點：半形標點和中文常用的引號、省略號、破折號。
@@ -71,7 +90,11 @@ pub(crate) fn tidy_line(line: &str) -> String {
         } else {
             is_cjk(right)
         };
-        if !(left_is_cjk && right_is_cjk) {
+        // 整段都是標點、而且是收尾的那種：左邊是中日文就黏過去。
+        let closing_after_cjk = token.chars().all(is_punctuation)
+            && closes_to_the_left(right)
+            && last_word_before[index] == Some(true);
+        if !(left_is_cjk && right_is_cjk) && !closing_after_cjk {
             output.push(' ');
         }
         output.push_str(token);
@@ -87,29 +110,62 @@ pub(crate) struct ReadLine {
     pub bottom: f32,
 }
 
-/// 用中文辨識時，整行都是英文的那幾行，Windows 會把單字黏在一起
+/// 這麼多個英文字母連在一起沒有空格，才當成「被黏住」（「Capturethesame」）。
+/// 「OK」「NT$ 120」這種短的不用為了它多辨識一次。
+const GLUED_LETTERS: usize = 8;
+
+/// 用中文、日文辨識時，整行都是英文的那幾行，Windows 會把單字黏在一起
 /// （「Capture the same area」變成「Capturethesamearea」）。
-/// 這種行（沒有中日文、有英文字母）要再用英文辨識讀一次。
+/// 這種行（沒有中日韓文字、有一長串連在一起的英文字母）要再用英文辨識讀一次。
 pub(crate) fn needs_english_reading(line: &str) -> bool {
-    !line.chars().any(is_cjk) && line.chars().any(|character| character.is_ascii_alphabetic())
+    if line.chars().any(|character| is_cjk(character) || is_hangul(character)) {
+        return false;
+    }
+    let mut run = 0;
+    for character in line.chars() {
+        run = if character.is_ascii_alphabetic() { run + 1 } else { 0 };
+        if run >= GLUED_LETTERS {
+            return true;
+        }
+    }
+    false
 }
 
-/// 把中文辨識的結果整理成每行的文字。整行英文的行，換成英文辨識讀到、
-/// 位置重疊最多的那一行（上下至少重疊一半）；找不到就照原本的。
+/// 拿掉空白、不分大小寫後的字。英文重讀只是補回空格，字要一模一樣才換。
+fn same_text_key(text: &str) -> String {
+    text.chars().filter(|character| !character.is_whitespace()).flat_map(char::to_lowercase).collect()
+}
+
+/// 把中文辨識的結果整理成每行的文字。需要重讀的行，換成英文辨識讀到的那一行，
+/// 條件是：去掉空白後的字一樣（不分大小寫）、上下至少重疊一半，同一行英文只用一次。
+/// 不合條件就照原本的（別欄的字、英文辨識讀中文的亂碼都不會被換進來）。
 pub(crate) fn merge_english_lines(lines: &[ReadLine], english: &[ReadLine]) -> Vec<String> {
+    let mut candidates: std::collections::HashMap<String, Vec<(usize, &ReadLine)>> =
+        std::collections::HashMap::new();
+    for (index, candidate) in english.iter().enumerate() {
+        candidates.entry(same_text_key(&candidate.text)).or_default().push((index, candidate));
+    }
+    let mut used = vec![false; english.len()];
     lines
         .iter()
         .map(|line| {
-            let replacement = needs_english_reading(&line.text).then(|| {
-                english
-                    .iter()
-                    .filter(|candidate| needs_english_reading(&candidate.text))
-                    .map(|candidate| (vertical_overlap(line, candidate), candidate))
-                    .filter(|(overlap, _)| *overlap >= 0.5)
-                    .max_by(|a, b| a.0.total_cmp(&b.0))
-                    .map(|(_, candidate)| candidate.text.as_str())
-            });
-            tidy_line(replacement.flatten().unwrap_or(&line.text))
+            let mut text = line.text.as_str();
+            if needs_english_reading(&line.text) {
+                let best = candidates
+                    .get(&same_text_key(&line.text))
+                    .into_iter()
+                    .flatten()
+                    .filter(|(index, _)| !used[*index])
+                    .map(|(index, candidate)| (vertical_overlap(line, candidate), *index, *candidate))
+                    .filter(|(overlap, _, _)| *overlap >= 0.5)
+                    // 同樣重疊時取前面那個，結果固定。
+                    .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
+                if let Some((_, index, candidate)) = best {
+                    used[index] = true;
+                    text = &candidate.text;
+                }
+            }
+            tidy_line(text)
         })
         .collect()
 }
@@ -135,11 +191,78 @@ mod tests {
     fn only_lines_without_chinese_are_read_again_in_english() {
         use super::needs_english_reading;
         assert!(needs_english_reading("Capturethesameareaagain"));
-        assert!(needs_english_reading("NT$ 120"));
+        assert!(needs_english_reading("Clickhere."));
         assert!(!needs_english_reading("用 Windows 辨 識"));
         assert!(!needs_english_reading("第 3 集"));
         assert!(!needs_english_reading("120 / 300"));
         assert!(!needs_english_reading(""));
+        // 短的不值得多辨識一次（審查 B4）。
+        assert!(!needs_english_reading("NT$ 120"));
+        assert!(!needs_english_reading("OK"));
+    }
+
+    /// 審查 A2：韓文夾英文的行不能被英文辨識整行換掉。
+    #[test]
+    fn korean_lines_are_never_read_again_in_english() {
+        use super::needs_english_reading;
+        assert!(!needs_english_reading("안녕 Windowssettings"));
+        assert!(!needs_english_reading("Windowssettings 설정"));
+        assert!(!needs_english_reading("ㅎㅎ Downloadnow"));
+        let korean = [read("안녕 Windowssettings", 0.0, 40.0)];
+        let english = [read("Windows settings", 0.0, 40.0)];
+        assert_eq!(super::merge_english_lines(&korean, &english), ["안녕 Windowssettings"]);
+    }
+
+    /// 審查 A1：同一高度左邊英文、右邊中文（兩欄），英文辨識把中文讀成亂碼。
+    /// 只換字一樣的那一行，亂碼和別欄的字都不能換進來。
+    #[test]
+    fn the_english_reading_only_replaces_a_line_with_the_same_letters() {
+        let chinese = [
+            read("Versionnumber", 10.0, 40.0),
+            read("設 定 值", 10.0, 40.0),
+            read("Checkforupdates", 60.0, 90.0),
+            read("Openthelibrary", 60.0, 90.0),
+        ];
+        let english = [
+            read("Version number", 10.0, 40.0),
+            read("BOEabcdefgh", 10.0, 40.0),
+            read("Open the library", 60.0, 90.0),
+            read("Check for updates", 60.0, 90.0),
+        ];
+        assert_eq!(super::merge_english_lines(&chinese, &english), [
+            "Version number",
+            "設定值",
+            "Check for updates",
+            "Open the library",
+        ]);
+        // 只有亂碼或別欄的字：照原本的。
+        let wrong = [read("BOEabcdefgh", 10.0, 40.0), read("Something else", 10.0, 40.0)];
+        assert_eq!(super::merge_english_lines(&chinese[..1], &wrong), ["Versionnumber"]);
+        // 大小寫不同、標點一樣也算同一行。
+        let case = [read("VERSION Number", 12.0, 41.0)];
+        assert_eq!(super::merge_english_lines(&chinese[..1], &case), ["VERSION Number"]);
+        // 兩行一樣的字只用一次英文那行。
+        let twice = [read("Versionnumber", 10.0, 40.0), read("Versionnumber", 10.0, 40.0)];
+        assert_eq!(super::merge_english_lines(&twice, &english[..1]), ["Version number", "Versionnumber"]);
+    }
+
+    /// 審查 B6：全形英文字母、全形數字之間的空格照留。
+    #[test]
+    fn fullwidth_letters_and_digits_keep_their_spaces() {
+        assert_eq!(tidy_line("ＡＢＣ ＤＥＦ"), "ＡＢＣ ＤＥＦ");
+        assert_eq!(tidy_line("第 ３ 集"), "第 ３ 集");
+        assert_eq!(tidy_line("全 形 ， 標 點"), "全形，標點");
+    }
+
+    /// 審查 B8：自己一段的收尾標點夾在中文和英數字之間，黏到左邊的中文。
+    #[test]
+    fn a_closing_mark_between_chinese_and_english_sticks_to_the_chinese() {
+        assert_eq!(tidy_line("價 格 : 100 元"), "價格: 100 元");
+        assert_eq!(tidy_line("你 好 , Hello"), "你好, Hello");
+        assert_eq!(tidy_line("完 成 . OK"), "完成. OK");
+        // 英文後面、放在前面的符號照舊。
+        assert_eq!(tidy_line("Hello , world"), "Hello , world");
+        assert_eq!(tidy_line("價 格 $ 100"), "價格 $ 100");
     }
 
     #[test]

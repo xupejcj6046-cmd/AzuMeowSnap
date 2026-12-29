@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Hetzelfde gebied opnieuw vastleggen",
   "Captures the area you chose last time, without choosing it again.": "Legt het vorige gekozen gebied vast zonder het opnieuw te kiezen.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Er is nog geen vorig gebied. Kies er nu een; de volgende keer wordt het meteen vastgelegd.",
-  "Couldn't capture the area from last time. Please choose it again.": "Het vorige gebied kon niet worden vastgelegd. Kies het opnieuw."
+  "Couldn't capture the area from last time. Please choose it again.": "Het vorige gebied kon niet worden vastgelegd. Kies het opnieuw.",
+  "Couldn't copy or save the screenshot": "Schermafbeelding kon niet worden gekopieerd of opgeslagen"
 }

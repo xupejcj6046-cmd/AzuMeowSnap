@@ -77,7 +77,6 @@ test("Windows OCR picks the profile language first and explains a missing langua
   // Each line drops the spaces between Chinese characters; all-English lines that the
   // Chinese reader glued together are read again with the installed English reader.
   assert.match(ocrRs, /Ok\(cjk_spacing::merge_english_lines\(&lines, &english\)\.join\("\\n"\)\)/);
-  assert.match(ocrRs, /\["zh", "ja", "ko"\]\.iter\(\)\.any\(\|prefix\| current\.starts_with\(prefix\)\)/);
   const rust = ocrRs.match(/pub const NO_LANGUAGE_MESSAGE: &str = "([^"]+)";/)?.[1];
   const ts = panel.match(/export const OCR_NO_LANGUAGE = "([^"]+)";/)?.[1];
   assert.ok(rust && rust === ts, "the backend and the panel use the same sentence");
@@ -225,4 +224,24 @@ test("a confirmed selection is remembered; nothing saved or a changed screen ope
   assert.match(ipc, /notice\?: string;/);
   assert.match(overlay, /!selection && mode === "screenshot" && context\?\.launch\?\.notice && \(\s*<HintLabel text=\{t\(context\.launch\.notice\)\}/);
   translated("Captures the area you chose last time, without choosing it again.");
+});
+
+// ---------------------------------------------------------------- 審查修正（12/29）
+
+test("capture again waits until the closing selection screen is gone (review B9)", () => {
+  assert.match(captureAgain, /let capture_open = state\.capture\.lock\(\)\.unwrap\(\)\.session\.is_some\(\)\s*\|\| state\.pending_capture_completion\.lock\(\)\.unwrap\(\)\.is_some\(\);/);
+});
+
+test("a capture that was taken but not saved says so instead of reopening the selection (review B3)", () => {
+  const key = captureAgain.match(/pub const SAVE_FAILED: &str = "([^"]+)";/)?.[1];
+  assert.ok(key);
+  translated(key);
+  assert.match(captureAgain, /if let Failure::Save \{ copied: false, \.\. \} = failure \{\s*crate::state::emit_notice\(app, SAVE_FAILED\.into\(\)/);
+  assert.match(commands, /pub\(crate\) struct WindowCaptureSaveFailure \{\s*pub message: String,\s*pub copied: bool,\s*\}/);
+});
+
+test("English re-reading is only for Chinese and Japanese, with a time limit (review A2, B5)", () => {
+  assert.match(ocrRs, /\["zh", "ja"\]\.iter\(\)\.any\(/);
+  assert.ok(!/\["zh", "ja", "ko"\]/.test(ocrRs), "Korean is never re-read in English");
+  assert.match(ocrRs, /let read = run_with_timeout\(ENGLISH_READING_TIMEOUT, move \|\|/);
 });

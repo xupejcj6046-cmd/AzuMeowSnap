@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Aynı alanı yeniden yakala",
   "Captures the area you chose last time, without choosing it again.": "Geçen sefer seçtiğiniz alanı yeniden seçmeden yakalar.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Henüz önceki bir alan yok. Şimdi bir alan seçin; bir dahaki sefere hemen yakalanır.",
-  "Couldn't capture the area from last time. Please choose it again.": "Önceki alan yakalanamadı. Lütfen yeniden seçin."
+  "Couldn't capture the area from last time. Please choose it again.": "Önceki alan yakalanamadı. Lütfen yeniden seçin.",
+  "Couldn't copy or save the screenshot": "Ekran görüntüsü kopyalanamadı veya kaydedilemedi"
 }

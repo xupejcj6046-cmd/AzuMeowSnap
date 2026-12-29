@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Capture the Same Area Again",
   "Captures the area you chose last time, without choosing it again.": "Captures the area you chose last time, without choosing it again.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "No area from last time yet. Choose one now, and next time it is captured right away.",
-  "Couldn't capture the area from last time. Please choose it again.": "Couldn't capture the area from last time. Please choose it again."
+  "Couldn't capture the area from last time. Please choose it again.": "Couldn't capture the area from last time. Please choose it again.",
+  "Couldn't copy or save the screenshot": "Couldn't copy or save the screenshot"
 }

@@ -3252,19 +3252,34 @@ fn copy_and_save_capture(
     })
 }
 
+/// 直接截好的圖存不了：`copied` 表示有沒有先複製到剪貼簿（重截上次的範圍
+/// 用它決定要不要另外提示）。
+#[derive(Debug)]
+pub(crate) struct WindowCaptureSaveFailure {
+    pub message: String,
+    pub copied: bool,
+}
+
+impl From<WindowCaptureSaveFailure> for String {
+    fn from(failure: WindowCaptureSaveFailure) -> Self {
+        failure.message
+    }
+}
+
 /// 接手 ShareX（Alt+Print Screen）：saves and copies a window captured without
 /// the selection screen, then shows the usual saved card. Runs on a worker
 /// thread; the caller already made sure no other capture is open.
 pub(crate) fn save_window_capture(
     app: &AppHandle, png: &[u8], size: (u32, u32), title: Option<String>, monitor: Option<Monitor>,
-) -> Result<(), String> {
+) -> Result<(), WindowCaptureSaveFailure> {
     let pixel_size = (i64::from(size.0), i64::from(size.1));
-    validate_capture_png(png, pixel_size.0, pixel_size.1)?;
+    validate_capture_png(png, pixel_size.0, pixel_size.1)
+        .map_err(|message| WindowCaptureSaveFailure { message, copied: false })?;
     let state = app.state::<AppState>();
     let feedback = {
         let _transition = state.library_transition.lock().unwrap();
         copy_and_save_capture(app, &state, png, pixel_size, title, None, monitor)
-            .map_err(|failure| failure.message)?
+            .map_err(|failure| WindowCaptureSaveFailure { message: failure.message, copied: failure.copied })?
     };
     present_saved_capture(app, feedback.preview, feedback.monitor, false);
     Ok(())

@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Chụp lại cùng vùng lần trước",
   "Captures the area you chose last time, without choosing it again.": "Chụp ngay vùng đã chọn lần trước, không cần chọn lại.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Chưa có vùng lần trước. Hãy chọn một vùng, lần sau sẽ chụp ngay.",
-  "Couldn't capture the area from last time. Please choose it again.": "Không chụp được vùng lần trước. Hãy chọn lại."
+  "Couldn't capture the area from last time. Please choose it again.": "Không chụp được vùng lần trước. Hãy chọn lại.",
+  "Couldn't copy or save the screenshot": "Không sao chép hay lưu được ảnh chụp"
 }

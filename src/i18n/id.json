@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Tangkap area yang sama lagi",
   "Captures the area you chose last time, without choosing it again.": "Menangkap area yang dipilih terakhir kali tanpa memilih ulang.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Belum ada area sebelumnya. Pilih satu sekarang, lain kali langsung ditangkap.",
-  "Couldn't capture the area from last time. Please choose it again.": "Area sebelumnya tidak bisa ditangkap. Pilih lagi."
+  "Couldn't capture the area from last time. Please choose it again.": "Area sebelumnya tidak bisa ditangkap. Pilih lagi.",
+  "Couldn't copy or save the screenshot": "Tangkapan layar tidak bisa disalin atau disimpan"
 }

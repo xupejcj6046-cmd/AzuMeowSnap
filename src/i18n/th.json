@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "จับภาพพื้นที่เดิมอีกครั้ง",
   "Captures the area you chose last time, without choosing it again.": "จับภาพพื้นที่ที่เลือกไว้ครั้งก่อนทันที โดยไม่ต้องเลือกใหม่",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "ยังไม่มีพื้นที่ครั้งก่อน เลือกพื้นที่ตอนนี้ แล้วครั้งหน้าจะจับภาพได้ทันที",
-  "Couldn't capture the area from last time. Please choose it again.": "จับภาพพื้นที่ครั้งก่อนไม่ได้ กรุณาเลือกใหม่"
+  "Couldn't capture the area from last time. Please choose it again.": "จับภาพพื้นที่ครั้งก่อนไม่ได้ กรุณาเลือกใหม่",
+  "Couldn't copy or save the screenshot": "คัดลอกหรือบันทึกภาพหน้าจอไม่ได้"
 }

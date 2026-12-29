@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Захопити ту саму область знову",
   "Captures the area you chose last time, without choosing it again.": "Захоплює область, вибрану минулого разу, без повторного вибору.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Минулої області ще немає. Виберіть її зараз, і наступного разу її буде захоплено одразу.",
-  "Couldn't capture the area from last time. Please choose it again.": "Не вдалося захопити минулу область. Виберіть її знову."
+  "Couldn't capture the area from last time. Please choose it again.": "Не вдалося захопити минулу область. Виберіть її знову.",
+  "Couldn't copy or save the screenshot": "Не вдалося скопіювати або зберегти знімок"
 }

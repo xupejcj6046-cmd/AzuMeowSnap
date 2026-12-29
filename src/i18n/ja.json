@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "前回と同じ範囲をキャプチャ",
   "Captures the area you chose last time, without choosing it again.": "前回選んだ範囲を、選び直さずにそのままキャプチャします。",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "前回の範囲がまだありません。今回は範囲を選んでください。次からはすぐにキャプチャできます。",
-  "Couldn't capture the area from last time. Please choose it again.": "前回の範囲をキャプチャできませんでした。範囲を選び直してください。"
+  "Couldn't capture the area from last time. Please choose it again.": "前回の範囲をキャプチャできませんでした。範囲を選び直してください。",
+  "Couldn't copy or save the screenshot": "スクリーンショットをコピーも保存もできませんでした"
 }

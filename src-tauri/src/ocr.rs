@@ -182,26 +182,60 @@ fn recognize_native(png: &[u8]) -> Result<String> {
 }
 
 /// 依 Windows 的語言清單挑第一個能辨識的語言（例如繁中、英文）；清單裡都不能用時，
-/// 改用這台電腦裝好的任何一種辨識語言；一種都沒有就回 `NoRecognitionLanguage`。
+/// 改用這台電腦裝好的任何一種辨識語言。
 #[cfg(windows)]
 fn windows_engine() -> Result<windows::Media::Ocr::OcrEngine> {
     use windows::Media::Ocr::OcrEngine;
-    if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
+    let profile = OcrEngine::TryCreateFromUserProfileLanguages().ok();
+    let available = || {
+        OcrEngine::AvailableRecognizerLanguages()
+            .map(|languages| languages.into_iter().collect::<Vec<_>>())
+            .map_err(|error| anyhow!("{error}"))
+    };
+    pick_engine(profile, available, |language| {
+        OcrEngine::TryCreateFromLanguage(language).map_err(|error| anyhow!("{error}"))
+    })
+}
+
+/// 挑辨識引擎。只有「清單讀得到、而且一種語言都沒裝」才回 `NoRecognitionLanguage`
+/// （畫面會請使用者去加語言）；讀不到清單、或裝了卻開不起來，是一般的辨識失敗，
+/// 原本的錯誤記進紀錄檔（審查 B7）。
+#[cfg(any(windows, test))]
+fn pick_engine<Engine, Language>(
+    profile: Option<Engine>,
+    available: impl FnOnce() -> Result<Vec<Language>>,
+    mut create: impl FnMut(&Language) -> Result<Engine>,
+) -> Result<Engine> {
+    if let Some(engine) = profile {
         return Ok(engine);
     }
-    if let Ok(languages) = OcrEngine::AvailableRecognizerLanguages() {
-        for language in languages {
-            if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&language) {
+    let languages = available().map_err(|error| anyhow!("Windows OCR languages could not be listed: {error}"))?;
+    if languages.is_empty() {
+        return Err(NoRecognitionLanguage.into());
+    }
+    let mut last_error = None;
+    for language in &languages {
+        match create(language) {
+            Ok(engine) => {
                 log::info!("Windows OCR: no profile language can read text; using another installed one");
                 return Ok(engine);
             }
+            Err(error) => last_error = Some(error),
         }
     }
-    Err(NoRecognitionLanguage.into())
+    Err(anyhow!(
+        "none of the {} installed Windows OCR languages could start: {}",
+        languages.len(),
+        last_error.map(|error| error.to_string()).unwrap_or_default()
+    ))
 }
 
-/// 中文、日文、韓文辨識時，整行英文會被黏成一個字；這時再用這台電腦
-/// 裝好的英文辨識讀一次那幾行。沒有英文辨識就照原本的。
+/// 英文重讀最多等這麼久；等不到就用第一次的結果（審查 B5）。
+#[cfg(windows)]
+const ENGLISH_READING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// 中文、日文辨識時，整行英文會被黏成一個字；這時再用這台電腦
+/// 裝好的英文辨識讀一次那幾行。沒有英文辨識、讀失敗或太久就照原本的。
 #[cfg(windows)]
 fn recognize_windows_image(
     engine: &windows::Media::Ocr::OcrEngine,
@@ -209,13 +243,7 @@ fn recognize_windows_image(
 ) -> Result<String> {
     let lines = read_windows_lines(engine, image)?;
     let english = if lines.iter().any(|line| cjk_spacing::needs_english_reading(&line.text)) {
-        match english_engine_for(engine) {
-            Some(english) => read_windows_lines(&english, image).unwrap_or_else(|error| {
-                log::debug!("Windows OCR: English reading skipped: {error}");
-                Vec::new()
-            }),
-            None => Vec::new(),
-        }
+        english_lines(engine, image)
     } else {
         Vec::new()
     };
@@ -223,19 +251,73 @@ fn recognize_windows_image(
     Ok(cjk_spacing::merge_english_lines(&lines, &english).join("\n"))
 }
 
-/// 目前用的是中日韓辨識、而且這台電腦也有英文辨識時，回英文辨識。
 #[cfg(windows)]
-fn english_engine_for(engine: &windows::Media::Ocr::OcrEngine) -> Option<windows::Media::Ocr::OcrEngine> {
+fn english_lines(engine: &windows::Media::Ocr::OcrEngine, image: &image::RgbaImage) -> Vec<cjk_spacing::ReadLine> {
     use windows::Media::Ocr::OcrEngine;
-    let current = engine.RecognizerLanguage().ok()?.LanguageTag().ok()?.to_string();
-    if !["zh", "ja", "ko"].iter().any(|prefix| current.starts_with(prefix)) {
+    let Some(current) = engine
+        .RecognizerLanguage()
+        .and_then(|language| language.LanguageTag())
+        .ok()
+        .map(|tag| tag.to_string())
+    else {
+        return Vec::new();
+    };
+    if !rereads_english_for(&current) {
+        return Vec::new();
+    }
+    let Some(english) = OcrEngine::AvailableRecognizerLanguages().ok().and_then(|languages| {
+        languages
+            .into_iter()
+            .filter_map(|language| language.LanguageTag().ok().map(|tag| tag.to_string()))
+            .find(|tag| tag.starts_with("en"))
+    }) else {
+        return Vec::new();
+    };
+    // WinRT 的辨識沒有逾時，放到另一條執行緒等，太久就不等了。
+    let image = image.clone();
+    let read = run_with_timeout(ENGLISH_READING_TIMEOUT, move || -> Result<Vec<cjk_spacing::ReadLine>> {
+        let language = windows::Globalization::Language::CreateLanguage(&windows::core::HSTRING::from(english))
+            .map_err(|error| anyhow!("{error}"))?;
+        let engine = OcrEngine::TryCreateFromLanguage(&language).map_err(|error| anyhow!("{error}"))?;
+        read_windows_lines(&engine, &image)
+    });
+    match read {
+        Some(Ok(lines)) => lines,
+        Some(Err(error)) => {
+            log::debug!("Windows OCR: English reading skipped: {error}");
+            Vec::new()
+        }
+        None => {
+            log::warn!("Windows OCR: English reading took too long; keeping the first reading");
+            Vec::new()
+        }
+    }
+}
+
+/// 英文重讀只給中文、日文辨識。韓文用空格分詞，英文辨識讀不了韓文字（審查 A2）。
+#[cfg(any(windows, test))]
+fn rereads_english_for(language_tag: &str) -> bool {
+    ["zh", "ja"].iter().any(|prefix| {
+        language_tag == *prefix || language_tag.starts_with(&format!("{prefix}-"))
+    })
+}
+
+/// 在另一條執行緒跑 `work`，超過 `timeout` 就回 `None`（那條執行緒做完自己結束）。
+#[cfg(any(windows, test))]
+fn run_with_timeout<T: Send + 'static>(
+    timeout: std::time::Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("azu-ocr-english".into())
+        .spawn(move || {
+            let _ = sender.send(work());
+        });
+    if spawned.is_err() {
         return None;
     }
-    OcrEngine::AvailableRecognizerLanguages()
-        .ok()?
-        .into_iter()
-        .find(|language| language.LanguageTag().is_ok_and(|tag| tag.to_string().starts_with("en")))
-        .and_then(|language| OcrEngine::TryCreateFromLanguage(&language).ok())
+    receiver.recv_timeout(timeout).ok()
 }
 
 #[cfg(windows)]
@@ -347,6 +429,31 @@ mod windows_tests {
         assert!(!text.trim().is_empty());
     }
 
+    /// 審查 B4：量英文重讀多花多少時間。AZUSNAP_TEST_OCR_TIMING 放一張 1080p 的圖。
+    #[test]
+    #[ignore = "needs a generated 1080p image at AZUSNAP_TEST_OCR_TIMING"]
+    fn windows_ocr_english_rereading_cost() {
+        let png = std::fs::read(std::env::var("AZUSNAP_TEST_OCR_TIMING").unwrap()).unwrap();
+        let image = image::load_from_memory(&png).unwrap().into_rgba8();
+        let engine = super::windows_engine().unwrap();
+        // 先暖機一次，不算時間。
+        super::recognize_windows_image(&engine, &image).unwrap();
+        let rounds = 5;
+        let started = std::time::Instant::now();
+        for _ in 0..rounds {
+            super::read_windows_lines(&engine, &image).unwrap();
+        }
+        let once = started.elapsed() / rounds;
+        let started = std::time::Instant::now();
+        let mut text = String::new();
+        for _ in 0..rounds {
+            text = super::recognize_windows_image(&engine, &image).unwrap();
+        }
+        let with_english = started.elapsed() / rounds;
+        println!("TIMING {}x{} once={once:?} with_english={with_english:?}", image.width(), image.height());
+        println!("---OCR---\n{text}\n---END---");
+    }
+
     #[test]
     fn converts_decoded_rgba_pixels_to_windows_bgra_order() {
         let mut pixels = vec![1, 2, 3, 4, 10, 20, 30, 40];
@@ -358,6 +465,55 @@ mod windows_tests {
 #[cfg(test)]
 mod routing_tests {
     use super::*;
+
+    /// 審查 B7：只有「清單讀得到而且是空的」才說沒裝語言。
+    #[test]
+    fn only_an_empty_language_list_means_no_language_is_installed() {
+        let none = pick_engine::<u8, &str>(None, || Ok(vec![]), |_| Ok(1)).unwrap_err();
+        assert_eq!(failure_message(&none), NO_LANGUAGE_MESSAGE);
+
+        let unlisted = pick_engine::<u8, &str>(None, || Err(anyhow!("RPC failed")), |_| Ok(1)).unwrap_err();
+        assert_eq!(failure_message(&unlisted), "Local OCR failed.");
+        assert!(unlisted.to_string().contains("RPC failed"), "the original error is kept for the log");
+
+        let broken = pick_engine::<u8, &str>(None, || Ok(vec!["zh-Hant-TW", "en-US"]), |_| Err(anyhow!("busy")))
+            .unwrap_err();
+        assert_eq!(failure_message(&broken), "Local OCR failed.");
+        assert!(broken.to_string().contains("busy"));
+
+        let mut tried = Vec::new();
+        let second = pick_engine(None, || Ok(vec!["zh-Hant-TW", "en-US"]), |language| {
+            tried.push(*language);
+            if *language == "en-US" { Ok(7) } else { Err(anyhow!("busy")) }
+        });
+        assert_eq!(second.unwrap(), 7);
+        assert_eq!(tried, ["zh-Hant-TW", "en-US"]);
+        assert_eq!(pick_engine::<u8, &str>(Some(3), || panic!("not listed"), |_| panic!("not created")).unwrap(), 3);
+    }
+
+    /// 審查 A2：英文重讀只給中文、日文，韓文不重讀。
+    #[test]
+    fn english_is_read_again_only_for_chinese_and_japanese() {
+        for tag in ["zh-Hant-TW", "zh-Hans-CN", "zh", "ja", "ja-JP"] {
+            assert!(rereads_english_for(tag), "{tag}");
+        }
+        for tag in ["ko", "ko-KR", "en-US", "de-DE", "zhx", ""] {
+            assert!(!rereads_english_for(tag), "{tag}");
+        }
+    }
+
+    /// 審查 B5：等太久就不等，回 None；做得完就回結果。
+    #[test]
+    fn a_slow_reading_is_abandoned_after_the_timeout() {
+        let started = std::time::Instant::now();
+        let slow = run_with_timeout(std::time::Duration::from_millis(50), || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            1
+        });
+        assert_eq!(slow, None);
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(run_with_timeout(std::time::Duration::from_secs(5), || 2), Some(2));
+    }
 
     #[test]
     fn recognized_model_text_only_uses_the_model() {

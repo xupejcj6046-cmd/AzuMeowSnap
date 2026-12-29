@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Снять ту же область снова",
   "Captures the area you chose last time, without choosing it again.": "Снимает область, выбранную в прошлый раз, без повторного выбора.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Прошлой области пока нет. Выберите её сейчас, и в следующий раз она снимется сразу.",
-  "Couldn't capture the area from last time. Please choose it again.": "Не удалось снять прошлую область. Выберите её заново."
+  "Couldn't capture the area from last time. Please choose it again.": "Не удалось снять прошлую область. Выберите её заново.",
+  "Couldn't copy or save the screenshot": "Не удалось скопировать или сохранить снимок"
 }

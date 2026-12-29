@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "Przechwyć ten sam obszar ponownie",
   "Captures the area you chose last time, without choosing it again.": "Przechwytuje obszar wybrany ostatnio, bez ponownego zaznaczania.",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "Nie ma jeszcze poprzedniego obszaru. Wybierz go teraz, a następnym razem zostanie przechwycony od razu.",
-  "Couldn't capture the area from last time. Please choose it again.": "Nie udało się przechwycić poprzedniego obszaru. Wybierz go ponownie."
+  "Couldn't capture the area from last time. Please choose it again.": "Nie udało się przechwycić poprzedniego obszaru. Wybierz go ponownie.",
+  "Couldn't copy or save the screenshot": "Nie udało się skopiować ani zapisać zrzutu"
 }

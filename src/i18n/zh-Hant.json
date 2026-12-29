@@ -1141,5 +1141,6 @@
   "Capture the Same Area Again": "重截上次的範圍",
   "Captures the area you chose last time, without choosing it again.": "直接截上次框的地方，不用再框一次。",
   "No area from last time yet. Choose one now, and next time it is captured right away.": "還沒有上次的範圍。這次先框一次，下次就能直接截。",
-  "Couldn't capture the area from last time. Please choose it again.": "上次的範圍截不到，請重新框一次。"
+  "Couldn't capture the area from last time. Please choose it again.": "上次的範圍截不到，請重新框一次。",
+  "Couldn't copy or save the screenshot": "截圖沒有複製也沒有存到"
 }
