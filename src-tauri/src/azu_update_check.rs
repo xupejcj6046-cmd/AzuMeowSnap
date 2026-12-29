@@ -21,11 +21,11 @@ use std::time::{Duration, Instant};
 pub const REPOSITORY: &str = "xupejcj6046-cmd/AzuMeowSnap";
 const DEADLINE: Duration = Duration::from_secs(5);
 /// Fork build number; release tags look like `v1.7.3-azusnap.1`.
-pub const FORK_BUILD: u32 = 1;
+pub const FORK_BUILD: u32 = 2;
 /// The version as one constant: it must equal the release version exactly
 /// (the update compares it, and the release script looks for it in the exe).
 /// Keep the number after `-azusnap.` equal to `FORK_BUILD`.
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-azusnap.1");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-azusnap.2");
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -26,7 +26,7 @@ test("Windows updates go through the series azu-update commands, not the Tauri u
   assert.match(settings, /if \(updateState\.kind === "available"\) return void \(updateState\.canInstall \? downloadUpdate\(\) : openRecoveryPage\(\)\);/);
   assert.match(settings, /t\(updateState\.canInstall \? "Download Update" : "Open Releases Page"\)/);
   assert.match(checker, /pub const REPOSITORY: &str = "xupejcj6046-cmd\/AzuMeowSnap";/);
-  assert.match(checker, /pub const VERSION: &str = concat!\(env!\("CARGO_PKG_VERSION"\), "-azusnap\.1"\);/);
+  assert.match(checker, /pub const VERSION: &str = concat!\(env!\("CARGO_PKG_VERSION"\), "-azusnap\.2"\);/);
   assert.match(checker, /Config::new\("AzuMeowSnap", VERSION, REPOSITORY, Kind::Portable\)/);
   assert.match(checker, /\.https_only\(true\)/, "the announce-only checker off Windows stays https only");
   assert.match(updates, /const RELEASE_PAGE: &str = "https:\/\/github\.com\/xupejcj6046-cmd\/AzuMeowSnap\/releases\/latest";/);
