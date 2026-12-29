@@ -188,7 +188,7 @@ pub async fn recognize_prepared_ocr_local(
         Ok(Err(error)) => {
             log::error!("local OCR recognition failed: {error:#}");
             requests.restore_after_failure(&lease);
-            Err("Local OCR failed.".into())
+            Err(crate::ocr::failure_message(&error).into())
         }
         Err(error) => {
             log::error!("local OCR worker failed: {error}");
@@ -639,7 +639,10 @@ pub async fn recognize_asset_local(
             (png, asset.source_application.clone(), identity)
         };
         let text = crate::ocr::recognize_text(&png, app.path().resource_dir().ok().as_deref())
-            .map_err(|_| "Local OCR failed.".to_string())?;
+            .map_err(|error| {
+                log::error!("library OCR recognition failed: {error:#}");
+                crate::ocr::failure_message(&error).to_string()
+            })?;
         // This result owns a snapshot: editing the source does not change its pixels.
         Ok(import_result(&app, &png, text, source, Some(identity)))
     })
@@ -754,7 +757,7 @@ async fn rerecognize_history(
                     return Err("The OCR engine changed. Try again.".to_string());
                 }
                 crate::ocr::recognize_text(&png, resources.as_deref())
-                    .map_err(|_| "Local OCR failed.".to_string())
+                    .map_err(|error| crate::ocr::failure_message(&error).to_string())
             })
             .await
             .map_err(|_| HISTORY_OCR_FAILED.to_string())??

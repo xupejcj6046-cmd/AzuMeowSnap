@@ -212,6 +212,28 @@ export function drawMark(mark: AnnotationMark, r: RenderContext, ctx: CanvasRend
       ctx.stroke();
       break;
     }
+    case "ellipse": {
+      // 阿梓喵截：橢圓框，粗細、顏色跟矩形框一樣算。
+      const scale = geometryScale(r);
+      const outputRect = scaleRectForRender(standardized(mark.rect), scale);
+      const p = { x: minX(outputRect), y: minY(outputRect) };
+      const w = outputRect.width;
+      const h = outputRect.height;
+      ctx.strokeStyle = colorValue(mark.color);
+      ctx.lineWidth = mark.width * scale.stroke;
+      if (w < 1 && h < 1) {
+        const dot = Math.max(mark.width * scale.stroke * 0.7, 2 * scale.stroke);
+        ctx.fillStyle = colorValue(mark.color);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, dot / 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      ctx.beginPath();
+      ctx.ellipse(p.x + w / 2, p.y + h / 2, Math.max(0.5, w / 2), Math.max(0.5, h / 2), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
     case "line": {
       const start = exportPoint(mark.start, r);
       const end = exportPoint(mark.end, r);

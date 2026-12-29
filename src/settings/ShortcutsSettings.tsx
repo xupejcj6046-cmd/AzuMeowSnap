@@ -17,6 +17,8 @@ function setEditingInterception(editing: boolean): Promise<void> {
 
 const ACTIONS: Array<{ action: ShortcutAction; title: string; description: string; icon: IconName; command: string }> = [
   { action: "capture", title: "Screenshot", description: "Choose a window or region to capture.", icon: "camera.viewfinder", command: "kiri --capture" },
+  // 重截上次的區域（12/29）：預設 Ctrl+Shift+Alt+A
+  { action: "captureAgain", title: "Capture the Same Area Again", description: "Captures the area you chose last time, without choosing it again.", icon: "rectangle.dashed", command: "kiri --capture-again" },
   { action: "record", title: "Record", description: "Choose a region for a new recording.", icon: "record.circle.fill", command: "kiri --record" },
   { action: "ocr", title: "Recognize Text", description: "Choose a region to recognize text.", icon: "text.viewfinder", command: "kiri --ocr" },
   { action: "library", title: "Show main window", description: "Bring Kiri to the front.", icon: "photo.on.rectangle", command: "kiri --library" },
@@ -357,7 +359,7 @@ function ShortcutReference() {
   const alt = mac ? "⌥" : "Alt";
   const groups: Array<{ title: string; rows: ReferenceRow[] }> = [
     { title: "Capture and image editing", rows: [
-      ["Select", ["V"]], ["Pen", ["P"]], ["Rectangle", ["R"]], ["Line", ["L"]], ["Arrow", ["A"]], ["Text", ["T"]],
+      ["Select", ["V"]], ["Pen", ["P"]], ["Rectangle", ["R"]], ["Ellipse", ["O"]], ["Line", ["L"]], ["Arrow", ["A"]], ["Text", ["T"]],
       ["Label bubble", ["B"]], ["Numbered callout", ["N"]], ["Mosaic", ["M"]], ["Watermark", ["W"]],
       ["Crop saved image", ["C"]], ["Finish screenshot / save image", ["Enter"]],
       // 選範圍畫面的單鍵（12/25 接手 ShareX ①③）

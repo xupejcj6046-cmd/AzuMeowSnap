@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows è impostato per scorrere solo la finestra in primo piano, quindi lo scorrimento automatico non viene usato. Scorri a mano.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Lo scorrimento automatico si è fermato dove la pagina sembra finire. Controlla l'anteprima, poi scegli “Fine” per salvare, o continua a scorrere a mano.",
   "The current image in the frame is not available. Try again, or cancel.": "L'immagine attuale nel riquadro non è disponibile. Riprova o annulla.",
-  "Save as a normal screenshot": "Salva come screenshot normale"
+  "Save as a normal screenshot": "Salva come screenshot normale",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows non sa ancora leggere il testo. Aggiungi una lingua in Impostazioni > Data/ora e lingua > Lingua e area geografica, poi riprova.",
+  "Ellipse (O)": "Ellisse (O)",
+  "Hold Shift to draw a circle.": "Tieni premuto Maiusc per un cerchio.",
+  "Hold Shift to draw a square.": "Tieni premuto Maiusc per un quadrato.",
+  "Capture the Same Area Again": "Cattura di nuovo la stessa area",
+  "Captures the area you chose last time, without choosing it again.": "Cattura l’area scelta l’ultima volta, senza sceglierla di nuovo.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Non c’è ancora un’area precedente. Scegline una ora: la prossima volta verrà catturata subito.",
+  "Couldn't capture the area from last time. Please choose it again.": "Impossibile catturare l’area precedente. Sceglila di nuovo."
 }

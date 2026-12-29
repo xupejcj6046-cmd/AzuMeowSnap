@@ -166,9 +166,10 @@ function parseMark(value, index, ids, totals) {
         width: parseWidth(mark.width, `${path}.width`),
       };
     case "rectangle":
+    case "ellipse":
       exactKeys(mark, ["kind", "id", "rect", "color", "width"], path);
       return {
-        kind: "rectangle",
+        kind: mark.kind,
         id: parseId(mark.id, `${path}.id`, ids),
         rect: parseRect(mark.rect, `${path}.rect`),
         color: parseColor(mark.color, `${path}.color`),

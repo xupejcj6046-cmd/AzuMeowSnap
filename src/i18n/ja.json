@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows が前面のウィンドウだけをスクロールする設定のため、自動スクロールは使いません。手動でスクロールしてください。",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "ページの最後らしい所で自動スクロールを止めました。プレビューを確認して「完了」で保存するか、手動でスクロールを続けてください。",
   "The current image in the frame is not available. Try again, or cancel.": "枠内の今の画面を取得できません。もう一度試すか、キャンセルしてください。",
-  "Save as a normal screenshot": "通常のスクリーンショットとして保存"
+  "Save as a normal screenshot": "通常のスクリーンショットとして保存",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows に文字を読み取れる言語がありません。「設定 > 時刻と言語 > 言語と地域」で言語を追加してから、もう一度試してください。",
+  "Ellipse (O)": "楕円 (O)",
+  "Hold Shift to draw a circle.": "Shift を押しながら描くと正円になります。",
+  "Hold Shift to draw a square.": "Shift を押しながら描くと正方形になります。",
+  "Capture the Same Area Again": "前回と同じ範囲をキャプチャ",
+  "Captures the area you chose last time, without choosing it again.": "前回選んだ範囲を、選び直さずにそのままキャプチャします。",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "前回の範囲がまだありません。今回は範囲を選んでください。次からはすぐにキャプチャできます。",
+  "Couldn't capture the area from last time. Please choose it again.": "前回の範囲をキャプチャできませんでした。範囲を選び直してください。"
 }

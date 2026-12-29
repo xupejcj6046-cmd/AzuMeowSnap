@@ -15,6 +15,7 @@ mod azu_registration;
 mod azu_recording_limits;
 mod azu_record_again;
 mod azu_window_capture;
+mod azu_capture_again;
 #[cfg(windows)]
 pub use azu_registration::{azu_uninstall, UNINSTALL_ARG};
 mod azu_upload;
@@ -759,6 +760,7 @@ fn desktop_launch_opens_library(args: &[String]) -> bool {
                     | shortcut_settings::ShortcutAction::CaptureWindow
                     | shortcut_settings::ShortcutAction::RecordMp4
                     | shortcut_settings::ShortcutAction::RecordGif
+                    | shortcut_settings::ShortcutAction::CaptureAgain
             )
         )
 }
@@ -768,7 +770,8 @@ fn desktop_shortcut_action(args: &[String]) -> Option<shortcut_settings::Shortcu
     [("--capture", ShortcutAction::Capture), ("--record", ShortcutAction::Record),
         ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library),
         ("--capture-instant", ShortcutAction::CaptureInstant), ("--capture-window", ShortcutAction::CaptureWindow),
-        ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif)]
+        ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif),
+        ("--capture-again", ShortcutAction::CaptureAgain)]
         .into_iter().find_map(|(flag, action)| args.iter().any(|argument| argument == flag).then_some(action))
 }
 
@@ -837,6 +840,30 @@ fn record_menu_labels(language: &str) -> (&'static str, &'static str) {
         "nl" => ("Opnemen", "Hetzelfde gebied opnieuw opnemen"),
         "uk" => ("Запис", "Записати ту саму область"),
         _ => ("Record", "Record the Same Area Again"),
+    }
+}
+
+/// 重截上次的區域：系統匣的那一項（跟介面字典「Capture the Same Area Again」一樣）
+fn capture_again_menu_label(language: &str) -> &'static str {
+    match language {
+        "zh-Hans" | "zh-CN" => "重截上次的范围",
+        "ja" => "前回と同じ範囲をキャプチャ",
+        "zh-Hant" => "重截上次的範圍",
+        "de" => "Gleichen Bereich erneut erfassen",
+        "ko" => "지난번 영역 다시 캡처",
+        "fr" => "Recapturer la même zone",
+        "ru" => "Снять ту же область снова",
+        "es" => "Capturar la misma zona otra vez",
+        "pt-BR" => "Capturar a mesma área de novo",
+        "it" => "Cattura di nuovo la stessa area",
+        "th" => "จับภาพพื้นที่เดิมอีกครั้ง",
+        "vi" => "Chụp lại cùng vùng lần trước",
+        "id" => "Tangkap area yang sama lagi",
+        "tr" => "Aynı alanı yeniden yakala",
+        "pl" => "Przechwyć ten sam obszar ponownie",
+        "nl" => "Hetzelfde gebied opnieuw vastleggen",
+        "uk" => "Захопити ту саму область знову",
+        _ => "Capture the Same Area Again",
     }
 }
 
@@ -1074,6 +1101,8 @@ fn build_tray_menu(
         tray_menu_entries(language);
     let open_library = MenuItem::with_id(app, open_id, open_label, true, None::<&str>)?;
     let capture = MenuItem::with_id(app, capture_id, capture_label, true, None::<&str>)?;
+    // 重截上次的區域：還沒框過時改開一般框選，畫面上說原因。
+    let capture_again = MenuItem::with_id(app, "capture-again", capture_again_menu_label(language), true, None::<&str>)?;
     let (record_label, record_again_label) = record_menu_labels(language);
     // During a recording the same item stops and saves it, like the record key.
     let record = MenuItem::with_id(app, "record", record_label, true, None::<&str>)?;
@@ -1096,7 +1125,7 @@ fn build_tray_menu(
     delay_refs.extend(delays.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>));
     let delayed = Submenu::with_id_and_items(app, "delayed-capture", delayed_capture_menu_label(language), true, &delay_refs)?;
     let quit = MenuItem::with_id(app, quit_id, quit_label, true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open_library, &capture, &delayed, &record, &record_again, &quit])?;
+    let menu = Menu::with_items(app, &[&open_library, &capture, &capture_again, &delayed, &record, &record_again, &quit])?;
     #[cfg(target_os = "linux")]
     if phase != TrayRecordingPhase::Idle {
         let (recording_label, pause_label, stop_label) = linux_tray_recording_labels(language);
@@ -1124,7 +1153,7 @@ fn build_tray_menu(
                 None::<&str>,
             )?,
             // Above Quit, below Record and Record the Same Area Again
-            5,
+            6,
         )?;
     }
     Ok(menu)
@@ -1314,6 +1343,10 @@ fn install_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 cancel_delayed_capture(app);
                 schedule_capture_start(app, "tray");
             }
+            "capture-again" => {
+                cancel_delayed_capture(app);
+                azu_capture_again::schedule(app, "tray");
+            }
             "record" => toggle_recording(app, "tray"),
             "record-again" => {
                 // While recording, it stops like the record item.
@@ -1480,9 +1513,15 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
             cancel_delayed_capture(app);
             azu_window_capture::schedule(app, source);
         }
-        // AzuMeowSnap still hides OCR: its hotkey and --ocr do nothing.
+        // 重截上次的區域（12/29）：不出選範圍畫面，直接截上次框的地方
+        ShortcutAction::CaptureAgain => {
+            cancel_delayed_capture(app);
+            azu_capture_again::schedule(app, source);
+        }
+        // 文字辨識（12/29 打開）：框選後用 Windows 內建辨識
         ShortcutAction::Ocr => {
-            log::info!("[shortcut] {action:?} is hidden in AzuMeowSnap ({source})");
+            cancel_delayed_capture(app);
+            schedule_capture_mode(app, source, state::CaptureMode::Ocr);
         }
         ShortcutAction::RecordingPauseResume | ShortcutAction::RecordingStop => {
             let epoch = app.state::<shortcut_settings::ShortcutBindings>().recording_epoch();
@@ -1515,6 +1554,12 @@ fn dispatch_shortcut_action(app: &tauri::AppHandle, action: shortcut_settings::S
             }) { log::warn!("[{source}] could not schedule library open: {error}"); }
         }
     }
+}
+
+/// 重截上次的區域用不了時：開一般框選，畫面上的提示先說原因（`notice` 是介面字典的英文句）。
+pub(crate) fn schedule_capture_with_notice(app: &tauri::AppHandle, source: &'static str, notice: &'static str) {
+    schedule_capture_launch(app, source, state::CaptureMode::Screenshot,
+        state::CaptureLaunch { notice: Some(notice), ..Default::default() });
 }
 
 fn schedule_capture_mode(app: &tauri::AppHandle, source: &'static str, mode: state::CaptureMode) {
@@ -1805,7 +1850,8 @@ mod tests {
         for (flag, action) in [("--capture", ShortcutAction::Capture), ("--record", ShortcutAction::Record),
             ("--ocr", ShortcutAction::Ocr), ("--library", ShortcutAction::Library),
             ("--capture-instant", ShortcutAction::CaptureInstant), ("--capture-window", ShortcutAction::CaptureWindow),
-            ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif)] {
+            ("--record-mp4", ShortcutAction::RecordMp4), ("--record-gif", ShortcutAction::RecordGif),
+            ("--capture-again", ShortcutAction::CaptureAgain)] {
             assert_eq!(super::desktop_shortcut_action(&["kiri".into(), flag.into()]), Some(action));
         }
         assert_eq!(super::desktop_shortcut_action(&["kiri".into(), "--unknown".into()]), None);

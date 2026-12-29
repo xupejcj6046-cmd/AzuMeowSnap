@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows налаштовано прокручувати лише вікно на передньому плані, тож автопрокручування не використовується. Прокручуйте вручну.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Автопрокручування зупинилося там, де сторінка, схоже, закінчується. Перегляньте попередній перегляд і виберіть «Готово», щоб зберегти, або прокручуйте далі вручну.",
   "The current image in the frame is not available. Try again, or cancel.": "Поточне зображення в рамці недоступне. Спробуйте ще раз або скасуйте.",
-  "Save as a normal screenshot": "Зберегти як звичайний знімок"
+  "Save as a normal screenshot": "Зберегти як звичайний знімок",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows ще не вміє читати текст. Додайте мову в «Настройки > Час і мова > Мова та регіон» і спробуйте знову.",
+  "Ellipse (O)": "Еліпс (O)",
+  "Hold Shift to draw a circle.": "Утримуйте Shift, щоб намалювати коло.",
+  "Hold Shift to draw a square.": "Утримуйте Shift, щоб намалювати квадрат.",
+  "Capture the Same Area Again": "Захопити ту саму область знову",
+  "Captures the area you chose last time, without choosing it again.": "Захоплює область, вибрану минулого разу, без повторного вибору.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Минулої області ще немає. Виберіть її зараз, і наступного разу її буде захоплено одразу.",
+  "Couldn't capture the area from last time. Please choose it again.": "Не вдалося захопити минулу область. Виберіть її знову."
 }

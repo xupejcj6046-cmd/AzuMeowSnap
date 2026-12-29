@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "O Windows está configurado para rolar só a janela em primeiro plano, então a rolagem automática não é usada. Role manualmente.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "A rolagem automática parou onde a página parece terminar. Confira a prévia e escolha “Concluir” para salvar, ou continue rolando manualmente.",
   "The current image in the frame is not available. Try again, or cancel.": "A imagem atual do quadro não está disponível. Tente de novo ou cancele.",
-  "Save as a normal screenshot": "Salvar como captura normal"
+  "Save as a normal screenshot": "Salvar como captura normal",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "O Windows ainda não consegue ler texto. Adicione um idioma em Configurações > Hora e idioma > Idioma e região e tente de novo.",
+  "Ellipse (O)": "Elipse (O)",
+  "Hold Shift to draw a circle.": "Segure Shift para desenhar um círculo.",
+  "Hold Shift to draw a square.": "Segure Shift para desenhar um quadrado.",
+  "Capture the Same Area Again": "Capturar a mesma área de novo",
+  "Captures the area you chose last time, without choosing it again.": "Captura a área escolhida da última vez, sem escolher de novo.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Ainda não há uma área anterior. Escolha uma agora e, da próxima vez, ela será capturada na hora.",
+  "Couldn't capture the area from last time. Please choose it again.": "Não foi possível capturar a área anterior. Escolha-a de novo."
 }

@@ -23,8 +23,8 @@ pub const FORMAT: &str = "AzuMeowSnap-settings";
 pub const VERSION: u64 = 1;
 const BACKUP_FILE: &str = "settings-before-import.json";
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-/// Global shortcuts the settings page shows. OCR stays hidden in AzuMeowSnap;
-/// recording came back on 12/25 (錄 GIF 與短影片).
+/// Global shortcuts carried in the file: recording came back on 12/25 (錄 GIF 與短影片).
+/// 文字辨識和重截上次的範圍（12/29）還沒放進來：要改檔案格式，之後另外做。
 const SHORTCUTS: [(ShortcutAction, &str); 3] = [
     (ShortcutAction::Capture, "capture"),
     (ShortcutAction::Library, "library"),

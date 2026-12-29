@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "В Windows включена прокрутка только окна на переднем плане, поэтому автопрокрутка не используется. Прокручивайте вручную.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Автопрокрутка остановилась там, где страница, похоже, заканчивается. Проверьте предпросмотр и выберите «Готово», чтобы сохранить, или продолжайте вручную.",
   "The current image in the frame is not available. Try again, or cancel.": "Текущее изображение в рамке недоступно. Попробуйте ещё раз или отмените.",
-  "Save as a normal screenshot": "Сохранить как обычный снимок"
+  "Save as a normal screenshot": "Сохранить как обычный снимок",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows пока не умеет читать текст. Добавьте язык в «Параметры > Время и язык > Язык и регион» и попробуйте снова.",
+  "Ellipse (O)": "Эллипс (O)",
+  "Hold Shift to draw a circle.": "Удерживайте Shift, чтобы нарисовать круг.",
+  "Hold Shift to draw a square.": "Удерживайте Shift, чтобы нарисовать квадрат.",
+  "Capture the Same Area Again": "Снять ту же область снова",
+  "Captures the area you chose last time, without choosing it again.": "Снимает область, выбранную в прошлый раз, без повторного выбора.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Прошлой области пока нет. Выберите её сейчас, и в следующий раз она снимется сразу.",
+  "Couldn't capture the area from last time. Please choose it again.": "Не удалось снять прошлую область. Выберите её заново."
 }

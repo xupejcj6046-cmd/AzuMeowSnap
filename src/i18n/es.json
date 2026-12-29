@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows está configurado para desplazar solo la ventana que está al frente, así que no se usa el desplazamiento automático. Desplázate a mano.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "El desplazamiento automático se detuvo donde parece que termina la página. Revisa la vista previa y elige “Listo” para guardar, o sigue desplazándote a mano.",
   "The current image in the frame is not available. Try again, or cancel.": "No se puede obtener la imagen actual del marco. Inténtalo de nuevo o cancela.",
-  "Save as a normal screenshot": "Guardar como captura normal"
+  "Save as a normal screenshot": "Guardar como captura normal",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows aún no puede leer texto. Añade un idioma en Configuración > Hora e idioma > Idioma y región y vuelve a intentarlo.",
+  "Ellipse (O)": "Elipse (O)",
+  "Hold Shift to draw a circle.": "Mantén Mayús para dibujar un círculo.",
+  "Hold Shift to draw a square.": "Mantén Mayús para dibujar un cuadrado.",
+  "Capture the Same Area Again": "Capturar la misma zona otra vez",
+  "Captures the area you chose last time, without choosing it again.": "Captura la zona que elegiste la última vez, sin volver a elegirla.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Todavía no hay una zona anterior. Elige una ahora y la próxima vez se capturará al instante.",
+  "Couldn't capture the area from last time. Please choose it again.": "No se pudo capturar la zona anterior. Vuelve a elegirla."
 }

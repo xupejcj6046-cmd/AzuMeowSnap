@@ -5,6 +5,9 @@ import type { Rect } from "../annotation/geom";
 import { capturePanelLayout } from "../windows/toolbar-layout.js";
 import "./ocr-result-panel.css";
 
+/** 阿梓喵截：跟後端 `crate::ocr::NO_LANGUAGE_MESSAGE` 同一句，Windows 沒有辨識語言時顯示。 */
+export const OCR_NO_LANGUAGE = "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.";
+
 export function OcrResultPanel({ text, saved, error, anchor, bounds, modeSelectorBounds, onCopy, onClose, onReselect }: {
   text: string;
   saved: boolean;

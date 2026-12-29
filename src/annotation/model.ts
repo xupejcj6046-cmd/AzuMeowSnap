@@ -17,7 +17,7 @@ import {
   standardized,
 } from "./geom";
 
-export type Tool = "select" | "pen" | "rectangle" | "line" | "arrow" | "text" | "label" | "callout" | "mosaic" | "watermark";
+export type Tool = "select" | "pen" | "rectangle" | "ellipse" | "line" | "arrow" | "text" | "label" | "callout" | "mosaic" | "watermark";
 
 export type ColorPreset =
   | "violet"
@@ -106,6 +106,8 @@ export type AnnotationMark =
   | WatermarkMark
   | { kind: "pen"; id: number; points: Point[]; color: ColorPreset; width: number }
   | { kind: "rectangle"; id: number; rect: Rect; color: ColorPreset; width: number }
+  /** 阿梓喵截：橢圓框，rect 是外框。 */
+  | { kind: "ellipse"; id: number; rect: Rect; color: ColorPreset; width: number }
   | { kind: "line"; id: number; start: Point; end: Point; color: ColorPreset; width: number }
   | { kind: "arrow"; id: number; start: Point; end: Point; color: ColorPreset; width: number }
   | {
@@ -405,6 +407,13 @@ function hitTestMark(
         Math.max(6 * scale.y, mark.width),
       );
     }
+    case "ellipse": {
+      // 點在框線上或框裡面都算點到，跟矩形框一樣好選。
+      const r = standardized(mark.rect);
+      const rx = r.width / 2 + Math.max(6 * scale.x, mark.width);
+      const ry = r.height / 2 + Math.max(6 * scale.y, mark.width);
+      return ((p.x - r.x - r.width / 2) / rx) ** 2 + ((p.y - r.y - r.height / 2) / ry) ** 2 <= 1;
+    }
     case "line":
     case "arrow":
       return (
@@ -478,7 +487,8 @@ export function translateMark(mark: AnnotationMark, by: Point, bounds: Rect): An
       const ty = clampTranslation(by.y, minY(b), maxY(b), minY(bounds), maxY(bounds));
       return { ...mark, points: mark.points.map((p) => ({ x: p.x + tx, y: p.y + ty })) };
     }
-    case "rectangle": {
+    case "rectangle":
+    case "ellipse": {
       const b = standardized(mark.rect);
       const tx = clampTranslation(by.x, minX(b), maxX(b), minX(bounds), maxX(bounds));
       const ty = clampTranslation(by.y, minY(b), maxY(b), minY(bounds), maxY(bounds));
@@ -535,7 +545,7 @@ export function resizeAnnotationMark(mark: AnnotationMark, handle: string, point
   if (mark.kind === "line" || mark.kind === "arrow") return mark;
   const before = selectionBounds(mark);
   const next = resizeRect(before, handle, point, bounds);
-  if (mark.kind === "rectangle") return {...mark, rect: next};
+  if (mark.kind === "rectangle" || mark.kind === "ellipse") return {...mark, rect: next};
   if (mark.kind === "callout") {
     const sx = next.width / before.width, sy = next.height / before.height;
     const factor = Math.min(sx, sy);
@@ -698,6 +708,7 @@ export function selectionBounds(mark: AnnotationMark): Rect {
       return { x: b.x - pad, y: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2 };
     }
     case "rectangle":
+    case "ellipse":
       return standardized(mark.rect);
     case "line":
     case "arrow": {
@@ -739,6 +750,25 @@ export function calloutPartAt(mark: CalloutMark, point: Point): "badge" | "label
 
 export function nextCalloutNumber(marks: AnnotationMark[]): number {
   return Math.min(999, marks.reduce((next, mark) => mark.kind === "callout" ? Math.max(next, mark.number + 1) : next, 1));
+}
+
+/**
+ * 阿梓喵截：從按下的點拖到目前的點，框出矩形或橢圓的外框。按住 Shift（square）
+ * 時寬高一樣（正方形、正圓），而且不會超出畫布。
+ */
+export function dragShapeRect(start: Point, point: Point, square: boolean, bounds?: Rect): Rect {
+  let dx = point.x - start.x, dy = point.y - start.y;
+  if (square) {
+    let side = Math.max(Math.abs(dx), Math.abs(dy));
+    if (bounds) {
+      const roomX = dx < 0 ? start.x - minX(bounds) : maxX(bounds) - start.x;
+      const roomY = dy < 0 ? start.y - minY(bounds) : maxY(bounds) - start.y;
+      side = Math.max(0, Math.min(side, roomX, roomY));
+    }
+    dx = (dx < 0 ? -1 : 1) * side;
+    dy = (dy < 0 ? -1 : 1) * side;
+  }
+  return {x: Math.min(start.x, start.x + dx), y: Math.min(start.y, start.y + dy), width: Math.abs(dx), height: Math.abs(dy)};
 }
 
 /** Arrow head geometry (spec §5.4). */

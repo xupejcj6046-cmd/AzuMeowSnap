@@ -11,6 +11,32 @@ mod paddle;
 use linux::recognize_text as recognize_native;
 #[cfg(any(windows, test))]
 mod windows_small_text;
+#[cfg(any(windows, test))]
+mod cjk_spacing;
+
+/// 阿梓喵截：Windows 沒有任何可以辨識文字的語言時回這個，畫面上改說怎麼加語言。
+#[derive(Debug)]
+pub struct NoRecognitionLanguage;
+
+impl std::fmt::Display for NoRecognitionLanguage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Windows has no text recognition language installed")
+    }
+}
+
+impl std::error::Error for NoRecognitionLanguage {}
+
+/// The UI dictionary key shown when Windows has no recognition language.
+pub const NO_LANGUAGE_MESSAGE: &str = "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.";
+
+/// What the window shows when local recognition fails.
+pub fn failure_message(error: &anyhow::Error) -> &'static str {
+    if error.downcast_ref::<NoRecognitionLanguage>().is_some() {
+        NO_LANGUAGE_MESSAGE
+    } else {
+        "Local OCR failed."
+    }
+}
 
 /// Tauri resolves resource_dir for both installed packages and Cargo builds.
 pub fn recognize_text(png: &[u8], resources: Option<&Path>) -> Result<String> {
@@ -146,8 +172,7 @@ fn recognize_native(png: &[u8]) -> Result<String> {
     // WinRT can fail on first use while the installed language pack warms up.
     // Only retry the system recognizer, never the already-attempted model.
     let (result, _) = run_with_one_retry(|| {
-        let engine =
-            OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| anyhow!("{error}"))?;
+        let engine = windows_engine()?;
         let max_dimension = OcrEngine::MaxImageDimension().map_err(|error| anyhow!("{error}"))?;
         windows_small_text::recognize(&rgba, max_dimension, |image| {
             recognize_windows_image(&engine, image)
@@ -156,11 +181,68 @@ fn recognize_native(png: &[u8]) -> Result<String> {
     result
 }
 
+/// 依 Windows 的語言清單挑第一個能辨識的語言（例如繁中、英文）；清單裡都不能用時，
+/// 改用這台電腦裝好的任何一種辨識語言；一種都沒有就回 `NoRecognitionLanguage`。
+#[cfg(windows)]
+fn windows_engine() -> Result<windows::Media::Ocr::OcrEngine> {
+    use windows::Media::Ocr::OcrEngine;
+    if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
+        return Ok(engine);
+    }
+    if let Ok(languages) = OcrEngine::AvailableRecognizerLanguages() {
+        for language in languages {
+            if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&language) {
+                log::info!("Windows OCR: no profile language can read text; using another installed one");
+                return Ok(engine);
+            }
+        }
+    }
+    Err(NoRecognitionLanguage.into())
+}
+
+/// 中文、日文、韓文辨識時，整行英文會被黏成一個字；這時再用這台電腦
+/// 裝好的英文辨識讀一次那幾行。沒有英文辨識就照原本的。
 #[cfg(windows)]
 fn recognize_windows_image(
     engine: &windows::Media::Ocr::OcrEngine,
     image: &image::RgbaImage,
 ) -> Result<String> {
+    let lines = read_windows_lines(engine, image)?;
+    let english = if lines.iter().any(|line| cjk_spacing::needs_english_reading(&line.text)) {
+        match english_engine_for(engine) {
+            Some(english) => read_windows_lines(&english, image).unwrap_or_else(|error| {
+                log::debug!("Windows OCR: English reading skipped: {error}");
+                Vec::new()
+            }),
+            None => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
+    // A successful recognition with no characters is a normal empty result.
+    Ok(cjk_spacing::merge_english_lines(&lines, &english).join("\n"))
+}
+
+/// 目前用的是中日韓辨識、而且這台電腦也有英文辨識時，回英文辨識。
+#[cfg(windows)]
+fn english_engine_for(engine: &windows::Media::Ocr::OcrEngine) -> Option<windows::Media::Ocr::OcrEngine> {
+    use windows::Media::Ocr::OcrEngine;
+    let current = engine.RecognizerLanguage().ok()?.LanguageTag().ok()?.to_string();
+    if !["zh", "ja", "ko"].iter().any(|prefix| current.starts_with(prefix)) {
+        return None;
+    }
+    OcrEngine::AvailableRecognizerLanguages()
+        .ok()?
+        .into_iter()
+        .find(|language| language.LanguageTag().is_ok_and(|tag| tag.to_string().starts_with("en")))
+        .and_then(|language| OcrEngine::TryCreateFromLanguage(&language).ok())
+}
+
+#[cfg(windows)]
+fn read_windows_lines(
+    engine: &windows::Media::Ocr::OcrEngine,
+    image: &image::RgbaImage,
+) -> Result<Vec<cjk_spacing::ReadLine>> {
     use windows::Graphics::Imaging::BitmapPixelFormat;
     use windows::Storage::Streams::DataWriter;
 
@@ -196,10 +278,21 @@ fn recognize_windows_image(
     let mut lines = Vec::new();
     let ocr_lines = result.Lines().map_err(|error| anyhow!("{error}"))?;
     for line in ocr_lines {
-        lines.push(line.Text().map_err(|error| anyhow!("{error}"))?.to_string());
+        // 中文字之間 Windows 會多放空格（「今 天」），之後由 cjk_spacing 拿掉。
+        let text = line.Text().map_err(|error| anyhow!("{error}"))?.to_string();
+        let (mut top, mut bottom) = (f32::MAX, f32::MIN);
+        for word in line.Words().map_err(|error| anyhow!("{error}"))? {
+            if let Ok(rect) = word.BoundingRect() {
+                top = top.min(rect.Y);
+                bottom = bottom.max(rect.Y + rect.Height);
+            }
+        }
+        if top > bottom {
+            (top, bottom) = (0.0, 0.0);
+        }
+        lines.push(cjk_spacing::ReadLine { text, top, bottom });
     }
-    // A successful recognition with no characters is a normal empty result.
-    Ok(lines.join("\n"))
+    Ok(lines)
 }
 
 #[cfg(all(test, windows))]
@@ -240,6 +333,18 @@ mod windows_tests {
             compact.to_uppercase().contains("KIRI"),
             "Narrow local OCR fixture was not recognized"
         );
+    }
+
+    /// 實測用（12/29）：拿自己產生的測試圖跑一次這台電腦的 Windows 文字辨識，
+    /// 印出結果。圖的路徑放在 AZUSNAP_TEST_OCR_IMAGE。
+    #[test]
+    #[ignore = "needs a generated image at AZUSNAP_TEST_OCR_IMAGE"]
+    fn windows_ocr_reads_a_generated_image() {
+        let path = std::env::var("AZUSNAP_TEST_OCR_IMAGE").expect("AZUSNAP_TEST_OCR_IMAGE");
+        let png = std::fs::read(path).unwrap();
+        let text = super::recognize_text(&png, None).unwrap();
+        println!("---OCR---\n{text}\n---END---");
+        assert!(!text.trim().is_empty());
     }
 
     #[test]

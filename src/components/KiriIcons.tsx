@@ -9,6 +9,7 @@ import {
   Camera,
   Check,
   CircleCheck,
+  CircleDashed,
   CircleDot,
   CirclePause,
   CirclePlay,
@@ -54,6 +55,7 @@ export type IconName =
   | "crop" // Crop (C)
   | "pencil.tip" // Pen (P)
   | "rectangle.dashed" // Rectangle (R)
+  | "circle.dashed" // AzuMeowSnap: Ellipse (O)
   | "line.diagonal" // Line (L)
   | "arrow.up.right" // Arrow (A)
   | "textformat" // Text (T)
@@ -106,6 +108,7 @@ const ICONS: Record<IconName, React.ComponentType<Record<string, unknown>>> = {
   crop: Crop,
   "pencil.tip": Pen,
   "rectangle.dashed": SquareDashed,
+  "circle.dashed": CircleDashed,
   "line.diagonal": Slash,
   "arrow.up.right": ArrowUpRight,
   textformat: Type,

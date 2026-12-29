@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.",
   "The current image in the frame is not available. Try again, or cancel.": "The current image in the frame is not available. Try again, or cancel.",
-  "Save as a normal screenshot": "Save as a normal screenshot"
+  "Save as a normal screenshot": "Save as a normal screenshot",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.",
+  "Ellipse (O)": "Ellipse (O)",
+  "Hold Shift to draw a circle.": "Hold Shift to draw a circle.",
+  "Hold Shift to draw a square.": "Hold Shift to draw a square.",
+  "Capture the Same Area Again": "Capture the Same Area Again",
+  "Captures the area you chose last time, without choosing it again.": "Captures the area you chose last time, without choosing it again.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "No area from last time yet. Choose one now, and next time it is captured right away.",
+  "Couldn't capture the area from last time. Please choose it again.": "Couldn't capture the area from last time. Please choose it again."
 }

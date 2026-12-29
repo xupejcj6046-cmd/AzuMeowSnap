@@ -78,6 +78,7 @@ function markBounds(mark) {
     case "mosaic":
       return pointsBounds(mark.points, mark.shape && mark.shape !== "brush" ? 0 : mark.brushDiameter / 2);
     case "rectangle":
+    case "ellipse":
       return paddedRect(mark.rect, mark.width / 2);
     case "line":
       return pointsBounds([mark.start, mark.end], mark.width / 2);
@@ -110,6 +111,7 @@ function translateMark(mark, dx, dy) {
     case "mosaic":
       return { ...mark, points: mark.points.map((point) => translatePoint(point, dx, dy)) };
     case "rectangle":
+    case "ellipse":
     case "text":
     case "watermark":
       return { ...mark, rect: { ...mark.rect, x: mark.rect.x + dx, y: mark.rect.y + dy } };

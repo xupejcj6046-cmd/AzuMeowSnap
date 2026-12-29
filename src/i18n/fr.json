@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows est réglé pour ne faire défiler que la fenêtre au premier plan : le défilement automatique n’est donc pas utilisé. Faites défiler à la main.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Le défilement automatique s’est arrêté là où la page semble se terminer. Vérifiez l’aperçu, puis choisissez « Terminé » pour enregistrer, ou continuez à la main.",
   "The current image in the frame is not available. Try again, or cancel.": "L’image actuelle du cadre n’est pas disponible. Réessayez ou annulez.",
-  "Save as a normal screenshot": "Enregistrer comme capture normale"
+  "Save as a normal screenshot": "Enregistrer comme capture normale",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows ne sait pas encore lire le texte. Ajoutez une langue dans Paramètres > Heure et langue > Langue et région, puis réessayez.",
+  "Ellipse (O)": "Ellipse (O)",
+  "Hold Shift to draw a circle.": "Maintenez Maj pour tracer un cercle.",
+  "Hold Shift to draw a square.": "Maintenez Maj pour tracer un carré.",
+  "Capture the Same Area Again": "Recapturer la même zone",
+  "Captures the area you chose last time, without choosing it again.": "Capture la zone choisie la dernière fois, sans la choisir de nouveau.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Aucune zone précédente pour l’instant. Choisissez-en une : la prochaine fois, elle sera capturée tout de suite.",
+  "Couldn't capture the area from last time. Please choose it again.": "Impossible de capturer la zone précédente. Choisissez-la de nouveau."
 }

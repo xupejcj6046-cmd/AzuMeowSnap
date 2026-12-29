@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows ตั้งค่าให้เลื่อนเฉพาะหน้าต่างที่อยู่ด้านหน้า จึงไม่ใช้การเลื่อนอัตโนมัติ โปรดเลื่อนเอง",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "การเลื่อนอัตโนมัติหยุดตรงที่ดูเหมือนเป็นท้ายหน้า ตรวจดูตัวอย่างก่อน แล้วเลือก “เสร็จสิ้น” เพื่อบันทึก หรือเลื่อนต่อเอง",
   "The current image in the frame is not available. Try again, or cancel.": "ไม่สามารถรับภาพปัจจุบันในกรอบได้ ลองอีกครั้ง หรือยกเลิก",
-  "Save as a normal screenshot": "บันทึกเป็นภาพหน้าจอปกติ"
+  "Save as a normal screenshot": "บันทึกเป็นภาพหน้าจอปกติ",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows ยังอ่านข้อความไม่ได้ เพิ่มภาษาที่ การตั้งค่า > เวลาและภาษา > ภาษาและภูมิภาค แล้วลองอีกครั้ง",
+  "Ellipse (O)": "วงรี (O)",
+  "Hold Shift to draw a circle.": "กด Shift ค้างไว้เพื่อวาดวงกลม",
+  "Hold Shift to draw a square.": "กด Shift ค้างไว้เพื่อวาดสี่เหลี่ยมจัตุรัส",
+  "Capture the Same Area Again": "จับภาพพื้นที่เดิมอีกครั้ง",
+  "Captures the area you chose last time, without choosing it again.": "จับภาพพื้นที่ที่เลือกไว้ครั้งก่อนทันที โดยไม่ต้องเลือกใหม่",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "ยังไม่มีพื้นที่ครั้งก่อน เลือกพื้นที่ตอนนี้ แล้วครั้งหน้าจะจับภาพได้ทันที",
+  "Couldn't capture the area from last time. Please choose it again.": "จับภาพพื้นที่ครั้งก่อนไม่ได้ กรุณาเลือกใหม่"
 }

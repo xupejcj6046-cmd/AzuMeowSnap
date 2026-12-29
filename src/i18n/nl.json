@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows is ingesteld om alleen het venster op de voorgrond te scrollen, dus automatisch scrollen wordt niet gebruikt. Scrol zelf.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Automatisch scrollen is gestopt waar de pagina lijkt te eindigen. Bekijk het voorbeeld en kies daarna ‘Gereed’ om op te slaan, of scrol zelf verder.",
   "The current image in the frame is not available. Try again, or cancel.": "Het huidige beeld in het kader is niet beschikbaar. Probeer het opnieuw of annuleer.",
-  "Save as a normal screenshot": "Opslaan als gewone schermafbeelding"
+  "Save as a normal screenshot": "Opslaan als gewone schermafbeelding",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows kan nog geen tekst lezen. Voeg een taal toe via Instellingen > Tijd en taal > Taal en regio en probeer het opnieuw.",
+  "Ellipse (O)": "Ellips (O)",
+  "Hold Shift to draw a circle.": "Houd Shift ingedrukt voor een cirkel.",
+  "Hold Shift to draw a square.": "Houd Shift ingedrukt voor een vierkant.",
+  "Capture the Same Area Again": "Hetzelfde gebied opnieuw vastleggen",
+  "Captures the area you chose last time, without choosing it again.": "Legt het vorige gekozen gebied vast zonder het opnieuw te kiezen.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Er is nog geen vorig gebied. Kies er nu een; de volgende keer wordt het meteen vastgelegd.",
+  "Couldn't capture the area from last time. Please choose it again.": "Het vorige gebied kon niet worden vastgelegd. Kies het opnieuw."
 }

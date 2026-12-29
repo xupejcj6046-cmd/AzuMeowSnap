@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows przewija tylko okno na wierzchu, więc automatyczne przewijanie nie jest używane. Przewijaj ręcznie.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Automatyczne przewijanie zatrzymało się tam, gdzie strona wydaje się kończyć. Sprawdź podgląd, a potem wybierz „Gotowe”, aby zapisać, albo przewijaj dalej ręcznie.",
   "The current image in the frame is not available. Try again, or cancel.": "Bieżący obraz w ramce jest niedostępny. Spróbuj ponownie lub anuluj.",
-  "Save as a normal screenshot": "Zapisz jako zwykły zrzut"
+  "Save as a normal screenshot": "Zapisz jako zwykły zrzut",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows nie umie jeszcze czytać tekstu. Dodaj język w Ustawienia > Czas i język > Język i region, a potem spróbuj ponownie.",
+  "Ellipse (O)": "Elipsa (O)",
+  "Hold Shift to draw a circle.": "Przytrzymaj Shift, aby narysować koło.",
+  "Hold Shift to draw a square.": "Przytrzymaj Shift, aby narysować kwadrat.",
+  "Capture the Same Area Again": "Przechwyć ten sam obszar ponownie",
+  "Captures the area you chose last time, without choosing it again.": "Przechwytuje obszar wybrany ostatnio, bez ponownego zaznaczania.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Nie ma jeszcze poprzedniego obszaru. Wybierz go teraz, a następnym razem zostanie przechwycony od razu.",
+  "Couldn't capture the area from last time. Please choose it again.": "Nie udało się przechwycić poprzedniego obszaru. Wybierz go ponownie."
 }

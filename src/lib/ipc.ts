@@ -35,6 +35,8 @@ export interface CaptureContextDto {
 export interface CaptureLaunchDto {
   finishOnRelease: boolean;
   recordFormat: "mp4" | "gif" | null;
+  /** 重截上次的區域用不了時，提示列先說原因（介面字典的英文句） */
+  notice?: string;
 }
 
 export interface ScrollCaptureDetailPreviewDto {
@@ -227,7 +229,7 @@ export interface ShortcutStatusDto {
   status: "enabled" | "occupied" | "disabled" | "systemManaged";
 }
 
-export type ShortcutAction = "capture" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop"
+export type ShortcutAction = "capture" | "captureAgain" | "record" | "ocr" | "library" | "recordingPauseResume" | "recordingStop"
   | "captureInstant" | "captureWindow" | "recordMp4" | "recordGif";
 
 export interface ShortcutSettingDto {

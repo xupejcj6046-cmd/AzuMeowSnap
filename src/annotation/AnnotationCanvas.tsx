@@ -34,6 +34,7 @@ import {
   rememberTextSizePicked,
   textSizePicked,
   translateMark,
+  dragShapeRect,
   type AnnotationMark,
   type CalloutMark,
   type WatermarkMark,
@@ -1079,7 +1080,7 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
         const selectedHandle = selectedLine ? selectionHandleAt(selectedLine, p, hitTestScale.radial) : null;
         const blank = hit === null && !(selectedMatchesTool && selectedHandle !== null);
         const continuousTool = t === "pen" || t === "mosaic";
-        const deselectThenDraw = blank && selected !== null && ["rectangle", "line", "arrow"].includes(t);
+        const deselectThenDraw = blank && selected !== null && ["rectangle", "ellipse", "line", "arrow"].includes(t);
         const finishWatermark = pendingEdit?.watermark &&
           (hit === null || current[hit].id === pendingEdit.id);
         if (finishWatermark || (blank && (pendingEdit || (selected !== null && !continuousTool && !deselectThenDraw)))) {
@@ -1136,7 +1137,7 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
           return;
         }
 
-        const editingExistingShape = ["rectangle", "line", "arrow"].includes(t) &&
+        const editingExistingShape = ["rectangle", "ellipse", "line", "arrow"].includes(t) &&
           ((hit !== null && current[hit].kind === t) ||
             (selectedLine?.kind === t && selectedHandle !== null));
         const calloutHit = t === "callout" ? hit : null;
@@ -1195,9 +1196,9 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
           };
           interactionRef.current = {...interactionRef.current as Extract<Interaction, {kind: "draw"}>, mosaic};
           setDraft(mosaic);
-        } else if (t === "rectangle") {
+        } else if (t === "rectangle" || t === "ellipse") {
           setDraft({
-            kind: "rectangle",
+            kind: t,
             id: -1,
             rect: { x: p.x, y: p.y, width: 0, height: 0 },
             color: ap.colorPreset,
@@ -1363,16 +1364,13 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
             }
           } else {
             const start = interaction.start;
-            if (t === "rectangle") {
+            if (t === "rectangle" || t === "ellipse") {
+              // 阿梓喵截：按住 Shift 畫正方形、正圓。
               setDraft({
-                kind: "rectangle",
+                kind: t,
                 id: -1,
-                rect: {
-                  x: Math.min(start.x, p.x),
-                  y: Math.min(start.y, p.y),
-                  width: Math.abs(p.x - start.x),
-                  height: Math.abs(p.y - start.y),
-                },
+                rect: dragShapeRect(start, p, e.shiftKey,
+                  {x: 0, y: 0, width: documentSize.width, height: documentSize.height}),
                 color: appearanceRef.current.colorPreset,
                 width: appearanceRef.current.shapeWidth,
               });
@@ -1466,18 +1464,15 @@ const AnnotationCanvas = forwardRef<AnnotationCanvasHandle, Props>(
               id: newMarkId(),
               points: mosaic.shape === "brush" ? [...points] : [interaction.start, p],
             });
-          } else if (t === "rectangle") {
+          } else if (t === "rectangle" || t === "ellipse") {
             const start = interaction.start;
-            if(Math.abs(p.x-start.x)<1||Math.abs(p.y-start.y)<1){setDraft(null);return;}
+            const rect = dragShapeRect(start, p, e.shiftKey,
+              {x: 0, y: 0, width: documentSize.width, height: documentSize.height});
+            if(rect.width<1||rect.height<1){setDraft(null);return;}
             appendMark({
-              kind: "rectangle",
+              kind: t,
               id: newMarkId(),
-              rect: {
-                x: Math.min(start.x, p.x),
-                y: Math.min(start.y, p.y),
-                width: Math.abs(p.x - start.x),
-                height: Math.abs(p.y - start.y),
-              },
+              rect,
               color: ap.colorPreset,
               width: ap.shapeWidth,
             });

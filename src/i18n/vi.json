@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows đang đặt chỉ cuộn cửa sổ ở phía trước nên không dùng Tự cuộn. Hãy cuộn bằng tay.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Tự cuộn đã dừng ở chỗ có vẻ là cuối trang. Xem lại bản xem trước rồi chọn “Xong” để lưu, hoặc tiếp tục cuộn bằng tay.",
   "The current image in the frame is not available. Try again, or cancel.": "Không lấy được hình hiện tại trong khung. Hãy thử lại hoặc hủy.",
-  "Save as a normal screenshot": "Lưu thành ảnh chụp thường"
+  "Save as a normal screenshot": "Lưu thành ảnh chụp thường",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows chưa đọc được chữ. Hãy thêm ngôn ngữ trong Cài đặt > Thời gian và ngôn ngữ > Ngôn ngữ và khu vực, rồi thử lại.",
+  "Ellipse (O)": "Hình elip (O)",
+  "Hold Shift to draw a circle.": "Giữ Shift để vẽ hình tròn.",
+  "Hold Shift to draw a square.": "Giữ Shift để vẽ hình vuông.",
+  "Capture the Same Area Again": "Chụp lại cùng vùng lần trước",
+  "Captures the area you chose last time, without choosing it again.": "Chụp ngay vùng đã chọn lần trước, không cần chọn lại.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Chưa có vùng lần trước. Hãy chọn một vùng, lần sau sẽ chụp ngay.",
+  "Couldn't capture the area from last time. Please choose it again.": "Không chụp được vùng lần trước. Hãy chọn lại."
 }

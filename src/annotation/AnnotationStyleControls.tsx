@@ -30,11 +30,12 @@ export function AnnotationStyleControls(props: {
   const a = selectedAnnotationAppearance(props.appearance, props.selected);
   const kind = props.selected?.kind === "text" && props.selected.labelDirection ? "label" : props.selected?.kind ?? props.tool;
   const label = t(kind === "watermark" ? "Watermark" : kind === "callout" ? "Numbered callout" : kind === "label" ? "Label bubble" :
-    kind === "mosaic" ? "Mosaic" : kind === "pen" ? "Pen" : kind === "rectangle" ? "Rectangle" : kind === "arrow" ? "Arrow" : kind === "line" ? "Line" : kind === "text" ? "Text" : "Select");
+    kind === "mosaic" ? "Mosaic" : kind === "pen" ? "Pen" : kind === "rectangle" ? "Rectangle" : kind === "ellipse" ? "Ellipse" : kind === "arrow" ? "Arrow" : kind === "line" ? "Line" : kind === "text" ? "Text" : "Select");
   const selectedCallout = props.selected?.kind === "callout" ? props.selected : null;
   const hasText = kind === "text" || kind === "label" || kind === "callout";
   const hint = kind === "mosaic" ? t("Brush over private details, or drag a rectangle or ellipse.") :
-    hasText ? t("Drag to move or resize. Double-click to edit the text.") : null;
+    hasText ? t("Drag to move or resize. Double-click to edit the text.") :
+    kind === "ellipse" ? t("Hold Shift to draw a circle.") : kind === "rectangle" ? t("Hold Shift to draw a square.") : null;
   return <fieldset disabled={props.disabled} className="kiri-annotation-controls" aria-label={t("Tool options")} data-tool={kind}>
     <div className="kiri-annotation-controls-heading">
       <strong className="kiri-annotation-controls-title">{label}</strong>

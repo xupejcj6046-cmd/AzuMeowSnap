@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows yalnızca öndeki pencereyi kaydıracak şekilde ayarlı; bu yüzden otomatik kaydırma kullanılmıyor. Elle kaydırın.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Otomatik kaydırma, sayfanın sonu gibi görünen yerde durdu. Önizlemeyi kontrol edin, ardından kaydetmek için “Bitti”yi seçin veya elle kaydırmaya devam edin.",
   "The current image in the frame is not available. Try again, or cancel.": "Çerçevedeki güncel görüntü alınamıyor. Yeniden deneyin veya iptal edin.",
-  "Save as a normal screenshot": "Normal ekran görüntüsü olarak kaydet"
+  "Save as a normal screenshot": "Normal ekran görüntüsü olarak kaydet",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows henüz metin okuyamıyor. Ayarlar > Saat ve dil > Dil ve bölge bölümünden bir dil ekleyip yeniden deneyin.",
+  "Ellipse (O)": "Elips (O)",
+  "Hold Shift to draw a circle.": "Daire çizmek için Shift'i basılı tutun.",
+  "Hold Shift to draw a square.": "Kare çizmek için Shift'i basılı tutun.",
+  "Capture the Same Area Again": "Aynı alanı yeniden yakala",
+  "Captures the area you chose last time, without choosing it again.": "Geçen sefer seçtiğiniz alanı yeniden seçmeden yakalar.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Henüz önceki bir alan yok. Şimdi bir alan seçin; bir dahaki sefere hemen yakalanır.",
+  "Couldn't capture the area from last time. Please choose it again.": "Önceki alan yakalanamadı. Lütfen yeniden seçin."
 }

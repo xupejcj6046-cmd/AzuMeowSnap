@@ -958,8 +958,7 @@ export function LibraryWindow() {
           onClick={run(() => void copyCapture(asset.id, true))}
         />
         {asset.kind === "image" && !showingTrash && <MenuRow icon="qrcode" label={t("Recognize QR Codes")} disabled={assetAvailability[asset.id] !== undefined && assetAvailability[asset.id] !== "ready"} onClick={run(() => void api.openEditor(asset.id, true).catch(() => setError({ message: t("QR recognition failed."), recovery: null })))} />}
-        {/* AzuMeowSnap hides text recognition: only text saved earlier can still be read. */}
-        {asset.kind === "image" && asset.ocrText != null && <MenuRow
+        {asset.kind === "image" && (!showingTrash || asset.ocrText != null) && <MenuRow
           icon="text.viewfinder"
           label={t(asset.ocrText != null ? "Read Text" : "Recognize Text Locally")}
           disabled={asset.ocrText == null && assetAvailability[asset.id] !== undefined && assetAvailability[asset.id] !== "ready"}

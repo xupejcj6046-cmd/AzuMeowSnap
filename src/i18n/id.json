@@ -1133,5 +1133,13 @@
   "Windows is set to scroll only the window in front, so Auto scroll is not used. Scroll by hand.": "Windows diatur untuk hanya menggulir jendela yang ada di depan, jadi Gulir otomatis tidak dipakai. Gulir sendiri.",
   "Auto scroll stopped at what looks like the end of the page. Check the preview, then choose Done to save, or keep scrolling by hand.": "Gulir otomatis berhenti di bagian yang tampaknya akhir halaman. Periksa pratinjau, lalu pilih “Selesai” untuk menyimpan, atau lanjutkan menggulir sendiri.",
   "The current image in the frame is not available. Try again, or cancel.": "Gambar saat ini di dalam bingkai tidak tersedia. Coba lagi, atau batalkan.",
-  "Save as a normal screenshot": "Simpan sebagai tangkapan biasa"
+  "Save as a normal screenshot": "Simpan sebagai tangkapan biasa",
+  "Windows can't read text yet. Add a language in Settings > Time & language > Language & region, then try again.": "Windows belum bisa membaca teks. Tambahkan bahasa di Pengaturan > Waktu & bahasa > Bahasa & wilayah, lalu coba lagi.",
+  "Ellipse (O)": "Elips (O)",
+  "Hold Shift to draw a circle.": "Tahan Shift untuk menggambar lingkaran.",
+  "Hold Shift to draw a square.": "Tahan Shift untuk menggambar persegi.",
+  "Capture the Same Area Again": "Tangkap area yang sama lagi",
+  "Captures the area you chose last time, without choosing it again.": "Menangkap area yang dipilih terakhir kali tanpa memilih ulang.",
+  "No area from last time yet. Choose one now, and next time it is captured right away.": "Belum ada area sebelumnya. Pilih satu sekarang, lain kali langsung ditangkap.",
+  "Couldn't capture the area from last time. Please choose it again.": "Area sebelumnya tidak bisa ditangkap. Pilih lagi."
 }

@@ -162,6 +162,9 @@ pub struct CaptureLaunch {
     pub finish_on_release: bool,
     /// Shift／Ctrl+Shift+Print Screen：the format the record panel starts with.
     pub record_format: Option<crate::core::policy::RecordingOutputFormat>,
+    /// 重截上次的區域用不了時，選範圍畫面先說原因（介面字典的英文句）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<&'static str>,
 }
 
 impl CaptureFlow {

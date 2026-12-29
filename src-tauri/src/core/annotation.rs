@@ -282,6 +282,13 @@ pub enum AnnotationMark {
         color: AnnotationColor,
         width: f64,
     },
+    /// 阿梓喵截：橢圓框，跟矩形框一樣只存外框的方塊。
+    Ellipse {
+        id: f64,
+        rect: AnnotationRect,
+        color: AnnotationColor,
+        width: f64,
+    },
     Line {
         id: f64,
         start: AnnotationPoint,
@@ -408,6 +415,9 @@ impl AnnotationDocument {
                     (*id, points.len(), 0)
                 }
                 AnnotationMark::Rectangle {
+                    id, rect, width, ..
+                }
+                | AnnotationMark::Ellipse {
                     id, rect, width, ..
                 } => {
                     validate_visual_size(*width)?;
@@ -635,6 +645,23 @@ mod tests {
         let parsed = AnnotationDocument::from_json(&json).unwrap();
         let encoded = String::from_utf8(parsed.to_json().unwrap()).unwrap();
         assert_eq!(AnnotationDocument::from_json(&encoded).unwrap(), parsed);
+    }
+
+    #[test]
+    fn an_ellipse_round_trips_and_is_checked_like_a_rectangle() {
+        let ellipse = r#"{"kind":"ellipse","id":9,"rect":{"x":10,"y":12,"width":40,"height":40},"color":"blue","width":4}"#;
+        let parsed = AnnotationDocument::from_json(&document_json(ellipse)).unwrap();
+        assert!(matches!(parsed.marks[0], AnnotationMark::Ellipse { width, .. } if width == 4.0));
+        let encoded = String::from_utf8(parsed.to_json().unwrap()).unwrap();
+        assert!(encoded.contains(r#""kind":"ellipse""#), "{encoded}");
+        assert_eq!(AnnotationDocument::from_json(&encoded).unwrap(), parsed);
+        for broken in [
+            r#"{"kind":"ellipse","id":9,"rect":{"x":10,"y":12,"width":-1e300,"height":40},"color":"blue","width":4}"#,
+            r#"{"kind":"ellipse","id":9,"rect":{"x":10,"y":12,"width":40,"height":40},"color":"blue","width":0}"#,
+            r#"{"kind":"ellipse","id":9,"rect":{"x":10,"y":12,"width":40,"height":40},"color":"blue","width":4,"fill":true}"#,
+        ] {
+            assert!(AnnotationDocument::from_json(&document_json(broken)).is_err(), "{broken}");
+        }
     }
 
     #[test]

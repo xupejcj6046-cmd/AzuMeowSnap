@@ -208,7 +208,8 @@ test("annotation document validation is strict about schema, dimensions, numbers
     /marks\[0\]\.style/,
   );
   assert.throws(
-    () => parseAnnotationDocument(documentWith([{ ...ALL_MARKS[1], kind: "ellipse" }])),
+    // 橢圓（12/29）已是正式種類；用真的不存在的種類確認仍會擋下。
+    () => parseAnnotationDocument(documentWith([{ ...ALL_MARKS[1], kind: "triangle" }])),
     /marks\[0\]\.kind/,
   );
 });

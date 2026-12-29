@@ -49,7 +49,7 @@ import { AnnotationInteractionLock } from "../annotation/interaction-lock.js";
 import { KiriIcon, type IconName } from "../components/KiriIcons";
 import { AnnotationToolbarButton } from "../components/AnnotationToolbarButton";
 import { QrOverlay } from "../qr/QrOverlay";
-import { OcrResultPanel } from "../ocr/OcrResultPanel";
+import { OCR_NO_LANGUAGE, OcrResultPanel } from "../ocr/OcrResultPanel";
 import { RemoteOcrConsent } from "../ocr/RemoteOcrConsent";
 import { kiriResourceUrl } from "../lib/kiri-resource-url.js";
 import { captureToolOptionsLayout, captureToolbarPosition, recordingPanelLayout } from "./toolbar-layout.js";
@@ -592,7 +592,8 @@ export function OverlayWindow() {
       preparedOcrRef.current = null;
       setPreparedOcr(null);
       void api.cancelPreparedOcr(pending.requestId).catch(() => {});
-      setOcrError("Text Recognition Failed");
+      // 阿梓喵截：Windows 沒有辨識語言時，說要去哪裡加，不只說失敗。
+      setOcrError(String(error) === OCR_NO_LANGUAGE ? OCR_NO_LANGUAGE : "Text Recognition Failed");
       setOcrText("");
       setPhase("ocr-result");
     }
@@ -839,6 +840,7 @@ export function OverlayWindow() {
           v: "select",
           p: "pen",
           r: "rectangle",
+          o: "ellipse",
           l: "line",
           a: "arrow",
           t: "text",
@@ -1477,6 +1479,10 @@ export function OverlayWindow() {
               </button>
             )}
           </div>
+          {/* 重截上次的區域用不了時，先說原因，下面照常是框選提示 */}
+          {!selection && mode === "screenshot" && context?.launch?.notice && (
+            <HintLabel text={t(context.launch.notice)} top={DEFAULT_HINT_TOP + 36} />
+          )}
           {!selection && (mode !== "ocr" || !drag?.moved) && (
             <HintLabel
               text={
@@ -2034,6 +2040,7 @@ const TOOLS: { tool: Tool; icon: IconName; title: string; shortcut: string }[] =
   { tool: "select", icon: "cursorarrow", title: "Select (V)", shortcut: "V" },
   { tool: "pen", icon: "pencil.tip", title: "Pen (P)", shortcut: "P" },
   { tool: "rectangle", icon: "rectangle.dashed", title: "Rectangle (R)", shortcut: "R" },
+  { tool: "ellipse", icon: "circle.dashed", title: "Ellipse (O)", shortcut: "O" },
   { tool: "line", icon: "line.diagonal", title: "Line (L)", shortcut: "L" },
   { tool: "arrow", icon: "arrow.up.right", title: "Arrow (A)", shortcut: "A" },
   { tool: "text", icon: "textformat", title: "Text (T)", shortcut: "T" },
@@ -2245,7 +2252,7 @@ export function Toolbar(props: ToolbarProps) {
             <ToolButton icon="arrow.uturn.forward" title={t("Redo")} shortcut="Mod+Shift+Z" disabled={!canRedo} onClick={onRedo}/>
           </div>
           <div className="kiri-annotation-tool-group">
-            {/* AzuMeowSnap: upload sits beside Done; the OCR button is hidden in design-system.css. */}
+            {/* AzuMeowSnap: upload sits beside Done. */}
             <ToolButton icon="text.viewfinder" title={t("Recognize Text")} disabled={disabled} onClick={onOcr}/>
             <ToolButton icon="qrcode" title={t("Recognize QR Codes")} disabled={disabled} onClick={onQr}/>
             {props.onScrollCapture && <ToolButton icon="arrows.up.down"

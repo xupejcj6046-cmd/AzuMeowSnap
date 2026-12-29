@@ -1824,14 +1824,8 @@ button:active:not(:disabled) {
   font: inherit;
 }
 
-/* 阿梓喵截：文字辨識先藏入口，元件和程式碼都保留（之後要開回來只刪這段）。
-   錄影 12/25 開回來了（喵截-錄GIF與短影片.md）。 */
-.kiri-mode-btn:has(.lucide-scan-text),
-.kiri-annotation-toolbar-button:has(.lucide-scan-text),
-.library-section-picker__button:has(.lucide-scan-text),
-.kiri-global-shortcut[data-action="ocr"] {
-  display: none !important;
-}
+/* 阿梓喵截：錄影 12/25、文字辨識 12/29 開回來了。文字辨識只用 Windows 內建，
+   設定頁的「文字辨識」分頁（內建模型、遠端服務）照樣藏著，遠端辨識維持關閉。 */
 #settings-tab-ocr {
   display: none !important;
 }

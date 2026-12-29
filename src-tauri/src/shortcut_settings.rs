@@ -29,10 +29,12 @@ pub enum ShortcutAction {
     RecordMp4,
     /// 接手 ShareX（Ctrl+Shift+Print Screen）：like Record, starting with GIF.
     RecordGif,
+    /// 重截上次的區域（12/29）：capture the last chosen area again, no selection screen.
+    CaptureAgain,
 }
 
 /// How many actions there are; arrays of per-action state use it.
-const ACTION_COUNT: usize = 10;
+const ACTION_COUNT: usize = 11;
 
 impl ShortcutAction {
     pub const ALL: [Self; ACTION_COUNT] = [
@@ -46,6 +48,7 @@ impl ShortcutAction {
         Self::CaptureWindow,
         Self::RecordMp4,
         Self::RecordGif,
+        Self::CaptureAgain,
     ];
     fn index(self) -> usize {
         match self {
@@ -59,6 +62,7 @@ impl ShortcutAction {
             Self::CaptureWindow => 7,
             Self::RecordMp4 => 8,
             Self::RecordGif => 9,
+            Self::CaptureAgain => 10,
         }
     }
     pub fn scope(self) -> ShortcutScope {
@@ -77,6 +81,8 @@ impl ShortcutAction {
         };
         let key = match self {
             Self::Capture => Code::KeyA,
+            // 重截上次的區域：跟截圖同一個 A，多按 Alt（Ctrl+Shift+Alt+A）
+            Self::CaptureAgain => Code::KeyA,
             Self::Record => Code::KeyR,
             Self::Ocr => Code::KeyO,
             Self::Library => Code::KeyL,
@@ -107,6 +113,7 @@ impl ShortcutAction {
             Self::CaptureWindow => "kiri --capture-window",
             Self::RecordMp4 => "kiri --record-mp4",
             Self::RecordGif => "kiri --record-gif",
+            Self::CaptureAgain => "kiri --capture-again",
         }
     }
 }
@@ -548,10 +555,6 @@ pub fn retry(app: &AppHandle, action: ShortcutAction) -> Result<(), String> {
 }
 pub fn register_all(app: &AppHandle) {
     for action in ShortcutAction::ALL {
-        // AzuMeowSnap still hides OCR, so its hotkey is not claimed at startup.
-        if matches!(action, ShortcutAction::Ocr) {
-            continue;
-        }
         if let Err(error) = retry(app, action) {
             log::warn!("[shortcut] {action:?} registration failed: {error}");
         }
@@ -1088,7 +1091,8 @@ mod tests {
                 "captureInstant",
                 "captureWindow",
                 "recordMp4",
-                "recordGif"
+                "recordGif",
+                "captureAgain"
             ])
         );
         assert_eq!(

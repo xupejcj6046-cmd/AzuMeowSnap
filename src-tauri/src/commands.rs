@@ -3016,6 +3016,11 @@ pub fn confirm_capture(
                 return Err(error.message);
             }
         };
+    // 重截上次的區域：記下這次在選範圍畫面框好的那一塊。
+    if let Some(identity) = display.display_identity.as_ref() {
+        crate::azu_capture_again::save(&app, &crate::azu_record_again::LastRecordingArea::new(
+            identity, display.display_id, display.screen_frame, &staged.selection));
+    }
     let mut pending = state.pending_capture_completion.lock().unwrap();
     log::info!(
         "confirm_capture: completion queued until overlay destruction labels={}",

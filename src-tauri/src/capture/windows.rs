@@ -700,19 +700,40 @@ fn windows_capture_monitor_index(xcap_position: usize) -> Result<u32> {
 }
 
 pub(crate) fn current_display_identities() -> Result<Vec<DisplayIdentity>> {
-    xcap::Monitor::all()?
-        .into_iter()
-        .map(|monitor| {
-            Ok(DisplayIdentity {
-                device_name: monitor.name()?,
-                physical_x: monitor.x()?,
-                physical_y: monitor.y()?,
-                physical_width: monitor.width()?,
-                physical_height: monitor.height()?,
-                scale_factor: monitor.scale_factor()?.max(1.0) as f64,
-            })
-        })
-        .collect()
+    xcap::Monitor::all()?.iter().map(xcap_display_identity).collect()
+}
+
+fn xcap_display_identity(monitor: &xcap::Monitor) -> Result<DisplayIdentity> {
+    Ok(DisplayIdentity {
+        device_name: monitor.name()?,
+        physical_x: monitor.x()?,
+        physical_y: monitor.y()?,
+        physical_width: monitor.width()?,
+        physical_height: monitor.height()?,
+        scale_factor: monitor.scale_factor()?.max(1.0) as f64,
+    })
+}
+
+/// 重截上次的區域：截 `expected` 那個螢幕上的一塊（像素，從螢幕左上角算）。
+/// 螢幕要還在、大小縮放都沒變，那一塊也要整個在螢幕裡，不然回錯誤。
+pub(crate) fn capture_display_area(
+    expected: &DisplayIdentity,
+    (x, y, width, height): (u32, u32, u32, u32),
+) -> Result<Vec<u8>> {
+    let monitors = xcap::Monitor::all()?;
+    let identities = monitors.iter().map(xcap_display_identity).collect::<Result<Vec<_>>>()?;
+    let index = unique_display_identity_index(expected, &identities)
+        .ok_or_else(|| anyhow!("The display changed or is no longer uniquely available."))?;
+    let image = monitors[index].capture_image()?;
+    let fits = width >= 2
+        && height >= 2
+        && x.checked_add(width).is_some_and(|right| right <= image.width())
+        && y.checked_add(height).is_some_and(|bottom| bottom <= image.height());
+    if !fits {
+        bail!("The area is outside the screen.");
+    }
+    let cropped = image::imageops::crop_imm(&image, x, y, width, height).to_image();
+    encode_frozen_capture_png(&cropped)
 }
 
 fn resolve_recording_monitor(expected: &DisplayIdentity) -> Result<Monitor> {
