@@ -173,8 +173,18 @@ impl ScrollWeaver {
                 Ok(self.place(frame, position, true))
             }
             Motion::Still => {
-                // 只有一小塊在原地變（動畫、滑鼠停留跳出來的預覽）：位置沒變。
+                // 只有一小塊在原地變（動畫、滑鼠停留跳出來的預覽、上一張還沒畫完的
+                // 那幾列）：位置沒變，同一個位置以後來看到的為準。
                 self.observe(&frame, self.viewport_top, false);
+                let here = self.viewport_top;
+                for anchor in [&mut self.top_frame, &mut self.bottom_frame] {
+                    if let Some((_, image)) = anchor.as_mut().filter(|(position, _)| *position == here) {
+                        if *image != frame {
+                            *image = frame.clone();
+                            self.content_revision += 1;
+                        }
+                    }
+                }
                 self.previous = Some(frame);
                 Ok(ScrollUpdate::Unchanged)
             }
@@ -362,7 +372,7 @@ impl ScrollWeaver {
     }
 
     /// 「原地變了很多、又在上下顏色不同的邊上」的點。也回報會捲的那一塊上下分成 8 段，
-    /// 有幾段有這種點。
+    /// 有幾段原地變了（不管在不在邊上：整個畫面變成一片黑也算）。
     fn changed_edges(&self, frame: &RgbaImage, previous: &RgbaImage) -> (Vec<(u32, u32)>, u32) {
         let width = self.width as usize;
         let stride = width * 4;
@@ -380,11 +390,12 @@ impl ScrollWeaver {
             if now[y * stride..(y + 1) * stride] == before[y * stride..(y + 1) * stride] {
                 continue;
             }
-            let count = points.len();
+            let mut differing = 0;
             for x in 0..width {
                 if !changed(x, y) {
                     continue;
                 }
+                differing += 1;
                 let at = y * stride + x * 4;
                 if y > 0 && !near(&now[at..], &now[at - stride..], CHANGED) {
                     points.push((x as u32, y as u32));
@@ -394,7 +405,7 @@ impl ScrollWeaver {
                     points.push((x as u32, y as u32 + 1));
                 }
             }
-            if points.len() != count && (first..last).contains(&y) {
+            if differing >= 8 && (first..last).contains(&y) {
                 bands |= 1 << ((y - first) * 8 / (last - first));
             }
         }
@@ -545,7 +556,7 @@ impl ScrollWeaver {
         }
         // 沒有說得通的位移。變的地方上下只占一小段：原地的動畫、跳出來的預覽；
         // 會捲的那一塊上下 8 段有 5 段都變了：跟丟了（一次跳太遠、分不出來的格線）。
-        if points.len() >= 24 && bands >= 5 {
+        if bands >= 5 {
             Motion::Unknown
         } else {
             Motion::Still
@@ -773,9 +784,25 @@ impl ScrollWeaver {
         let Self { down, up, fixed, seen, fills, .. } = self;
         let gone = |x: usize, y: usize| y < first || y >= last || fixed[y * width + x] >= FIXED;
         let mut changed = false;
-        for (y, line) in frame.as_raw().chunks_exact(stride).enumerate().take(last).skip(first) {
+        for (y, line) in frame.as_raw().chunks_exact(stride).enumerate() {
             let target = position + y as i64;
+            let inside = (first..last).contains(&y);
+            // 會捲的那一塊以外（還沒看過它捲的列、底下的狀態列）：只有停在同一個位置
+            // 又拍到一張時，把當初在這個位置抄的像素換成新的（上一張還沒畫完）。
+            if !inside && classified {
+                continue;
+            }
             let row = if target >= 0 { &mut down[target as usize] } else { &mut up[(-target - 1) as usize] };
+            if !inside {
+                for x in 0..width {
+                    let at = x * 4;
+                    if usize::from(row.state[x]) == y && row.pixels[at..at + 4] != line[at..at + 4] {
+                        row.pixels[at..at + 4].copy_from_slice(&line[at..at + 4]);
+                        changed = true;
+                    }
+                }
+                continue;
+            }
             for x in 0..width {
                 let index = y * width + x;
                 if fills[x] != Fill::None {
@@ -1376,6 +1403,46 @@ mod tests {
             assert_ne!(weaver.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
         }
         assert_eq!(weaver.image().unwrap(), image::imageops::crop_imm(&source, 0, 0, W, 920).to_image());
+    }
+
+    /// 整個畫面變成一片（切到別的視窗、頁面重新載入的空白）：接不上，已經拼好的不能動。
+    #[test]
+    fn a_blank_frame_is_unmatched_and_changes_nothing() {
+        let source = page(1400);
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        for y in [0, 120, 260] {
+            weaver.push(view(&source, y)).unwrap();
+        }
+        let before = weaver.image().unwrap();
+        for color in [[0, 0, 0, 255], [255, 255, 255, 255], [40, 44, 52, 255]] {
+            assert_eq!(weaver.push(RgbaImage::from_pixel(W, H, Rgba(color))).unwrap(), ScrollUpdate::Unmatched);
+        }
+        assert_eq!(weaver.image().unwrap(), before);
+        assert_eq!(weaver.viewport(), (260, H));
+        assert_eq!(weaver.push(view(&source, 300)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 40 });
+    }
+
+    /// 捲完那一張下面幾列還是舊的（還沒重畫），下一張同一個位置才畫好：以後來的為準。
+    #[test]
+    fn rows_not_repainted_yet_are_fixed_by_the_next_frame_at_the_same_place() {
+        let source = page(1400);
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        weaver.push(view(&source, 300)).unwrap();
+        let mut torn = view(&source, 420);
+        let stale = view(&source, 300);
+        for y in 330..H {
+            for x in 0..W {
+                torn.put_pixel(x, y, *stale.get_pixel(x, y));
+            }
+        }
+        assert_eq!(weaver.push(torn).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 120 });
+        let revision = weaver.content_revision();
+        assert_eq!(weaver.push(view(&source, 420)).unwrap(), ScrollUpdate::Unchanged);
+        assert!(weaver.content_revision() > revision, "the preview has to redraw");
+        assert_eq!(weaver.image().unwrap(), image::imageops::crop_imm(&source, 0, 300, W, H + 120).to_image());
+        let revision = weaver.content_revision();
+        assert_eq!(weaver.push(view(&source, 420)).unwrap(), ScrollUpdate::Unchanged);
+        assert_eq!(weaver.content_revision(), revision);
     }
 
     /// 一下子跳太遠，跟前面沒有重疊：接不上就說接不上；捲回來又接得上。
