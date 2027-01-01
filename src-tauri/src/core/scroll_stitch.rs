@@ -512,6 +512,14 @@ impl ScrollStitcher {
             .collect();
         proposals.sort_unstable_by_key(|&index| std::cmp::Reverse(votes[index]));
         proposals.truncate(12);
+        // 原地沒變、有內容的橫條：頁面真的捲了的話，它們應該也跟著換掉才對。
+        let unmoved: Vec<(usize, usize, u64)> = (0..height)
+            .flat_map(|y| (0..self.bands).map(move |band| (band, y)))
+            .filter_map(|(band, y)| {
+                let key = current.rows[y][band]?;
+                (previous.rows[y][band] == Some(key)).then_some((band, y, key))
+            })
+            .collect();
         // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數, 幾條直欄同意)
         let mut scored: Vec<(u32, u32, i64, u32, usize)> = proposals
             .into_iter()
@@ -554,7 +562,16 @@ impl ScrollStitcher {
             let large_enough = explained >= 12
                 && u64::from(explained) * 50 >= detailed as u64
                 && agreeing >= self.bands.div_ceil(4);
-            if large_enough && explained * 10 >= eligible * 4 && !ambiguous {
+            // 原地沒變、又跟這個位移對不起來的橫條（固定的介面，或根本沒捲的頁面）
+            // 不能比它解釋的還多：整條橫幅自己在跑、其他都沒動的頁面不是捲動。
+            let against = unmoved
+                .iter()
+                .filter(|&&(band, y, key)| {
+                    let from = y as i64 + delta;
+                    (0..height as i64).contains(&from) && previous.rows[from as usize][band] != Some(key)
+                })
+                .count();
+            if large_enough && explained * 10 >= eligible * 4 && !ambiguous && explained as usize >= against {
                 return Motion::Moved(delta);
             }
         }
@@ -1454,5 +1471,29 @@ mod tests {
         assert_eq!(stitcher.image(), before);
         assert_eq!(stitcher.push(replaced(24)).unwrap(), ScrollUpdate::Unchanged);
         assert_eq!(stitcher.push(view(&source, 90)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 90 });
+    }
+
+    /// Codex 第二次審查：整個寬度的橫幅自己往上跑（每格 5 列），頁面其他地方都沒動。
+    /// 每一條直欄都「同意」這個位移，但沒動的內容比它多得多，不能當成捲動。
+    #[test]
+    fn a_full_width_banner_moving_on_a_still_page_is_not_a_page_scroll() {
+        let source = page(1400);
+        let ticker = page(3000);
+        let shot = |at: u32, tick: u32| {
+            let mut frame = view(&source, at);
+            for y in 100..140 {
+                for x in 0..W {
+                    frame.put_pixel(x, y, *ticker.get_pixel(x, y + tick * 5));
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(200, 0)).unwrap();
+        for tick in 1..40 {
+            assert_eq!(stitcher.push(shot(200, tick)).unwrap(), ScrollUpdate::Unchanged, "tick {tick}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
+        assert_eq!(stitcher.push(shot(260, 40)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 60 });
     }
 }
