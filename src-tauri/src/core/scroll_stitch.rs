@@ -96,6 +96,8 @@ pub struct ScrollStitcher {
     /// 不算，照原本的方式處理。
     backdrop: Vec<bool>,
     column_plain: Vec<bool>,
+    /// 每個直行連續幾次「頁面捲了、它整條沒變」。
+    column_still: Vec<u8>,
     /// 固定在畫面上緣、下緣的列（頁首到第幾列為止、頁尾從第幾列開始）。
     fixed_top: usize,
     fixed_bottom: usize,
@@ -154,6 +156,7 @@ impl ScrollStitcher {
             band_live: 0,
             backdrop: vec![false; width as usize],
             column_plain: vec![false; width as usize],
+            column_still: vec![0; width as usize],
             fixed_top: 0,
             fixed_bottom: height as usize,
             content_revision: 0,
@@ -182,7 +185,7 @@ impl ScrollStitcher {
         }
         let prints = self.prints(&frame);
         let previous_prints = self.previous_prints.take().expect("prints follow frames");
-        let mut motion = self.displacement(&prints, &previous_prints);
+        let mut motion = self.displacement(&prints, &previous_prints, &frame, &previous);
         if matches!(motion, Motion::Still) && self.mostly_replaced(&frame, &previous) {
             motion = Motion::Unknown;
         }
@@ -597,12 +600,75 @@ impl ScrollStitcher {
         rows * 4 > self.frame_height as usize
     }
 
+    /// 哪些直欄裡有「整條都沒變、又不是留白」的直行（位元遮罩）：不動的背景。
+    fn partly_still_bands(&self, frame: &RgbaImage, before: &RgbaImage) -> u32 {
+        let width = self.width as usize;
+        let stride = width * 4;
+        let mut touched = vec![false; width];
+        for (now, stayed) in frame.as_raw().chunks_exact(stride).zip(before.as_raw().chunks_exact(stride)) {
+            if now == stayed {
+                continue;
+            }
+            for (x, flag) in touched.iter_mut().enumerate() {
+                *flag |= now[x * 4..x * 4 + 4] != stayed[x * 4..x * 4 + 4];
+            }
+        }
+        let mut mask = 0;
+        for band in 0..self.bands {
+            let still = (self.band_edges[band]..self.band_edges[band + 1])
+                .filter(|&x| !touched[x] && !self.column_plain[x])
+                .count();
+            mask |= u32::from(still >= 4) << band;
+        }
+        mask
+    }
+
+    /// 照這個位移，真的有點跟著走（原地變了，而且等於上一張位移後的那一點）的
+    /// 範圍夠不夠大：左右跨到框的 5/16 寬以上（而且裡面至少 3/16 寬的直行有點在
+    /// 走），上下跨到重疊部分的 5/16 高以上。
+    fn moves_a_large_area(&self, frame: &RgbaImage, before: &RgbaImage, delta: i64) -> bool {
+        let width = self.width as usize;
+        let stride = width * 4;
+        let height = i64::from(self.frame_height);
+        let rows = 0.max(-delta)..height.min(height - delta);
+        let overlap = rows.clone().count();
+        let mut hits = vec![0_u8; width];
+        let mut moving_rows: Option<(i64, i64)> = None;
+        for y in rows {
+            let now = &frame.as_raw()[y as usize * stride..(y as usize + 1) * stride];
+            let stayed = &before.as_raw()[y as usize * stride..(y as usize + 1) * stride];
+            if now == stayed {
+                continue;
+            }
+            let moved = &before.as_raw()[(y + delta) as usize * stride..(y + delta + 1) as usize * stride];
+            let mut in_row = 0;
+            for (x, count) in hits.iter_mut().enumerate() {
+                let at = x * 4..x * 4 + 4;
+                if now[at.clone()] != stayed[at.clone()] && now[at.clone()] == moved[at] {
+                    *count = count.saturating_add(1);
+                    in_row += 1;
+                }
+            }
+            if in_row >= 4 {
+                moving_rows = Some((moving_rows.map_or(y, |span| span.0), y));
+            }
+        }
+        let moving = |count: &u8| *count >= 2;
+        let columns = hits.iter().filter(|count| moving(count)).count();
+        let across = match (hits.iter().position(moving), hits.iter().rposition(moving)) {
+            (Some(first), Some(last)) => last - first + 1,
+            _ => 0,
+        };
+        let down = moving_rows.map_or(0, |(first, last)| (last - first + 1) as usize);
+        across * 16 >= width * 5 && columns * 16 >= width * 3 && down * 16 >= overlap * 5
+    }
+
     /// 這一張相對上一張往下捲了幾列（負的是往上）。
     ///
     /// 先讓每一段有內容的橫條投票（它在上一張的哪裡出現過），挑出票數最多的幾個
     /// 位移；再看哪一個位移最能解釋「原地變了」的橫條。不動的東西原地沒變，
     /// 不列入要解釋的範圍，所以固定側欄再大也不會拖累。
-    fn displacement(&self, current: &Prints, previous: &Prints) -> Motion {
+    fn displacement(&self, current: &Prints, previous: &Prints, frame: &RgbaImage, before: &RgbaImage) -> Motion {
         let height = self.frame_height as usize;
         let mut votes = vec![0_u32; height * 2 + 1];
         let mut detailed = 0_usize;
@@ -655,7 +721,18 @@ impl ScrollStitcher {
             })
             .collect();
         // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數, 幾條直欄同意)
-        let mut scored: Vec<(u32, u32, i64, u32, u32, u32)> = proposals
+        struct Candidate {
+            delta: i64,
+            explained: u32,
+            eligible: u32,
+            /// 同意這個位移的直欄（位元遮罩）。
+            mask: u32,
+            /// 每條直欄裡解釋不了的變動橫條數。
+            missed: [u32; BANDS],
+            /// 同意的直欄裡還解釋不了的橫條數。
+            loose: u32,
+        }
+        let mut scored: Vec<Candidate> = proposals
             .into_iter()
             .map(|index| {
                 let delta = delta_of(index);
@@ -673,60 +750,72 @@ impl ScrollStitcher {
                     by_band[band].1 += 1;
                     by_band[band].0 += u32::from(now == then);
                 }
-                // 「同意這個位移」的直欄。整欄不動的背景沒有原地變動的橫條，本來就
-                // 不在要解釋的範圍裡；有變動卻對不上的直欄照樣算進去（扣分）。
-                let agrees = |&(explained, eligible): &(u32, u32)| explained >= 3 && explained * 10 >= eligible * 4;
                 let mut mask = 0_u32;
-                for (band, tally) in by_band.iter().enumerate() {
-                    mask |= u32::from(agrees(tally)) << band;
+                let mut missed = [0; BANDS];
+                for (band, &(explained, eligible)) in by_band.iter().enumerate() {
+                    mask |= u32::from(explained >= 3 && explained * 10 >= eligible * 4) << band;
+                    missed[band] = eligible - explained;
                 }
-                let explained = by_band.iter().map(|band| band.0).sum();
-                let eligible = by_band.iter().map(|band| band.1).sum();
-                // 同意的直欄裡還解釋不了的橫條：拿來比哪個位移比較好、分不分得出來。
-                let loose: u32 = by_band.iter().filter(|band| agrees(band)).map(|band| band.1 - band.0).sum();
-                (explained, votes[index], delta, eligible, mask, loose)
+                Candidate {
+                    delta,
+                    explained: by_band.iter().map(|band| band.0).sum(),
+                    eligible: by_band.iter().map(|band| band.1).sum(),
+                    mask,
+                    missed,
+                    loose: 0,
+                }
             })
             .collect();
         // 先篩掉不夠格的：
         // - 太小的一塊自己在動（跑馬燈、動畫）不算整頁捲動；
         // - 只有一兩條直欄在動也不算：至少四分之一的直欄要各自同意這個位移；
-        // - 原地沒變、又跟這個位移對不起來的橫條（固定的介面，或根本沒捲的頁面）
-        //   不能比它解釋的還多：整條橫幅自己在跑、其他都沒動的頁面不是捲動。
-        scored.retain(|&(explained, _, delta, eligible, mask, _)| {
-            explained >= 12
-                && u64::from(explained) * 50 >= detailed as u64
-                && mask.count_ones() as usize >= self.bands.div_ceil(4)
-                && explained * 10 >= eligible * 4
+        // - 有變動的橫條至少四成要解釋得了。整欄不動的背景沒有變動的橫條，不在
+        //   裡面；一部分直行整條沒動、又不是留白的直欄（內容欄的邊緣，一半是不動
+        //   的背景）整段指紋永遠對不上，也不算；其他有變動卻對不上的直欄照樣扣分；
+        // - 原地沒變、又跟這個位移對不起來的橫條比它解釋的還多時（頁面大半沒動），
+        //   跟著走的部分至少要有框的 5/16 寬：固定背景中間的內容欄可以，頁面裡
+        //   自己在跑的橫幅、跑馬燈、窄窄一欄動態牆不行。
+        let partly_still = self.partly_still_bands(frame, before);
+        scored.retain(|candidate| {
+            let delta = candidate.delta;
+            let judged = |band: &usize| candidate.mask & (1 << band) != 0 || partly_still & (1 << band) == 0;
+            let missed: u32 = (0..BANDS).filter(judged).map(|band| candidate.missed[band]).sum();
+            candidate.explained >= 12
+                && u64::from(candidate.explained) * 50 >= detailed as u64
+                && candidate.mask.count_ones() as usize >= self.bands.div_ceil(4)
+                && candidate.explained * 10 >= (candidate.explained + missed) * 4
                 && {
-                    // 只看同意的直欄裡面：旁邊整欄不動的背景不算反證。
                     let against = unmoved
                         .iter()
                         .filter(|&&(band, y, key)| {
                             let from = y as i64 + delta;
-                            mask & (1 << band) != 0
-                                && (0..height as i64).contains(&from)
-                                && previous.rows[from as usize][band] != Some(key)
+                            (0..height as i64).contains(&from) && previous.rows[from as usize][band] != Some(key)
                         })
                         .count();
-                    explained as usize >= against
+                    candidate.explained as usize >= against || self.moves_a_large_area(frame, before, delta)
                 }
         });
-        // 剩下的挑「解釋不了的比例最低」的。排版重複的頁面（每一段長得一樣、只有
-        // 編號不同）差一整段的位移也能解釋九成以上，只輸在那幾個編號上。
-        let unexplained = |entry: &(u32, u32, i64, u32, u32, u32)| u64::from(entry.5);
-        let better = |a: &(u32, u32, i64, u32, u32, u32), b: &(u32, u32, i64, u32, u32, u32)| {
-            (unexplained(a) * u64::from(b.3))
-                .cmp(&(unexplained(b) * u64::from(a.3)))
-                .then(b.0.cmp(&a.0))
-        };
-        scored.sort_unstable_by(better);
+        // 剩下的挑「解釋不了的最少」的，只看同意的直欄裡面（內容欄邊緣一半會捲一半
+        // 不會的直欄永遠對不上，不拿來比）。排版重複的頁面（每一段長得一樣、只有
+        // 編號不同）差一整段的位移也能解釋九成以上，就輸在這裡。
+        for candidate in &mut scored {
+            candidate.loose = (0..BANDS)
+                .filter(|&band| candidate.mask & (1 << band) != 0)
+                .map(|band| candidate.missed[band])
+                .sum();
+        }
+        scored.sort_unstable_by(|a, b| {
+            (u64::from(a.loose) * u64::from(b.eligible))
+                .cmp(&(u64::from(b.loose) * u64::from(a.eligible)))
+                .then(b.explained.cmp(&a.explained))
+        });
         if let Some(best) = scored.first() {
             // 離得遠、解釋不了的橫條又沒有明顯比較多的另一個位移：分不出來，不猜。
-            let ambiguous = scored.iter().any(|other| {
-                (other.2 - best.2).abs() > 2 && unexplained(other) <= unexplained(best) * 2 + 8
-            });
+            let ambiguous = scored
+                .iter()
+                .any(|other| (other.delta - best.delta).abs() > 2 && other.loose <= best.loose * 2 + 8);
             if !ambiguous {
-                return Motion::Moved(best.2, best.5);
+                return Motion::Moved(best.delta, best.loose);
             }
         }
         // 沒有可信的位移。只變了一小部分：當成原地的動畫；變了一大片：跟丟了。
@@ -882,7 +971,8 @@ impl ScrollStitcher {
         let mut backdrop = vec![false; width];
         if let (Some(first), Some(last)) = (moving.iter().position(|&m| m), moving.iter().rposition(|&m| m)) {
             // 有花紋：超過十分之一的地方上下顏色不同（照片、漸層、星空圖）。
-            let textured = |x: usize| !moving[x] && edges[x] * 10 >= rows.len();
+            // 而且要連續三次「頁面捲了、它整條沒變」：剛捲進來的圖片不算。
+            let textured = |x: usize| !moving[x] && self.column_still[x] >= 3 && edges[x] * 10 >= rows.len();
             let share = |span: std::ops::Range<usize>| {
                 let total = span.len();
                 total >= 8 && span.filter(|&x| textured(x)).count() * 2 >= total
@@ -947,21 +1037,26 @@ impl ScrollStitcher {
         let mut band_hits = [0_u32; BANDS];
         // 哪些直行、直欄真的跟著捲。
         let moving_before = self.column_moves.iter().filter(|&&count| count >= COLUMN_MOVES).count();
+        let mut touched = vec![false; width];
         for y in 0..height {
-            let (Some(now), Some(stayed), Some(moved)) =
-                (line(frame, y, stride), line(previous, y, stride), line(previous, y + delta, stride))
-            else {
+            let (Some(now), Some(stayed)) = (line(frame, y, stride), line(previous, y, stride)) else {
                 continue;
             };
             if now == stayed {
                 continue;
             }
+            let moved = line(previous, y + delta, stride);
             for (x, count) in self.column_moves.iter_mut().enumerate() {
                 let at = x * 4..x * 4 + 4;
-                if *count < u8::MAX && now[at.clone()] != stayed[at.clone()] && now[at.clone()] == moved[at] {
+                if now[at.clone()] == stayed[at.clone()] {
+                    continue;
+                }
+                touched[x] = true;
+                if *count < u8::MAX && moved.is_some_and(|moved| now[at.clone()] == moved[at]) {
                     *count += 1;
                 }
             }
+            let Some(_) = moved else { continue };
             if let Some(then) = previous_prints.rows.get((y + delta) as usize) {
                 for band in 0..bands {
                     let key = prints.rows[y as usize][band];
@@ -973,6 +1068,9 @@ impl ScrollStitcher {
         }
         for band in 0..bands {
             self.band_live |= u32::from(band_hits[band] >= 3) << band;
+        }
+        for (still, &touched) in self.column_still.iter_mut().zip(&touched) {
+            *still = if touched { 0 } else { still.saturating_add(1) };
         }
         let mut changed = moving_before != self.column_moves.iter().filter(|&&count| count >= COLUMN_MOVES).count();
         changed |= self.find_backdrop(frame);
@@ -2142,7 +2240,8 @@ mod tests {
 
     #[test]
     fn a_fixed_speckled_background_around_a_narrow_column_is_stitched() {
-        assert_starfield_is_stitched(230, 420);
+        // 內容欄要有框的 5/16 寬以上；再窄就跟「頁面裡自己在跑的一欄」分不出來。
+        assert_starfield_is_stitched(200, 440);
     }
 
     /// Codex 審查（固定背景那一項）：四條直欄裡有東西自己往上跑，其他十二條直欄
@@ -2213,5 +2312,85 @@ mod tests {
         assert_eq!(stitcher.push(flicker).unwrap(), ScrollUpdate::Unchanged);
         let after = (stitcher.image().unwrap(), stitcher.content_revision());
         assert!(before.0 == after.0 || before.1 != after.1);
+    }
+
+    /// Codex 審查（固定背景第二輪）：頁面沒動，左邊 160 px 寬、整個高度的一欄自己
+    /// 往上跑（嵌在頁面裡的動態牆）。只占四分之一寬、旁邊不動的內容又比它多，
+    /// 不能當成整頁捲動。
+    #[test]
+    fn a_quarter_width_feed_scrolling_inside_a_still_page_is_not_a_page_scroll() {
+        let source = page(1400);
+        let feed = page(3000);
+        let shot = |tick: u32| {
+            let mut frame = view(&source, 200);
+            for y in 0..H {
+                for x in 0..160 {
+                    frame.put_pixel(x, y, *feed.get_pixel(x + 200, y + tick * 9));
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        for tick in 1..30 {
+            let update = stitcher.push(shot(tick)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Extended { .. }), "tick {tick}: {update:?}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
+    }
+
+    /// Codex 審查（固定背景第二輪）：窄窄的文章兩邊是留白，最上面有一條全寬的圖
+    /// （第一步就整條捲走），捲到最後又有一張全寬的照片從底下進來。兩邊這時候
+    /// 「有花紋」了，但沒有任何證據說它是不動的背景，不能把整份文件的兩邊換成
+    /// 用第一張畫面鋪出來的背景（最上面那條圖會被一路重複鋪下去）。
+    #[test]
+    fn a_full_width_photo_entering_blank_margins_does_not_turn_them_into_backdrop() {
+        let text = page(1400);
+        let source = RgbaImage::from_fn(W, 1400, |x, y| {
+            if !(30..1250).contains(&y) {
+                let v = noise(y / 2 + 500, x / 3);
+                Rgba([(v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, (v >> 16 & 0xFF) as u8, 255])
+            } else if (180..468).contains(&x) {
+                *text.get_pixel(x, y)
+            } else {
+                Rgba([255, 255, 255, 255])
+            }
+        });
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        assert!(stitcher.image().unwrap() == source);
+    }
+
+    /// Codex 審查（固定背景第二輪）：每一段大部分長得一樣，只有左邊四條直欄每一列
+    /// 都不同。差一整段的位移能解釋右邊全部、左邊完全對不上；左邊對不上要算數，
+    /// 不能因為那幾條直欄「不同意」就當作沒看到，變成分不出來。
+    #[test]
+    fn a_distinct_side_strip_tells_repeated_sections_apart() {
+        let source = RgbaImage::from_fn(W, 2400, |x, y| {
+            if x < 160 {
+                let v = noise(y, x / 4);
+                Rgba([(v & 0x7F) as u8, 90, (v >> 8 & 0x7F) as u8, 255])
+            } else {
+                let row = y % 120;
+                let v = noise(row / 4, x / 6);
+                if row % 24 < 12 && v % 3 == 0 {
+                    Rgba([(v >> 4 & 0x7F) as u8, (v >> 12 & 0x7F) as u8, 40, 255])
+                } else {
+                    Rgba([255, 255, 255, 255])
+                }
+            }
+        });
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 0;
+        while y + H <= 2400 {
+            assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y += 137;
+        }
+        let image = stitcher.image().unwrap();
+        assert!(image == image::imageops::crop_imm(&source, 0, 0, W, image.height()).to_image());
+        assert_eq!(u64::from(image.height()), u64::from(H) + stitcher.added_rows());
+        assert_eq!(stitcher.added_rows(), u64::from(y - 137));
     }
 }
