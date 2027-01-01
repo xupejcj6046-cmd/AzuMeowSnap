@@ -87,6 +87,15 @@ pub struct ScrollStitcher {
     content_revision: u64,
 }
 
+impl Row {
+    /// 這一列加進來時大半都跟上一張同一個位置一樣：很可能是還沒重畫的舊畫面。
+    fn mostly_weak(&self) -> bool {
+        self.weak
+            .as_ref()
+            .is_some_and(|weak| weak.iter().filter(|&&flag| flag).count() * 4 >= weak.len() * 3)
+    }
+}
+
 fn within_limits(width: u32, height: u32) -> bool {
     height <= MAX_SCROLL_HEIGHT && u64::from(width) * u64::from(height) <= MAX_SCROLL_PIXELS
 }
@@ -153,6 +162,11 @@ impl ScrollStitcher {
         let mut motion = self.displacement(&prints, &previous_prints);
         if matches!(motion, Motion::Still) && self.mostly_replaced(&frame, &previous) {
             motion = Motion::Unknown;
+        }
+        // 只有「上一張加進來時可能沒畫完」的那幾列不一樣、其他一模一樣：同一個位置
+        // 把畫面畫完了，再大片也是修正，不是跟丟。
+        if matches!(motion, Motion::Unknown) && self.only_unpainted_rows_differ(&frame, &previous) {
+            motion = Motion::Still;
         }
         // 位移有解釋不了的地方時，再到整份文件裡對一次：排版重複的頁面跳回拍過的
         // 地方，跟上一張比會像是只捲了一點點；文件裡有明顯更吻合的位置就用那個。
@@ -485,16 +499,37 @@ impl ScrollStitcher {
         Prints { rows }
     }
 
+    fn only_unpainted_rows_differ(&self, frame: &RgbaImage, previous: &RgbaImage) -> bool {
+        let stride = self.width as usize * 4;
+        let (top, bottom) = (self.top(), self.bottom());
+        frame
+            .as_raw()
+            .chunks_exact(stride)
+            .zip(previous.as_raw().chunks_exact(stride))
+            .enumerate()
+            .all(|(screen, (now, before))| {
+                let y = self.viewport_top + screen as i64;
+                now == before || ((top..bottom).contains(&y) && self.row(y).mostly_weak())
+            })
+    }
+
     /// 整列幾乎都換掉的列加起來超過四分之一個畫面：蓋上來一大片別的東西，不是
     /// 標題列那種薄薄一條在重畫，不能當成「原地沒動」。直接比像素，空白換成別的
     /// 底色也算。
     fn mostly_replaced(&self, frame: &RgbaImage, previous: &RgbaImage) -> bool {
         let stride = self.width as usize * 4;
+        let (top, bottom) = (self.top(), self.bottom());
         let rows = frame
             .as_raw()
             .chunks_exact(stride)
             .zip(previous.as_raw().chunks_exact(stride))
-            .filter(|(now, before)| {
+            .enumerate()
+            // 上一張加進來時就可能是沒畫完的舊畫面的列不算：那正是等著被修正的。
+            .filter(|&(screen, _)| {
+                let y = self.viewport_top + screen as i64;
+                !((top..bottom).contains(&y) && self.row(y).mostly_weak())
+            })
+            .filter(|(_, (now, before))| {
                 now != before && {
                     let differing = (0..self.bands)
                         .filter(|&band| {
@@ -1798,5 +1833,34 @@ mod tests {
             );
         }
         assert!(stitcher.image().unwrap() == source);
+    }
+
+    /// Codex 第四次審查：沒畫完的那一段比四分之一個畫面還高。畫完的那一張在同一個
+    /// 位置送來時要能把它修好，不能被當成「換了一大片」而接不上。
+    #[test]
+    fn a_tall_half_painted_strip_is_repaired_at_the_same_place() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        let mut torn = view(&source, 150);
+        let stale = view(&source, 0);
+        for y in 250..H {
+            for x in 0..W {
+                torn.put_pixel(x, y, *stale.get_pixel(x, y));
+            }
+        }
+        assert_eq!(stitcher.push(torn).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 150 });
+        assert_eq!(stitcher.push(view(&source, 150)).unwrap(), ScrollUpdate::Unchanged);
+        assert_region_equals(&stitcher.image().unwrap(), &source, 0, W, 0, 550);
+        // 已經看過、確認過的地方換掉一大片，還是接不上。
+        stitcher.push(view(&source, 150)).unwrap();
+        stitcher.push(view(&source, 100)).unwrap();
+        let mut replaced = view(&source, 100);
+        for y in 0..150 {
+            for x in 0..W {
+                replaced.put_pixel(x, y, Rgba([90, 90, 90, 255]));
+            }
+        }
+        assert_eq!(stitcher.push(replaced).unwrap(), ScrollUpdate::Unmatched);
     }
 }
