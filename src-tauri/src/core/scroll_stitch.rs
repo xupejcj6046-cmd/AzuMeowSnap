@@ -95,6 +95,7 @@ pub struct ScrollStitcher {
     /// 不動又有花紋的東西（背景圖）時才有。只有一邊（側欄）或沒有花紋（留白）的
     /// 不算，照原本的方式處理。
     backdrop: Vec<bool>,
+    column_plain: Vec<bool>,
     /// 固定在畫面上緣、下緣的列（頁首到第幾列為止、頁尾從第幾列開始）。
     fixed_top: usize,
     fixed_bottom: usize,
@@ -152,6 +153,7 @@ impl ScrollStitcher {
             column_moves: vec![0; width as usize],
             band_live: 0,
             backdrop: vec![false; width as usize],
+            column_plain: vec![false; width as usize],
             fixed_top: 0,
             fixed_bottom: height as usize,
             content_revision: 0,
@@ -862,18 +864,23 @@ impl ScrollStitcher {
         let width = self.width as usize;
         let stride = width * 4;
         let rows = self.fixed_top..self.fixed_bottom;
+        // 每個直行裡上下相鄰顏色不同的地方有幾處。
+        let mut edges = vec![0_usize; width];
+        for y in rows.clone().skip(1) {
+            let now = &frame.as_raw()[y * stride..(y + 1) * stride];
+            let above = &frame.as_raw()[(y - 1) * stride..y * stride];
+            for (x, count) in edges.iter_mut().enumerate() {
+                *count += usize::from(now[x * 4..x * 4 + 4] != above[x * 4..x * 4 + 4]);
+            }
+        }
+        // 幾乎整條同一個顏色的直行（留白）：上面沒有東西可以判斷它動不動。
+        for (plain, &count) in self.column_plain.iter_mut().zip(&edges) {
+            *plain = count < 4;
+        }
         let moving: Vec<bool> = self.column_moves.iter().map(|&count| count >= COLUMN_MOVES).collect();
         let mut backdrop = vec![false; width];
         if let (Some(first), Some(last)) = (moving.iter().position(|&m| m), moving.iter().rposition(|&m| m)) {
-            // 有花紋：直行裡上下相鄰顏色不同的地方超過十分之一（照片、漸層、星空圖）。
-            let mut edges = vec![0_usize; width];
-            for y in rows.clone().skip(1) {
-                let now = &frame.as_raw()[y * stride..(y + 1) * stride];
-                let above = &frame.as_raw()[(y - 1) * stride..y * stride];
-                for (x, count) in edges.iter_mut().enumerate() {
-                    *count += usize::from(now[x * 4..x * 4 + 4] != above[x * 4..x * 4 + 4]);
-                }
-            }
+            // 有花紋：超過十分之一的地方上下顏色不同（照片、漸層、星空圖）。
             let textured = |x: usize| !moving[x] && edges[x] * 10 >= rows.len();
             let share = |span: std::ops::Range<usize>| {
                 let total = span.len();
@@ -881,7 +888,8 @@ impl ScrollStitcher {
             };
             if share(0..first) && share(last + 1..width) {
                 for (x, flag) in backdrop.iter_mut().enumerate() {
-                    *flag = !moving[x] && (x < first || x > last || textured(x));
+                    // 沒有花紋的直行不算：可能是會捲的留白，只是還沒看到東西經過。
+                    *flag = textured(x);
                 }
             }
         }
@@ -1063,9 +1071,10 @@ impl ScrollStitcher {
                 let contradicts = print_at(previous_prints, y + delta).is_some_and(|moved| moved != key)
                     || print_at(prints, y - delta).is_some_and(|moved| moved != key);
                 if contradicts {
-                    for flag in &mut flags[self.band_edges[band]..self.band_edges[band + 1]] {
-                        changed |= !*flag;
-                        *flag = true;
+                    // 留白的直行不標：它可能是會捲的頁面邊緣，只是一直是同一個顏色。
+                    for x in (self.band_edges[band]..self.band_edges[band + 1]).filter(|&x| !self.column_plain[x]) {
+                        changed |= !flags[x];
+                        flags[x] = true;
                     }
                 }
             }
@@ -2155,5 +2164,34 @@ mod tests {
             assert_eq!(stitcher.push(shot(tick)).unwrap(), ScrollUpdate::Unmatched, "tick {tick}");
         }
         assert_eq!(stitcher.added_rows(), 0);
+    }
+
+    /// Codex 審查（固定背景那一項）：固定背景中間的內容欄旁邊有一段留白，上面只有
+    /// 一條細細的分隔線跟著捲。留白不是背景，分隔線不能不見、也不能重複。
+    #[test]
+    fn a_thin_divider_in_a_blank_margin_beside_a_backdrop_is_kept() {
+        let source = page(1400);
+        let white = Rgba([255, 255, 255, 255]);
+        let line = Rgba([120, 120, 120, 255]);
+        let shot = |y: u32| {
+            let mut frame = starfield_shot(&source, y, 180, 468);
+            for row in 40..H {
+                for x in 140..180 {
+                    frame.put_pixel(x, row, if y + row == 900 { line } else { white });
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        let image = stitcher.image().unwrap();
+        for y in 40..1400 {
+            for x in 140..180 {
+                assert_eq!(*image.get_pixel(x, y), if y == 900 { line } else { white }, "pixel {x},{y}");
+            }
+        }
+        assert_region_equals(&image, &source, 180, 468, 40, 1400);
     }
 }
