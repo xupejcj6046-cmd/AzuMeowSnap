@@ -401,7 +401,8 @@ impl ScrollStitcher {
             copy(out, frame, screen as usize, &|x| !moving(x));
         } else if let (Some(screen), Some((_, frame))) = (in_bottom, self.bottom_frame.as_ref()) {
             copy(out, frame, screen as usize, &|x| !moving(x));
-        } else if let (Some((anchor, _)), Some(latest), true) = (self.top_frame.as_ref(), self.previous.as_ref(), body > 0) {
+        } else if let (Some((anchor, latest)), true) = (self.top_frame.as_ref(), body > 0) {
+            // 用最上面那一張來鋪：它只有文件往上長的時候才會換，圖不會自己變。
             // 來回鋪（到底了往回走），接縫兩邊是同一列，看不出斷線。
             let step = (y - anchor - self.fixed_top as i64).rem_euclid(body * 2);
             let offset = if step < body { step } else { body * 2 - 1 - step };
@@ -1028,12 +1029,14 @@ impl ScrollStitcher {
             .into_iter()
             .chain(from_bottom.map(|first| first..height))
             .flatten();
+        let fixed_before = (self.fixed_top, self.fixed_bottom);
         if let Some(last) = from_top {
             self.fixed_top = self.fixed_top.max(last as usize + 1).min(self.fixed_bottom);
         }
         if let Some(first) = from_bottom {
             self.fixed_bottom = self.fixed_bottom.min(first as usize).max(self.fixed_top);
         }
+        changed |= fixed_before != (self.fixed_top, self.fixed_bottom);
         for y in edge_rows {
             let flags = &mut self.overlay[y as usize * width..(y as usize + 1) * width];
             if flags.iter().any(|&flag| !flag) {
@@ -2193,5 +2196,22 @@ mod tests {
             }
         }
         assert_region_equals(&image, &source, 180, 468, 40, 1400);
+    }
+
+    /// Codex 審查（固定背景那一項）：鋪背景用的那一張要固定。文件沒長、像素沒改時，
+    /// 背景上有東西在閃也不能讓存出來的圖跟著變（預覽不會重畫）。
+    #[test]
+    fn a_flicker_on_the_backdrop_does_not_change_the_saved_image_silently() {
+        let source = page(1800);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in [0_u32, 120, 300, 520, 700, 900, 1100] {
+            stitcher.push(starfield_shot(&source, y, 180, 468)).unwrap();
+        }
+        let before = (stitcher.image().unwrap(), stitcher.content_revision());
+        let mut flicker = starfield_shot(&source, 1100, 180, 468);
+        cover(&mut flicker, 20, 200, 40, 40, 77);
+        assert_eq!(stitcher.push(flicker).unwrap(), ScrollUpdate::Unchanged);
+        let after = (stitcher.image().unwrap(), stitcher.content_revision());
+        assert!(before.0 == after.0 || before.1 != after.1);
     }
 }
