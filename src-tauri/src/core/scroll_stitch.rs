@@ -622,7 +622,7 @@ impl ScrollStitcher {
         let mut mask = 0;
         for band in 0..self.bands {
             let still = (self.band_edges[band]..self.band_edges[band + 1])
-                .filter(|&x| !touched[x] && !self.column_plain[x])
+                .filter(|&x| !touched[x] && textured(x))
                 .count();
             mask |= u32::from(still >= 4) << band;
         }
@@ -2441,5 +2441,32 @@ mod tests {
         let image = stitcher.image().unwrap();
         assert_eq!(stitcher.added_rows(), u64::from(y - 137));
         assert_region_equals(&image, &source, 0, W, 110, image.height());
+    }
+
+    /// Codex 審查（固定背景第三輪）：第一次比對。左邊四條直欄是自己往上跑的
+    /// 跑馬燈，其他十二條是每次整片換掉的面板，面板之間有窄窄的留白。留白沒變
+    /// 不代表那條直欄是「不動的背景」，面板對不上照樣要扣分。
+    #[test]
+    fn unchanged_blank_gutters_do_not_excuse_panels_that_changed() {
+        let feed = page(3000);
+        let shot = |tick: u32| {
+            RgbaImage::from_fn(W, H, |x, y| {
+                if x < 160 {
+                    *feed.get_pixel(x + 200, y + tick * 9)
+                } else if x % 40 < 6 {
+                    Rgba([255, 255, 255, 255])
+                } else {
+                    let v = noise(y / 2 + tick * 7919, x / 3);
+                    Rgba([(v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, (v >> 16 & 0xFF) as u8, 255])
+                }
+            })
+        };
+        for start in 0..4 {
+            let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+            stitcher.push(shot(start)).unwrap();
+            let update = stitcher.push(shot(start + 1)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Extended { .. }), "{update:?}");
+            assert_eq!(stitcher.added_rows(), 0);
+        }
     }
 }
