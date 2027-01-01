@@ -978,7 +978,7 @@ impl ScrollStitcher {
         if let (Some(first), Some(last)) = (moving.iter().position(|&m| m), moving.iter().rposition(|&m| m)) {
             // 有花紋：超過十分之一的地方上下顏色不同（照片、漸層、星空圖）。
             // 而且這一次「頁面捲了、它整條沒變」：剛捲進來的圖片不算。
-            let textured = |x: usize| !moving[x] && self.column_still[x] >= 3 && edges[x] * 10 >= rows.len();
+            let textured = |x: usize| !moving[x] && self.column_still[x] >= 1 && edges[x] * 10 >= rows.len();
             let share = |span: std::ops::Range<usize>| {
                 let total = span.len();
                 total >= 8 && span.filter(|&x| textured(x)).count() * 2 >= total
@@ -2467,6 +2467,27 @@ mod tests {
             let update = stitcher.push(shot(start + 1)).unwrap();
             assert!(!matches!(update, ScrollUpdate::Extended { .. }), "{update:?}");
             assert_eq!(stitcher.added_rows(), 0);
+        }
+    }
+
+    /// Codex 審查（固定背景第三輪）：只捲兩大步（0、220、440）就結束。中間有 40 列
+    /// 不在頭尾兩張畫面裡，固定背景一樣要鋪出來，不能用舊的橫向補色抹開。
+    #[test]
+    fn a_fixed_background_is_tiled_after_only_two_large_steps() {
+        let source = page(1400);
+        let (left, right) = (180, 460);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in [0, 220, 440] {
+            assert_ne!(stitcher.push(starfield_shot(&source, y, left, right)).unwrap(), ScrollUpdate::Unmatched);
+        }
+        assert_eq!(stitcher.added_rows(), 440);
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &source, left, right, 40, 840);
+        for y in H..840 {
+            let tiled = (40..H).any(|screen| {
+                (0..left).chain(right..W).all(|x| *image.get_pixel(x, y) == starfield_pixel(x, screen))
+            });
+            assert!(tiled, "row {y} is not background");
         }
     }
 }
