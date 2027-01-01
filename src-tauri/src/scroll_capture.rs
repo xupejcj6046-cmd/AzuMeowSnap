@@ -1137,6 +1137,7 @@ impl Stitcher {
         }
         let previous_viewport_top = self.document.origin() + i64::from(self.document.viewport().0);
         let previous_added = self.document.added_rows();
+        let previous_content = self.document.content_revision();
         let image = rgba(frame)?;
         // Only a frame the document took counts as what the frame shows.
         let previous = self.latest.replace(image.clone());
@@ -1183,10 +1184,14 @@ impl Stitcher {
         // Body reframing can remove fixed viewport edges from either end;
         // the document owns its signed origin, not accumulated UI deltas.
         status.content_origin = self.document.origin();
+        // Stored pixels can be repaired while the document neither grows nor
+        // moves (a half-painted frame corrected by the next one); the preview
+        // caches by revision, so that must count too.
         if matches!(
             update,
             ScrollUpdate::Started | ScrollUpdate::Extended { .. } | ScrollUpdate::Reframed
-        ) {
+        ) || self.document.content_revision() != previous_content
+        {
             self.revision += 1;
         }
         (status.width, status.height) = self.document.dimensions();
@@ -4272,6 +4277,84 @@ mod tests {
         assert_eq!(session.status.lock().unwrap().segments, 1);
         stitcher.accept(frame_at(340, 3), &session).unwrap();
         assert_eq!(stitcher.segments, 2);
+    }
+
+    /// Codex 第二次審查：位置沒變、文件沒長，但已經存好的像素被修正了（上一張抓到
+    /// 畫到一半的畫面）。預覽要跟著重畫，不然畫面上看到的跟存出來的不一樣。
+    #[test]
+    fn repaired_pixels_advance_the_preview_revision_without_growing() {
+        let id = uuid::Uuid::new_v4();
+        let session = Session {
+            id,
+            requests: Mutex::new(Requests::default()),
+            status: Mutex::new(ScrollStatus::new(id)),
+            panel_geometry: test_panel_geometry(),
+            window_labels: vec![PANEL.to_string(), REGION.to_string()],
+            region_showable: AtomicBool::new(false),
+            panel_showable: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
+            cleanup_complete: AtomicBool::new(false),
+            auto_supported: false,
+            auto: AtomicBool::new(false),
+            auto_generation: AtomicU64::new(0),
+            wheel_gate: Mutex::new(()),
+        };
+        let page = RgbaImage::from_fn(192, 900, |x, y| {
+            let mut value = (u64::from(y) + 1).wrapping_mul(0x9e37_79b9);
+            value ^= (u64::from(x) + 3).wrapping_mul(0x85eb_ca6b);
+            value ^= value >> 16;
+            image::Rgba([
+                (value >> 3) as u8,
+                (value >> 11) as u8,
+                (value >> 19) as u8,
+                255,
+            ])
+        });
+        let native_frame = |image: RgbaImage, sequence| {
+            let (width, height) = image.dimensions();
+            let mut pixels = image.into_raw();
+            for pixel in pixels.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            ScrollFrame {
+                pixels,
+                width,
+                height,
+                stride: width as usize * 4,
+                sequence,
+                captured_at: Instant::now(),
+                dropped_frames: 0,
+            }
+        };
+        let frame_at = |top, sequence| {
+            native_frame(
+                image::imageops::crop_imm(&page, 0, top, 192, 240).to_image(),
+                sequence,
+            )
+        };
+        let mut stitcher = Stitcher::new(192, 240).unwrap();
+        stitcher.accept(frame_at(300, 1), &session).unwrap();
+        let mut torn = image::imageops::crop_imm(&page, 0, 420, 192, 240).to_image();
+        let stale = image::imageops::crop_imm(&page, 0, 300, 192, 240).to_image();
+        for y in 180..240 {
+            for x in 0..192 {
+                torn.put_pixel(x, y, *stale.get_pixel(x, y));
+            }
+        }
+        stitcher.accept(native_frame(torn, 2), &session).unwrap();
+        let revision = stitcher.revision;
+        let size = stitcher.document.dimensions();
+        stitcher.accept(frame_at(420, 3), &session).unwrap();
+        assert_eq!(stitcher.document.dimensions(), size);
+        assert!(stitcher.revision > revision, "repaired pixels must redraw the preview");
+        assert_eq!(session.status.lock().unwrap().revision, stitcher.revision);
+        assert_eq!(
+            stitcher.document.preview_region(0, 0, 192, 360).unwrap(),
+            image::imageops::crop_imm(&page, 0, 300, 192, 360).to_image()
+        );
+        let revision = stitcher.revision;
+        stitcher.accept(frame_at(420, 4), &session).unwrap();
+        assert_eq!(stitcher.revision, revision, "an identical frame changes nothing");
     }
 
     #[test]
