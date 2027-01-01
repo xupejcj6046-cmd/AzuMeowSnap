@@ -99,6 +99,11 @@ impl FrameLog {
 
     fn flush(&mut self, unmatched: Option<u64>) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
+        // 快到張數上限時留最新的：接不上的那一張一定要存到。
+        let room = MAX_FILES - self.written;
+        while self.recent.len() > room {
+            self.recent.pop_front();
+        }
         while self.written < MAX_FILES {
             let Some((index, frame)) = self.recent.pop_front() else { break };
             frame.save(self.dir.join(format!("{index:06}.png"))).map_err(|error| error.to_string())?;
@@ -188,6 +193,29 @@ mod tests {
         }
         let pngs = files(&target).into_iter().filter(|name| name.ends_with(".png")).count();
         assert_eq!(pngs, MAX_FILES);
+    }
+
+    /// 快到張數上限時，接不上的那一張一定要存到（留最新的、丟最舊的）。
+    #[test]
+    fn the_frame_that_failed_is_saved_even_when_the_limit_cuts_the_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("log");
+        let mut log = FrameLog::new(target.clone(), 8, 6);
+        // 先存掉 70 張，再累積 29 張接得上的。
+        for index in 1..=70 {
+            log.record(index, &frame(index as u8), true);
+        }
+        for index in 71..=105 {
+            log.record(index, &frame(index as u8), false);
+        }
+        let before = files(&target).into_iter().filter(|name| name.ends_with(".png")).count();
+        let saved = log.record(106, &frame(106), true);
+        assert_eq!(before + saved, MAX_FILES);
+        assert!(target.join("000106.png").exists(), "the failing frame itself");
+        let listed = std::fs::read_to_string(target.join("unmatched.txt")).unwrap();
+        for index in listed.lines() {
+            assert!(target.join(format!("{index}.png")).exists(), "{index} is listed but not saved");
+        }
     }
 
     #[test]
