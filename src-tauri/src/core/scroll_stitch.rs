@@ -37,6 +37,12 @@ struct Row {
     /// 整列都是從畫面同一列抄來（或最後一次在那一列看到）的話，記那一列，
     /// 查缺口時不用逐個像素看。
     uniform: Option<u16>,
+    /// 還沒確認的像素被看到不一樣的樣子時，先記在這裡；再看到一次一樣的才換掉。
+    candidate: Option<Vec<u8>>,
+    /// 加進來的時候，跟上一張同一個螢幕位置一模一樣的像素（頁面捲了它卻沒變：
+    /// 可能是浮動物件，也可能是還沒重畫的舊畫面）。這種像素第一次看到不一樣的
+    /// 就直接換掉，不用等第二次。
+    weak: Option<Vec<bool>>,
     /// 每一欄的指紋和整段同色時的顏色，重新定位時才算；像素被改就清掉。
     prints: Option<Box<[(u64, Option<[u8; 4]>); BANDS]>>,
 }
@@ -77,6 +83,8 @@ pub struct ScrollStitcher {
     /// 固定側欄那種刻意不收的介面，底下本來就看不到，不算缺口。
     column_open: Vec<bool>,
     column_version: u32,
+    /// 已經存好的像素每被改一次就加一（預覽要重畫）。
+    content_revision: u64,
 }
 
 fn within_limits(width: u32, height: u32) -> bool {
@@ -116,6 +124,7 @@ impl ScrollStitcher {
             unresolved: BTreeSet::new(),
             column_open: vec![true; width as usize],
             column_version: 0,
+            content_revision: 0,
         })
     }
 
@@ -125,7 +134,7 @@ impl ScrollStitcher {
         }
         self.frames = self.frames.saturating_add(1);
         let Some(previous) = self.previous.take() else {
-            self.append_rows(&frame, 0);
+            self.append_rows(&frame, 0, None);
             self.top_frame = Some((0, frame.clone()));
             self.bottom_frame = Some((0, frame.clone()));
             self.previous_prints = Some(self.prints(&frame));
@@ -158,7 +167,7 @@ impl ScrollStitcher {
                 }
                 self.learn_overlay(&frame, &previous, &prints, &previous_prints, delta);
                 self.observe(&frame, position);
-                let (added_top, added_bottom) = self.append_rows(&frame, position);
+                let (added_top, added_bottom) = self.append_rows(&frame, position, Some(&previous));
                 let left = self.viewport_top;
                 self.viewport_top = position;
                 if added_top != 0 {
@@ -203,7 +212,7 @@ impl ScrollStitcher {
                 };
                 // 這一張和上一張不是同一段連續的捲動，不拿來學浮動物件。
                 self.observe(&frame, position);
-                let (added_top, added_bottom) = self.append_rows(&frame, position);
+                let (added_top, added_bottom) = self.append_rows(&frame, position, None);
                 let left = self.viewport_top;
                 self.viewport_top = position;
                 if added_top != 0 {
@@ -871,6 +880,7 @@ impl ScrollStitcher {
     /// 的話，來源改記成這一次看到的位置（這個像素確實在乾淨的地方看過，不是缺口）。
     /// 不一樣的話，還沒確認、或來源是浮動物件的才改寫。
     fn observe(&mut self, frame: &RgbaImage, position: i64) {
+        let mut changed = false;
         let width = self.width as usize;
         let stride = width * 4;
         let (top, bottom) = (self.top(), self.bottom());
@@ -906,26 +916,65 @@ impl ScrollStitcher {
                 let new = &incoming[x * 4..x * 4 + 4];
                 if &row.pixels[x * 4..x * 4 + 4] == new {
                     row.source[x] = if dirty { seen } else { source | CONFIRMED };
-                } else if source & CONFIRMED == 0 || dirty {
+                } else if dirty {
+                    // 原本存的是浮動物件：直接換成這次看到的，等下一次確認。
                     row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
                     row.source[x] = screen as u16;
                     row.prints = None;
+                    changed = true;
+                } else if source & CONFIRMED == 0 && row.weak.as_ref().is_some_and(|weak| weak[x]) {
+                    row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
+                    row.source[x] = screen as u16;
+                    row.prints = None;
+                    row.weak.as_mut().unwrap()[x] = false;
+                    changed = true;
+                } else if source & CONFIRMED == 0 {
+                    // 兩次看到的不一樣，還不知道哪一次才對（畫到一半的畫面、游標、
+                    // 動畫都有可能）。留著原本的，第二次看到同樣的新樣子才換。
+                    let candidate = row.candidate.get_or_insert_with(|| row.pixels.clone());
+                    if &candidate[x * 4..x * 4 + 4] == new {
+                        row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
+                        row.source[x] = seen;
+                        row.prints = None;
+                        changed = true;
+                    } else {
+                        candidate[x * 4..x * 4 + 4].copy_from_slice(new);
+                    }
                 }
             }
             let first = row.source[0];
             row.uniform = row.source.iter().all(|&source| source == first).then_some(first);
+            if row.uniform.is_some_and(|from| from & CONFIRMED != 0) {
+                row.candidate = None;
+                row.weak = None;
+            }
         }
+        self.content_revision += u64::from(changed);
     }
 
     /// 把畫面裡還沒有的列加進文件（照原樣抄，之後再確認、修正）。
-    fn append_rows(&mut self, frame: &RgbaImage, position: i64) -> (u32, u32) {
+    fn append_rows(&mut self, frame: &RgbaImage, position: i64, stale: Option<&RgbaImage>) -> (u32, u32) {
         let stride = self.width as usize * 4;
         let height = i64::from(self.frame_height);
-        let make = |screen: i64| Row {
-            pixels: frame.as_raw()[screen as usize * stride..(screen as usize + 1) * stride].to_vec(),
-            source: vec![screen as u16; self.width as usize],
-            uniform: Some(screen as u16),
-            prints: None,
+        let make = |screen: i64| {
+            let span = screen as usize * stride..(screen as usize + 1) * stride;
+            let pixels = frame.as_raw()[span.clone()].to_vec();
+            let weak = stale.and_then(|stale| {
+                let flags: Vec<bool> = pixels
+                    .chunks_exact(4)
+                    .zip(stale.as_raw()[span].chunks_exact(4))
+                    .map(|(now, before)| now == before)
+                    .collect();
+                flags.contains(&true).then_some(flags)
+            });
+            Row {
+                pixels,
+                source: vec![screen as u16; self.width as usize],
+                uniform: Some(screen as u16),
+                candidate: None,
+                weak,
+                prints: None,
+            }
         };
         let mut added_top = 0;
         while self.top() > position {
@@ -1495,5 +1544,23 @@ mod tests {
         }
         assert_eq!(stitcher.added_rows(), 0);
         assert_eq!(stitcher.push(shot(260, 40)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 60 });
+    }
+
+    /// Codex 第二次審查：第二張的重疊區裡冒出游標大小的一塊，拍完就結束。原本乾淨
+    /// 的像素不能被它蓋掉（舊拼接器的 sparse_dynamic_patch_does_not_break_tracking_
+    /// or_rewrite_old_pixels）：換掉要有第二次一樣的觀察才算數。
+    #[test]
+    fn a_patch_seen_once_in_the_overlap_does_not_rewrite_clean_pixels() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 100)).unwrap();
+        let mut incoming = view(&source, 300);
+        for y in 60..68 {
+            for x in 80..88 {
+                incoming.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+            }
+        }
+        assert_eq!(stitcher.push(incoming).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 200 });
+        assert!(stitcher.image().unwrap() == image::imageops::crop_imm(&source, 0, 100, W, 600).to_image());
     }
 }
