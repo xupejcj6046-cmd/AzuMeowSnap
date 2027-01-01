@@ -13,7 +13,7 @@
 //!
 //! 找不到可信的位移就回報 `Unmatched`，文件和目前位置都不動。
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use anyhow::{bail, Result};
 use image::RgbaImage;
@@ -34,8 +34,9 @@ struct Row {
     /// 每個像素是從畫面第幾列抄來的；最高位表示已經被第二張畫面確認。
     /// 一直留著：浮動物件常常晚幾張才認出來，存檔時要回頭查當初抄的位置。
     source: Vec<u16>,
-    /// 這一列全部確認完時的遮罩版本 + 1；0 表示還沒。
-    done: u32,
+    /// 整列都是從畫面同一列抄來（或最後一次在那一列看到）的話，記那一列，
+    /// 查缺口時不用逐個像素看。
+    uniform: Option<u16>,
     /// 每一欄的指紋和整段同色時的顏色，重新定位時才算；像素被改就清掉。
     prints: Option<Box<[(u64, Option<[u8; 4]>); BANDS]>>,
 }
@@ -65,6 +66,17 @@ pub struct ScrollStitcher {
     added_rows: u64,
     bands: usize,
     band_edges: [usize; BANDS + 1],
+    /// 文件最上面、最下面那一段是哪一張畫面拍的（位置、畫面）。那兩段裡被固定
+    /// 介面擋住的地方照那一張的樣子輸出：頁首、側欄在最上面出現一次，頁尾、
+    /// 浮動按鈕在最下面出現一次。
+    top_frame: Option<(i64, RgbaImage)>,
+    bottom_frame: Option<(i64, RgbaImage)>,
+    /// 還有「捲回去就看得到、現在只能用旁邊顏色補」的像素的列。
+    unresolved: BTreeSet<i64>,
+    /// 每一個直行（x）是不是有一半以上的高度沒被擋住。整行幾乎都被擋住的是
+    /// 固定側欄那種刻意不收的介面，底下本來就看不到，不算缺口。
+    column_open: Vec<bool>,
+    column_version: u32,
 }
 
 fn within_limits(width: u32, height: u32) -> bool {
@@ -99,6 +111,11 @@ impl ScrollStitcher {
             added_rows: 0,
             bands,
             band_edges,
+            top_frame: None,
+            bottom_frame: None,
+            unresolved: BTreeSet::new(),
+            column_open: vec![true; width as usize],
+            column_version: 0,
         })
     }
 
@@ -109,6 +126,8 @@ impl ScrollStitcher {
         self.frames = self.frames.saturating_add(1);
         let Some(previous) = self.previous.take() else {
             self.append_rows(&frame, 0);
+            self.top_frame = Some((0, frame.clone()));
+            self.bottom_frame = Some((0, frame.clone()));
             self.previous_prints = Some(self.prints(&frame));
             self.previous = Some(frame);
             return Ok(ScrollUpdate::Started);
@@ -116,6 +135,7 @@ impl ScrollStitcher {
         if previous == frame {
             // 停著不動的畫面：只用來確認還沒確認的像素。
             self.observe(&frame, self.viewport_top);
+            self.track_unresolved(self.viewport_top);
             self.previous = Some(previous);
             return Ok(ScrollUpdate::Unchanged);
         }
@@ -135,7 +155,15 @@ impl ScrollStitcher {
                 self.learn_overlay(&frame, &previous, &prints, &previous_prints, delta);
                 self.observe(&frame, position);
                 let (added_top, added_bottom) = self.append_rows(&frame, position);
+                let left = self.viewport_top;
                 self.viewport_top = position;
+                if added_top != 0 {
+                    self.top_frame = Some((position, frame.clone()));
+                }
+                if added_bottom != 0 {
+                    self.bottom_frame = Some((position, frame.clone()));
+                }
+                self.track_unresolved(left);
                 self.previous = Some(frame);
                 self.previous_prints = Some(prints);
                 self.added_rows += u64::from(added_top) + u64::from(added_bottom);
@@ -151,6 +179,7 @@ impl ScrollStitcher {
             Motion::Still => {
                 // 只有一小塊在原地變（動畫、滑鼠停留）：位置沒變。
                 self.observe(&frame, self.viewport_top);
+                self.track_unresolved(self.viewport_top);
                 self.previous = Some(frame);
                 self.previous_prints = Some(prints);
                 Ok(ScrollUpdate::Unchanged)
@@ -171,7 +200,15 @@ impl ScrollStitcher {
                 // 這一張和上一張不是同一段連續的捲動，不拿來學浮動物件。
                 self.observe(&frame, position);
                 let (added_top, added_bottom) = self.append_rows(&frame, position);
+                let left = self.viewport_top;
                 self.viewport_top = position;
+                if added_top != 0 {
+                    self.top_frame = Some((position, frame.clone()));
+                }
+                if added_bottom != 0 {
+                    self.bottom_frame = Some((position, frame.clone()));
+                }
+                self.track_unresolved(left);
                 self.previous = Some(frame);
                 self.previous_prints = Some(prints);
                 self.added_rows += u64::from(added_top) + u64::from(added_bottom);
@@ -204,9 +241,11 @@ impl ScrollStitcher {
         self.top()
     }
 
-    /// 舊拼接器留下的介面：這裡沒有「待確認的補丁」這種狀態。
+    /// 有沒有「內容被浮動物件擋著、還沒看到就離開畫面」的缺口：存檔時只能用
+    /// 旁邊的顏色補，捲回去讓它露出來就會補齊。文件最上面、最下面那一個畫面裡
+    /// 的固定介面照螢幕上的樣子留著，不算缺口。
     pub fn has_unresolved_patches(&self) -> bool {
-        false
+        self.unresolved.iter().any(|&y| self.edge_frame(y).is_none())
     }
 
     /// 目前畫面在輸出圖裡的位置（頂端、高度）。
@@ -257,22 +296,17 @@ impl ScrollStitcher {
     fn render_row(&self, y: i64, out: &mut [u8]) {
         let row = self.row(y);
         out.copy_from_slice(&row.pixels);
-        let height = i64::from(self.frame_height);
-        // 第一個畫面照螢幕上看到的樣子留著（固定頁首、側欄都在）。
-        if (0..height).contains(&y) {
-            return;
-        }
         let width = self.width as usize;
         let dirty = |x: usize| self.pixel_dirty(row, x);
         if !(0..width).any(dirty) {
             return;
         }
-        let screen = y - self.viewport_top;
-        if let (true, Some(last)) = ((0..height).contains(&screen), self.previous.as_ref()) {
-            // 最後一個畫面也照螢幕上的樣子（固定頁尾、浮動按鈕只出現這一次）。
-            let source = screen as usize * width * 4;
+        // 文件最下面、最上面那一個畫面：照當時螢幕上的樣子（固定頁首和側欄在
+        // 最上面出現一次，固定頁尾和浮動按鈕在最下面出現一次）。
+        if let Some((position, frame)) = self.edge_frame(y) {
+            let source = (y - position) as usize * width * 4;
             for x in (0..width).filter(|&x| dirty(x)) {
-                out[x * 4..x * 4 + 4].copy_from_slice(&last.as_raw()[source + x * 4..source + x * 4 + 4]);
+                out[x * 4..x * 4 + 4].copy_from_slice(&frame.as_raw()[source + x * 4..source + x * 4 + 4]);
             }
             return;
         }
@@ -299,6 +333,57 @@ impl ScrollStitcher {
                 for pixel in out[run_start * 4..x * 4].chunks_exact_mut(4) {
                     pixel.copy_from_slice(&color);
                 }
+            }
+        }
+    }
+
+    /// 第 `y` 列屬於文件最下面或最上面那一個畫面的話，回傳那一張和它的位置。
+    fn edge_frame(&self, y: i64) -> Option<(i64, &RgbaImage)> {
+        let height = i64::from(self.frame_height);
+        [&self.bottom_frame, &self.top_frame]
+            .into_iter()
+            .flatten()
+            .find(|(position, _)| (*position..*position + height).contains(&y))
+            .map(|(position, frame)| (*position, frame))
+    }
+
+    /// 這一列有沒有「還補得回來」的缺口。
+    fn row_unresolved(&self, y: i64) -> bool {
+        let row = self.row(y);
+        if row.uniform.is_some_and(|from| !self.overlay_rows[usize::from(from & SOURCE_MASK)]) {
+            return false;
+        }
+        (0..self.width as usize).any(|x| self.column_open[x] && self.pixel_dirty(row, x))
+    }
+
+    /// 畫面位置或內容變了之後，重新看一次剛離開的畫面、現在的畫面和原本記著的列。
+    fn track_unresolved(&mut self, left: i64) {
+        let width = self.width as usize;
+        let height = self.frame_height as usize;
+        if self.column_version != self.overlay_version {
+            self.column_version = self.overlay_version;
+            let mut covered = vec![0_usize; width];
+            for y in (0..height).filter(|&y| self.overlay_rows[y]) {
+                for (count, &flag) in covered.iter_mut().zip(&self.overlay[y * width..(y + 1) * width]) {
+                    *count += usize::from(flag);
+                }
+            }
+            for (open, count) in self.column_open.iter_mut().zip(covered) {
+                *open = count * 2 <= height;
+            }
+        }
+        let (top, bottom) = (self.top(), self.bottom());
+        let height = height as i64;
+        let mut rows: Vec<i64> = (left..left + height)
+            .chain(self.viewport_top..self.viewport_top + height)
+            .filter(|y| (top..bottom).contains(y))
+            .collect();
+        rows.extend(self.unresolved.iter().take(512).copied());
+        for y in rows {
+            if self.row_unresolved(y) {
+                self.unresolved.insert(y);
+            } else {
+                self.unresolved.remove(&y);
             }
         }
     }
@@ -585,6 +670,10 @@ impl ScrollStitcher {
                 &image.as_raw()[start..start + stride]
             })
         }
+        // 對象那個螢幕位置已經認定是浮動物件的話，不能拿來當證據（上有頁首、下有
+        // 頁尾，一次捲很多時，中間的內容兩種對法會剛好各對到一條）。
+        let known_overlay = self.overlay.clone();
+        let covered_at = |x: usize, y: i64| (0..height).contains(&y) && known_overlay[y as usize * width + x];
         let mut still_bands = [true; BANDS];
         for (now, before) in prints.rows.iter().zip(&previous_prints.rows) {
             for band in 0..self.bands {
@@ -596,7 +685,23 @@ impl ScrollStitcher {
         // 跟位移是「對得上」的（同色），只有靠內容的那幾列對不上，所以要整段一起算；
         // 不這樣做，新加進來的列會帶著頁尾的顏色被確認，長圖裡一條一條色帶。
         let limit = height / 2;
-        let stationary = |y: i64| line(frame, y, stride) == line(previous, y, stride);
+        // 整欄都沒動的直欄（固定側欄）不列入比較：它每一列本來就跟位移對不起來，
+        // 會讓旁邊一般的空白列被當成固定頁尾。
+        let mut moving_bands = [false; BANDS];
+        for (now, before) in prints.rows.iter().zip(&previous_prints.rows) {
+            for band in 0..self.bands {
+                moving_bands[band] |= now[band] != before[band];
+            }
+        }
+        let edges = self.band_edges;
+        let bands = self.bands;
+        let same = |a: Option<&[u8]>, b: Option<&[u8]>| match (a, b) {
+            (Some(a), Some(b)) => (0..bands)
+                .filter(|&band| moving_bands[band])
+                .all(|band| a[edges[band] * 4..edges[band + 1] * 4] == b[edges[band] * 4..edges[band + 1] * 4]),
+            _ => false,
+        };
+        let stationary = |y: i64| same(line(frame, y, stride), line(previous, y, stride));
         // 只拿「這一段以外」的列來對：對象也在同一段裡的話，它可能就是同一條
         // 頁首、頁尾，對得上對不上都不算數。能對的全部對不上，這一列才是不動的。
         let disproved = |y: i64, run: &std::ops::Range<i64>| {
@@ -604,8 +709,8 @@ impl ScrollStitcher {
             let stayed = line(previous, y, stride);
             let ahead = Some(y + delta).filter(|at| !run.contains(at));
             let behind = Some(y - delta).filter(|at| !run.contains(at));
-            let forward = ahead.and_then(|at| line(previous, at, stride)).map(|moved| Some(moved) == now);
-            let backward = behind.and_then(|at| line(frame, at, stride)).map(|moved| Some(moved) == stayed);
+            let forward = ahead.and_then(|at| line(previous, at, stride)).map(|moved| same(Some(moved), now));
+            let backward = behind.and_then(|at| line(frame, at, stride)).map(|moved| same(Some(moved), stayed));
             (forward.is_some() || backward.is_some()) && !forward.unwrap_or(false) && !backward.unwrap_or(false)
         };
         let top_run = 0..(0..limit).take_while(|&y| stationary(y)).count() as i64;
@@ -674,15 +779,23 @@ impl ScrollStitcher {
                             .zip(before_line)
                             .is_some_and(|(a, b)| a[at.clone()] != b[at.clone()])
                     };
+                    // 對象已知是浮動物件的那種對法不算數；剩下的那一種可以直接用
+                    // （少掉的不是因為靠邊，另一邊的對象是一般內容的機會大）。
+                    let forward_known = covered_at(x, y + delta);
+                    let backward_known = covered_at(x, y - delta);
+                    let forward = forward.filter(|_| !forward_known);
+                    let backward = backward.filter(|_| !backward_known);
                     let contradicts = match (forward, backward) {
                         (Some(ahead), Some(behind)) => {
                             ahead[at.clone()] != now[at.clone()] && behind[at.clone()] != stayed[at.clone()]
                         }
                         (Some(ahead), None) => {
-                            moving(forward_now, forward) && ahead[at.clone()] != now[at.clone()]
+                            (backward_known || moving(forward_now, Some(ahead)))
+                                && ahead[at.clone()] != now[at.clone()]
                         }
                         (None, Some(behind)) => {
-                            moving(backward, backward_before) && behind[at.clone()] != stayed[at.clone()]
+                            (forward_known || moving(Some(behind), backward_before))
+                                && behind[at.clone()] != stayed[at.clone()]
                         }
                         (None, None) => false,
                     };
@@ -703,11 +816,14 @@ impl ScrollStitcher {
     }
 
     /// 用這一張畫面確認、修正還在畫面裡的列。
+    ///
+    /// 沒被擋住的地方：跟存的一樣就算確認；原本記的來源位置後來被認定是浮動物件
+    /// 的話，來源改記成這一次看到的位置（這個像素確實在乾淨的地方看過，不是缺口）。
+    /// 不一樣的話，還沒確認、或來源是浮動物件的才改寫。
     fn observe(&mut self, frame: &RgbaImage, position: i64) {
         let width = self.width as usize;
         let stride = width * 4;
         let (top, bottom) = (self.top(), self.bottom());
-        let done_mark = self.overlay_version.wrapping_add(1).max(1);
         for screen in 0..self.frame_height as usize {
             let y = position + screen as i64;
             if y < top || y >= bottom {
@@ -718,36 +834,36 @@ impl ScrollStitcher {
             } else {
                 &mut self.up[(-y - 1) as usize]
             };
-            if row.done == done_mark {
-                continue;
-            }
             let incoming = &frame.as_raw()[screen * stride..(screen + 1) * stride];
-            let covered = &self.overlay[screen * width..(screen + 1) * width];
-            let mut complete = true;
-            for x in 0..width {
-                let source = row.source[x];
-                let from = usize::from(source & SOURCE_MASK);
-                let confirmed = source & CONFIRMED != 0;
-                let dirty = self.overlay[from * width + x];
-                if covered[x] {
-                    complete &= confirmed && !dirty;
+            // 整列來源一致、已確認、來源那一列沒有浮動物件，內容又一樣：不用逐點看。
+            if let Some(from) = row.uniform {
+                if from & CONFIRMED != 0
+                    && !self.overlay_rows[usize::from(from & SOURCE_MASK)]
+                    && !self.overlay_rows[screen]
+                    && row.pixels == incoming
+                {
                     continue;
                 }
+            }
+            let covered = &self.overlay[screen * width..(screen + 1) * width];
+            let seen = CONFIRMED | screen as u16;
+            for x in 0..width {
+                if covered[x] {
+                    continue;
+                }
+                let source = row.source[x];
+                let dirty = self.overlay[usize::from(source & SOURCE_MASK) * width + x];
                 let new = &incoming[x * 4..x * 4 + 4];
                 if &row.pixels[x * 4..x * 4 + 4] == new {
-                    if !confirmed || dirty {
-                        row.source[x] = CONFIRMED | screen as u16;
-                    }
-                } else if !confirmed || dirty {
+                    row.source[x] = if dirty { seen } else { source | CONFIRMED };
+                } else if source & CONFIRMED == 0 || dirty {
                     row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
                     row.source[x] = screen as u16;
                     row.prints = None;
-                    complete = false;
                 }
             }
-            if complete {
-                row.done = done_mark;
-            }
+            let first = row.source[0];
+            row.uniform = row.source.iter().all(|&source| source == first).then_some(first);
         }
     }
 
@@ -758,7 +874,7 @@ impl ScrollStitcher {
         let make = |screen: i64| Row {
             pixels: frame.as_raw()[screen as usize * stride..(screen as usize + 1) * stride].to_vec(),
             source: vec![screen as u16; self.width as usize],
-            done: 0,
+            uniform: Some(screen as u16),
             prints: None,
         };
         let mut added_top = 0;
@@ -1241,5 +1357,46 @@ mod tests {
             let saved = image::imageops::crop_imm(&image, x, y, width, height).to_image();
             assert!(preview == saved, "preview differs from the saved image at {x},{y}");
         }
+    }
+
+    /// Codex 審查 P2-2：內容被浮動按鈕擋著、還沒看到就跳走，存檔只能用旁邊的顏色
+    /// 補。這種「捲回去就補得回來」的缺口要回報成待修補；固定側欄那種永遠看不到
+    /// 底下的，是刻意不收的介面，不能算（不然每次都顯示接不上）。
+    #[test]
+    fn content_left_under_a_floating_button_is_reported_until_it_is_seen() {
+        let source = page(1400);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 560, 320, 48, 48, 9);
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in [0_u32, 37, 120, 121, 260, 300, 455, 520] {
+            stitcher.push(shot(y)).unwrap();
+            assert!(!stitcher.has_unresolved_patches(), "{y}");
+        }
+        // 第 855～888 列是在按鈕底下加進來的。跳到 870：只看得到其中 870 以後的。
+        assert_eq!(stitcher.push(shot(870)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 350 });
+        assert!(stitcher.has_unresolved_patches());
+        // 捲回去讓那幾列離開按鈕底下，就補齊了。
+        assert_eq!(stitcher.push(shot(840)).unwrap(), ScrollUpdate::Located);
+        assert!(!stitcher.has_unresolved_patches());
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &source, 0, W, 400, 1190);
+    }
+
+    #[test]
+    fn fixed_side_columns_and_bars_are_never_reported_as_unresolved() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS.into_iter().chain([700, 300, 0, 520, 1000]) {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, 110, H, 1);
+            cover(&mut frame, 110, 0, W - 110, 40, 2);
+            cover(&mut frame, 110, H - 30, W - 110, 30, 3);
+            assert_ne!(stitcher.push(frame).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            assert!(!stitcher.has_unresolved_patches(), "{y}");
+        }
+        assert_eq!(stitcher.added_rows(), 1000);
     }
 }
