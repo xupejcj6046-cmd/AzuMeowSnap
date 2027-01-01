@@ -83,6 +83,7 @@ pub struct ScrollStitcher {
     /// 固定側欄那種刻意不收的介面，底下本來就看不到，不算缺口。
     column_open: Vec<bool>,
     column_version: u32,
+    unresolved_version: u32,
     /// 已經存好的像素每被改一次就加一（預覽要重畫）。
     content_revision: u64,
 }
@@ -133,6 +134,7 @@ impl ScrollStitcher {
             unresolved: BTreeSet::new(),
             column_open: vec![true; width as usize],
             column_version: 0,
+            unresolved_version: 0,
             content_revision: 0,
         })
     }
@@ -152,7 +154,7 @@ impl ScrollStitcher {
         };
         if previous == frame {
             // 停著不動的畫面：只用來確認還沒確認的像素。
-            self.observe(&frame, self.viewport_top);
+            self.observe(&frame, self.viewport_top, None);
             self.track_unresolved(self.viewport_top);
             self.previous = Some(previous);
             return Ok(ScrollUpdate::Unchanged);
@@ -197,7 +199,7 @@ impl ScrollStitcher {
                 self.learn_overlay(&frame, &previous, &prints, &previous_prints, delta);
                 // 哪些地方算浮動物件變了，輸出的圖也會跟著變：預覽要重畫。
                 self.content_revision += u64::from(self.overlay_version != overlay_before);
-                self.observe(&frame, position);
+                self.observe(&frame, position, Some(&previous));
                 let (added_top, added_bottom) = self.append_rows(&frame, position, Some(&previous));
                 let left = self.viewport_top;
                 self.viewport_top = position;
@@ -222,7 +224,7 @@ impl ScrollStitcher {
             }
             Motion::Still => {
                 // 只有一小塊在原地變（動畫、滑鼠停留）：位置沒變。
-                self.observe(&frame, self.viewport_top);
+                self.observe(&frame, self.viewport_top, None);
                 self.track_unresolved(self.viewport_top);
                 self.previous = Some(frame);
                 self.previous_prints = Some(prints);
@@ -252,7 +254,7 @@ impl ScrollStitcher {
                     });
                 };
                 // 這一張和上一張不是同一段連續的捲動，不拿來學浮動物件。
-                self.observe(&frame, position);
+                self.observe(&frame, position, None);
                 let (added_top, added_bottom) = self.append_rows(&frame, position, None);
                 let left = self.viewport_top;
                 self.viewport_top = position;
@@ -438,10 +440,19 @@ impl ScrollStitcher {
         }
         let (top, bottom) = (self.top(), self.bottom());
         let height = height as i64;
-        let mut rows: Vec<i64> = (left..left + height)
-            .chain(self.viewport_top..self.viewport_top + height)
-            .filter(|y| (top..bottom).contains(y))
-            .collect();
+        // 浮動物件的判定變了：以前加進來、早就離開畫面的列也可能變成缺口（或不再
+        // 是），整份重看一次。大部分的列整列來源一致，一列只要查一格。
+        let rescan = self.unresolved_version != self.overlay_version;
+        self.unresolved_version = self.overlay_version;
+        let mut rows: Vec<i64> = if rescan {
+            self.unresolved.clear();
+            (top..bottom).collect()
+        } else {
+            (left..left + height)
+                .chain(self.viewport_top..self.viewport_top + height)
+                .filter(|y| (top..bottom).contains(y))
+                .collect()
+        };
         rows.extend(self.unresolved.iter().take(512).copied());
         for y in rows {
             if self.row_unresolved(y) {
@@ -853,14 +864,32 @@ impl ScrollStitcher {
         };
         let stationary = |y: i64| same(line(frame, y, stride), line(previous, y, stride));
         // 只拿「這一段以外」的列來對：對象也在同一段裡的話，它可能就是同一條
-        // 頁首、頁尾，對得上對不上都不算數。能對的全部對不上，這一列才是不動的。
+        // 頁首、頁尾，對得上對不上都不算數。對象那一列上已經知道是浮動物件的直欄
+        // 也不比（浮動按鈕剛好在那一列，會讓一般的空白列看起來像沒跟著捲）。
+        // 能對的全部對不上，這一列才是不動的。
+        let polluted = |at: i64, band: usize| {
+            known_overlay[at as usize * width + edges[band]..at as usize * width + edges[band + 1]]
+                .iter()
+                .any(|&flag| flag)
+        };
+        let matches_clear = |a: &[u8], b: &[u8], at: i64| {
+            let mut compared = false;
+            for band in (0..bands).filter(|&band| moving_bands[band] && !polluted(at, band)) {
+                compared = true;
+                if a[edges[band] * 4..edges[band + 1] * 4] != b[edges[band] * 4..edges[band + 1] * 4] {
+                    return Some(false);
+                }
+            }
+            compared.then_some(true)
+        };
         let disproved = |y: i64, run: &std::ops::Range<i64>| {
-            let now = line(frame, y, stride);
-            let stayed = line(previous, y, stride);
+            let (Some(now), Some(stayed)) = (line(frame, y, stride), line(previous, y, stride)) else {
+                return false;
+            };
             let ahead = Some(y + delta).filter(|at| !run.contains(at));
             let behind = Some(y - delta).filter(|at| !run.contains(at));
-            let forward = ahead.and_then(|at| line(previous, at, stride)).map(|moved| same(Some(moved), now));
-            let backward = behind.and_then(|at| line(frame, at, stride)).map(|moved| same(Some(moved), stayed));
+            let forward = ahead.and_then(|at| matches_clear(line(previous, at, stride)?, now, at));
+            let backward = behind.and_then(|at| matches_clear(line(frame, at, stride)?, stayed, at));
             (forward.is_some() || backward.is_some()) && !forward.unwrap_or(false) && !backward.unwrap_or(false)
         };
         let top_run = 0..(0..limit).take_while(|&y| stationary(y)).count() as i64;
@@ -970,7 +999,7 @@ impl ScrollStitcher {
     /// 沒被擋住的地方：跟存的一樣就算確認；原本記的來源位置後來被認定是浮動物件
     /// 的話，來源改記成這一次看到的位置（這個像素確實在乾淨的地方看過，不是缺口）。
     /// 不一樣的話，還沒確認、或來源是浮動物件的才改寫。
-    fn observe(&mut self, frame: &RgbaImage, position: i64) {
+    fn observe(&mut self, frame: &RgbaImage, position: i64, stale: Option<&RgbaImage>) {
         let mut changed = false;
         let width = self.width as usize;
         let stride = width * 4;
@@ -1009,10 +1038,20 @@ impl ScrollStitcher {
                 if &row.pixels[x * 4..x * 4 + 4] == new {
                     // 可能是舊畫面的像素，在同一個螢幕位置再看到一次不算數（同一張
                     // 沒畫完的畫面連來兩次）；要在別的位置看到一樣的才算確認。
+                    // 這次看到的像素本身也跟上一張同一個位置一樣（浮動按鈕的花紋捲一列
+                    // 剛好對得上自己）同樣不算。
                     let same_place = usize::from(source & SOURCE_MASK) == screen;
-                    if same_place && source & CONFIRMED == 0 && row.weak.as_ref().is_some_and(|weak| weak[x]) {
+                    let unmoved = stale.is_some_and(|stale| {
+                        &stale.as_raw()[screen * stride + x * 4..screen * stride + x * 4 + 4] == new
+                    });
+                    if (same_place || unmoved)
+                        && source & CONFIRMED == 0
+                        && row.weak.as_ref().is_some_and(|weak| weak[x])
+                    {
                         continue;
                     }
+                    // 來源從浮動物件換到乾淨的位置：輸出會從「補的」變成「存的」。
+                    changed |= dirty;
                     row.source[x] = if dirty { seen } else { source | CONFIRMED };
                 } else if dirty {
                     // 原本存的是浮動物件：直接換成這次看到的，等下一次確認。
@@ -1862,5 +1901,39 @@ mod tests {
             }
         }
         assert_eq!(stitcher.push(replaced).unwrap(), ScrollUpdate::Unmatched);
+    }
+
+    /// Codex 第四次審查：浮動按鈕是後來才認出來的，之前在它底下加進來、已經離開
+    /// 畫面的列也要算缺口；捲回去看到了才解除。
+    #[test]
+    fn rows_that_left_before_the_floating_button_was_learned_are_reported() {
+        let source = page(1800);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 560, 320, 48, 48, 9);
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        // 兩次都是跳的（只重疊 50 列），沒有機會認出按鈕。
+        assert_eq!(stitcher.push(shot(350)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 350 });
+        assert_eq!(stitcher.push(shot(700)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 350 });
+        // 連續捲：認出按鈕。第 670～699 列帶著按鈕、已經不在畫面裡。
+        for y in [760, 820, 900] {
+            assert!(matches!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Extended { .. }), "{y}");
+        }
+        assert!(stitcher.has_unresolved_patches());
+        for y in [800, 700, 600, 500, 380, 260, 200] {
+            assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        for y in [400, 620, 840, 900] {
+            assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        assert!(!stitcher.has_unresolved_patches());
+        // 按鈕左右兩邊的內容逐點正確。按鈕那幾直行（560～608）在這種「先跳著拍、
+        // 後來才認出按鈕」的情況下還會留下幾個按鈕的像素，是已知限制，這裡不驗。
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &source, 0, 560, 400, 1220);
+        assert_region_equals(&image, &source, 608, W, 400, 1220);
     }
 }
