@@ -654,7 +654,7 @@ impl ScrollStitcher {
 
     /// 照這個位移，真的有點跟著走（原地變了，而且等於上一張位移後的那一點）的
     /// 範圍夠不夠大：左右跨到框的 5/16 寬以上（而且裡面至少 3/16 寬的直行有點在
-    /// 走），上下跨到重疊部分的 5/16 高以上。
+    /// 走），上下跨到重疊部分的 5/16 高以上，旁邊還要有不動、有花紋的背景。
     fn moves_a_large_area(&self, frame: &RgbaImage, before: &RgbaImage, delta: i64) -> bool {
         let width = self.width as usize;
         let stride = width * 4;
@@ -664,6 +664,7 @@ impl ScrollStitcher {
         let mut hits = vec![0_u8; width];
         let mut moving_rows: Option<(i64, i64)> = None;
         let mut moving_count = 0_usize;
+        let mut touched = vec![false; width];
         for y in rows {
             let now = &frame.as_raw()[y as usize * stride..(y as usize + 1) * stride];
             let stayed = &before.as_raw()[y as usize * stride..(y as usize + 1) * stride];
@@ -674,7 +675,11 @@ impl ScrollStitcher {
             let mut in_row = 0;
             for (x, count) in hits.iter_mut().enumerate() {
                 let at = x * 4..x * 4 + 4;
-                if now[at.clone()] != stayed[at.clone()] && now[at.clone()] == moved[at] {
+                if now[at.clone()] == stayed[at.clone()] {
+                    continue;
+                }
+                touched[x] = true;
+                if now[at.clone()] == moved[at] {
                     *count = count.saturating_add(1);
                     in_row += 1;
                 }
@@ -696,14 +701,28 @@ impl ScrollStitcher {
         let down = match (moving_rows, hits.iter().position(moving), hits.iter().rposition(moving)) {
             (Some((top, bottom)), Some(first), Some(last)) => {
                 let span = first * 4..(last + 1) * 4;
-                let stuck = (top..=bottom)
-                    .filter(|&y| {
-                        let now = &frame.as_raw()[y as usize * stride..][span.clone()];
-                        now == &before.as_raw()[y as usize * stride..][span.clone()]
-                            && now != &before.as_raw()[(y + delta) as usize * stride..][span.clone()]
+                let is_stuck = |y: &i64| {
+                    let now = &frame.as_raw()[*y as usize * stride..][span.clone()];
+                    now == &before.as_raw()[*y as usize * stride..][span.clone()]
+                        && now != &before.as_raw()[(*y + delta) as usize * stride..][span.clone()]
+                };
+                let stuck = (top..=bottom).filter(is_stuck).count();
+                if stuck * 3 > moving_count {
+                    return false;
+                }
+                // 在動的範圍左右要有「整條沒變、有花紋」的直行，合計至少框的 1/8 寬：
+                // 這才是固定背景中間的內容欄。旁邊沒有背景的（全寬），在動的範圍要占
+                // 重疊部分一半以上高（上下是高的固定頁首頁尾）；只占三分之一、上下
+                // 都是沒動的內容，是頁面裡自己在跑的區塊，不算。
+                let rows = self.frame_height as usize;
+                let backdrop = (0..first)
+                    .chain(last + 1..width)
+                    .filter(|&x| {
+                        let pixel = |y: usize| &frame.as_raw()[y * stride + x * 4..][..4];
+                        !touched[x] && (1..rows).filter(|&y| pixel(y) != pixel(y - 1)).count() * 10 >= rows
                     })
                     .count();
-                if stuck * 3 > moving_count {
+                if backdrop * 8 < width && (bottom - top + 1) as usize * 2 < overlap {
                     return false;
                 }
                 (bottom - top + 1) as usize - stuck
@@ -1050,12 +1069,15 @@ impl ScrollStitcher {
         for x in 0..width {
             if moving[x] {
                 group = Some(match group {
-                    Some((first, _, count)) if gap < 8 => (first, x, count + 1),
+                    Some((first, _, count)) => (first, x, count + 1),
                     _ => (x, x, 1),
                 });
                 gap = 0;
             } else if textured(x) {
                 gap += 1;
+                if gap >= 8 {
+                    group = None;
+                }
             } else {
                 gap = 0;
             }
@@ -2605,13 +2627,14 @@ mod tests {
     #[test]
     fn a_moving_scrollbar_does_not_stop_the_fixed_background_from_being_tiled() {
         let source = page(1400);
-        let (left, right, bar) = (180, 460, W - 12);
+        let (left, right, gutter, bar) = (180, 460, W - 20, W - 12);
         let shot = |y: u32| {
             let mut frame = starfield_shot(&source, y, left, right);
             let thumb = 40 + y * (H - 40) / 1400;
             for row in 40..H {
                 let shade = if (thumb..thumb + 100).contains(&row) { 120 } else { 235 };
-                for x in bar..W {
+                for x in gutter..W {
+                    let shade = if x < bar { 250 } else { shade };
                     frame.put_pixel(x, row, Rgba([shade, shade, shade, 255]));
                 }
             }
@@ -2626,7 +2649,7 @@ mod tests {
         assert_region_equals(&image, &source, left, right, 40, 1400);
         for y in H..1400 {
             let tiled = (40..H).any(|screen| {
-                (0..left).chain(right..bar).all(|x| *image.get_pixel(x, y) == starfield_pixel(x, screen))
+                (0..left).chain(right..gutter).all(|x| *image.get_pixel(x, y) == starfield_pixel(x, screen))
             });
             assert!(tiled, "row {y} is not background");
         }
@@ -2656,5 +2679,29 @@ mod tests {
             assert!(!matches!(update, ScrollUpdate::Extended { .. }), "{update:?}");
             assert_eq!(stitcher.added_rows(), 0);
         }
+    }
+
+    /// Codex 審查（固定背景第五輪）：不動的頁面中間有一塊全寬、占三分之一高的
+    /// 區塊自己往上跑，上下都是沒動的內容。不是整頁捲動。
+    #[test]
+    fn a_tall_banner_moving_between_still_content_is_not_a_page_scroll() {
+        let source = page(1400);
+        let feed = page(3000);
+        let shot = |tick: u32| {
+            let mut frame = view(&source, 200);
+            for y in 100..250 {
+                for x in 0..W {
+                    frame.put_pixel(x, y, *feed.get_pixel(x, y + tick * 5));
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        for tick in 1..20 {
+            let update = stitcher.push(shot(tick)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Extended { .. }), "tick {tick}: {update:?}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
     }
 }
