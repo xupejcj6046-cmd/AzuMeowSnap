@@ -100,6 +100,10 @@ pub struct ScrollWeaver {
     content_revision: u64,
     /// 離開畫面時還有「只看過固定東西」的像素的列。
     unresolved: BTreeSet<i64>,
+    /// 又認出新的固定位置：已經離開畫面的列要重新看一次有沒有缺口。
+    recheck: bool,
+    /// 最近一張接不上的畫面，和有沒有拿它找過整份文件。
+    lost: Option<(RgbaImage, bool)>,
 }
 
 #[inline]
@@ -142,6 +146,8 @@ impl ScrollWeaver {
             added_rows: 0,
             content_revision: 0,
             unresolved: BTreeSet::new(),
+            recheck: false,
+            lost: None,
         })
     }
 
@@ -189,8 +195,24 @@ impl ScrollWeaver {
                 Ok(ScrollUpdate::Unchanged)
             }
             Motion::Unknown => {
-                // 跟上一張接不上：回頭對最下面、最上面那一張再試一次。
-                let found = self.relocate(&frame);
+                // 跟上一張接不上：回頭對最下面、最上面那一張再試一次。還是不行，而且
+                // 畫面停住了（連兩張一樣），就在整份文件裡找一次（跳回中間某個拍過的
+                // 地方）。整份找比較慢，所以等停住才找、同一個畫面只找一次。
+                let mut found = self.relocate(&frame);
+                if found.is_none() {
+                    match &mut self.lost {
+                        Some((lost, searched)) if *lost == frame => {
+                            if !*searched {
+                                *searched = true;
+                                found = self.relocate_anywhere(&frame);
+                            }
+                        }
+                        lost => *lost = Some((frame.clone(), false)),
+                    }
+                }
+                if found.is_some() {
+                    self.lost = None;
+                }
                 self.previous = Some(previous);
                 match found {
                     Some(position) if self.fits(position) => Ok(self.place(frame, position, false)),
@@ -326,6 +348,15 @@ impl ScrollWeaver {
             self.bottom_frame = Some((position, frame.clone()));
         }
         self.track_unresolved(left);
+        if self.recheck {
+            // 浮動的東西是後來才認出來的：之前在它底下加進來、已經離開畫面的列也算缺口。
+            self.recheck = false;
+            let height = i64::from(self.frame_height);
+            let gaps: BTreeSet<i64> = (self.top()..self.bottom())
+                .filter(|y| !(position..position + height).contains(y) && self.row_has_gap(*y))
+                .collect();
+            self.unresolved = gaps;
+        }
         self.previous = Some(frame);
         self.added_rows += u64::from(added_top) + u64::from(added_bottom);
         if added_top != 0 || added_bottom != 0 {
@@ -352,20 +383,34 @@ impl ScrollWeaver {
         }
     }
 
+    /// 這一列有沒有看得出來的缺口：連續 8 點以上只在固定的位置看過，而且那一段跟
+    /// 左右鄰居不是同一個顏色（一片留白裡的一段留白，就算來源可疑也看不出差別，不算）。
     fn row_has_gap(&self, y: i64) -> bool {
         let width = self.width as usize;
         let row = self.row(y);
         let span = self.span();
-        let mut run = 0;
-        for x in 0..width {
-            let source = usize::from(row.state[x] & SOURCE_MASK);
-            if self.fills[x] == Fill::None && row.state[x] & CONFIRMED == 0 && self.blocked(span, x, source) {
-                run += 1;
-                if run >= 8 {
-                    return true;
-                }
-            } else {
-                run = 0;
+        let suspect = |x: usize| {
+            self.fills[x] == Fill::None
+                && row.state[x] & CONFIRMED == 0
+                && self.blocked(span, x, usize::from(row.state[x] & SOURCE_MASK))
+        };
+        let mut x = 0;
+        while x < width {
+            if !suspect(x) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < width && suspect(x) {
+                x += 1;
+            }
+            if x - start < 8 {
+                continue;
+            }
+            let reference = &row.pixels[start.saturating_sub(1) * 4..];
+            let flat = (start..(x + 1).min(width)).all(|at| near(&row.pixels[at * 4..], reference, TOLERANCE));
+            if !flat {
+                return true;
             }
         }
         false
@@ -550,8 +595,19 @@ impl ScrollWeaver {
         if let Some((delta, reach)) = self.best_shift(frame, previous, &points, false, 35) {
             // 很小的一塊自己在跑（跑馬燈、一行字的動畫）不算整頁捲動。
             let overlap = self.frame_height - delta.unsigned_abs() as u32;
-            let wide = reach[1].saturating_sub(reach[0]) >= 48.min(self.width / 4);
-            let tall = reach[3].saturating_sub(reach[2]) >= 48.min(overlap / 4);
+            // 靠邊的一欄自己在捲（滾輪落在瀏覽器的直式分頁欄、頁面裡的動態牆）也不算：
+            // 跟著走的範圍不到框的 5/16 寬、又沒跨過框的正中間時，旁邊不能有一堆
+            // 「有形狀、原地沒變、跟這個位移對不起來」的東西（沒動的頁面）。
+            let across = reach[1].saturating_sub(reach[0]);
+            let wide = across >= 48.min(self.width / 4)
+                && (across * 16 >= self.width * 5
+                    || (reach[0]..=reach[1]).contains(&(self.width / 2))
+                    || !self.contradicted(frame, previous, delta, |x, _| x < reach[0] || x > reach[1]));
+            // 上下也一樣：頁面中間一塊橫幅自己在跑，上下都是沒動的內容。跟著走的範圍
+            // 不到重疊部分的一半高時，它上下不能有那種東西。
+            let down = reach[3].saturating_sub(reach[2]);
+            let tall = down >= 48.min(overlap / 4)
+                && (down * 2 >= overlap || !self.contradicted(frame, previous, delta, |_, y| y < reach[2] || y > reach[3]));
             return if wide && tall { Motion::Moved(delta) } else { Motion::Still };
         }
         // 沒有說得通的位移。變的地方上下只占一小段：原地的動畫、跳出來的預覽；
@@ -563,6 +619,40 @@ impl ScrollWeaver {
         }
     }
 
+    /// `outside` 指的地方有沒有夠多「有形狀、原地沒變、照這個位移應該要變」的點。
+    fn contradicted(
+        &self,
+        frame: &RgbaImage,
+        previous: &RgbaImage,
+        delta: i64,
+        outside: impl Fn(u32, u32) -> bool,
+    ) -> bool {
+        let width = self.width as usize;
+        let stride = width * 4;
+        let height = i64::from(self.frame_height);
+        let (now, before) = (frame.as_raw(), previous.as_raw());
+        let mut count = 0;
+        for y in 1.max(-delta)..height.min(height - delta) {
+            let (at, from) = (y as usize * stride, (y + delta) as usize * stride);
+            if now[at..at + stride] == before[from..from + stride] {
+                continue;
+            }
+            for x in (0..width).filter(|&x| outside(x as u32, y as u32)) {
+                let (at, from) = (at + x * 4, from + x * 4);
+                if !near(&now[at..], &now[at - stride..], CHANGED)
+                    && near(&now[at..], &before[at..], TOLERANCE)
+                    && !near(&now[at..], &before[from..], TOLERANCE)
+                {
+                    count += 1;
+                    if count >= 24 {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     /// 在最下面、最上面那一張附近找這一張的位置。
     fn relocate(&self, frame: &RgbaImage) -> Option<i64> {
         let points = self.content_edges(frame);
@@ -570,6 +660,40 @@ impl ScrollWeaver {
             let (delta, _) = self.best_shift(frame, anchor, &points, true, 60)?;
             Some(position + delta).filter(|&found| found != self.viewport_top)
         })
+    }
+
+    /// 在整份文件裡找這一張的位置：每隔三分之二個畫面取一段存出來的樣子來對。
+    /// 對得上的位置不只一個（重複的內容）就不猜。
+    fn relocate_anywhere(&self, frame: &RgbaImage) -> Option<i64> {
+        let points = self.content_edges(frame);
+        if points.len() < 24 {
+            return None;
+        }
+        let height = i64::from(self.frame_height);
+        let stride = self.width as usize * 4;
+        let mut window = RgbaImage::new(self.width, self.frame_height);
+        let last = self.bottom() - height;
+        let mut found: Option<i64> = None;
+        let mut top = self.top();
+        loop {
+            for (y, out) in (top..top + height).zip(window.chunks_exact_mut(stride)) {
+                self.render_row(y, out);
+            }
+            if let Some((delta, _)) = self.best_shift(frame, &window, &points, true, 60) {
+                let position = top + delta;
+                if (self.top()..=last).contains(&position) {
+                    if found.is_some_and(|other| (other - position).abs() > 2) {
+                        return None;
+                    }
+                    found = Some(position);
+                }
+            }
+            if top >= last {
+                break;
+            }
+            top = (top + height * 2 / 3).min(last);
+        }
+        found.filter(|&position| position != self.viewport_top)
     }
 
     /// 從「頁面捲了 `delta` 列」學每個螢幕位置是固定的還是跟著捲的。
@@ -611,7 +735,10 @@ impl ScrollWeaver {
                         self.seen[index] = SEEN_FIXED;
                         if self.fixed[index] < 3 {
                             self.fixed[index] += 1;
-                            changed |= self.fixed[index] == FIXED;
+                            if self.fixed[index] == FIXED {
+                                changed = true;
+                                self.recheck = true;
+                            }
                         }
                     }
                     (false, true) => {
@@ -1443,6 +1570,176 @@ mod tests {
         let revision = weaver.content_revision();
         assert_eq!(weaver.push(view(&source, 420)).unwrap(), ScrollUpdate::Unchanged);
         assert_eq!(weaver.content_revision(), revision);
+    }
+
+    // ---- Codex 審查（第四版第一輪）：舊拼接器擋得住的情況，新的也要擋 ----
+
+    /// 頁面沒動，左邊 160 px 寬、整個高度的一欄自己往上跑（嵌在頁面裡的動態牆；
+    /// 或滾輪落在瀏覽器的直式分頁欄上，捲的是分頁清單）：不是整頁捲動，不能長。
+    #[test]
+    fn a_side_column_scrolling_on_its_own_is_not_a_page_scroll() {
+        let source = page(1400);
+        let feed = page(3000);
+        let shot = |tick: u32| {
+            let mut frame = view(&source, 200);
+            for y in 0..H {
+                for x in 0..160 {
+                    frame.put_pixel(x, y, *feed.get_pixel(x + 200, y + tick * 9));
+                }
+            }
+            frame
+        };
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        weaver.push(shot(0)).unwrap();
+        for tick in 1..30 {
+            let update = weaver.push(shot(tick)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Extended { .. }), "tick {tick}: {update:?}");
+        }
+        assert_eq!(weaver.added_rows(), 0);
+        assert_eq!(weaver.dimensions(), (W, H));
+    }
+
+    /// 不動的頁面中間有一塊全寬、占三分之一高的區塊自己往上跑，上下都是沒動的
+    /// 內容：不是整頁捲動。
+    #[test]
+    fn a_banner_moving_between_still_content_is_not_a_page_scroll() {
+        let source = page(1400);
+        let feed = page(3000);
+        let shot = |tick: u32| {
+            let mut frame = view(&source, 200);
+            for y in 100..250 {
+                for x in 0..W {
+                    frame.put_pixel(x, y, *feed.get_pixel(x, y + tick * 5));
+                }
+            }
+            frame
+        };
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        weaver.push(shot(0)).unwrap();
+        for tick in 1..20 {
+            let update = weaver.push(shot(tick)).unwrap();
+            assert!(!matches!(update, ScrollUpdate::Extended { .. }), "tick {tick}: {update:?}");
+        }
+        assert_eq!(weaver.added_rows(), 0);
+    }
+
+    /// 浮動按鈕是後來才認出來的：之前在它底下加進來、已經離開畫面的列也要算缺口；
+    /// 捲回去看到了才解除。
+    #[test]
+    fn rows_that_left_before_the_floating_button_was_learned_are_reported() {
+        let source = page(1800);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 560, 320, 48, 48, 9);
+            frame
+        };
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        weaver.push(shot(0)).unwrap();
+        // 兩次都是跳的（只重疊 50 列），沒有機會認出按鈕。
+        assert_eq!(weaver.push(shot(350)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 350 });
+        assert_eq!(weaver.push(shot(700)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 350 });
+        // 連續捲：認出按鈕。第 670～699 列帶著按鈕、已經不在畫面裡。
+        for y in [760, 820, 900] {
+            assert!(matches!(weaver.push(shot(y)).unwrap(), ScrollUpdate::Extended { .. }), "{y}");
+        }
+        assert!(weaver.has_unresolved_patches());
+        for y in [800, 700, 600, 500, 380, 260, 200] {
+            assert_ne!(weaver.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        for y in [400, 620, 840, 900] {
+            assert_ne!(weaver.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        assert!(!weaver.has_unresolved_patches());
+        let image = weaver.image().unwrap();
+        assert_region_equals(&image, &source, 0, W, 400, 1220);
+    }
+
+    /// 重疊區裡冒出游標大小的一塊、只出現一張：那幾列之後再被拍到就換回乾淨的。
+    /// （之後沒再拍到的話會留著，是已知限制：第三版要第二次一樣的觀察才換，這一版
+    /// 以最新看到的為準，純色的浮動按鈕才不會留下一串。）
+    #[test]
+    fn a_patch_seen_once_is_replaced_when_the_rows_are_seen_again() {
+        let source = page(1400);
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        weaver.push(view(&source, 100)).unwrap();
+        let mut incoming = view(&source, 300);
+        for y in 60..68 {
+            for x in 80..88 {
+                incoming.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+            }
+        }
+        assert_eq!(weaver.push(incoming).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 200 });
+        assert_eq!(weaver.push(view(&source, 330)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 30 });
+        assert!(weaver.image().unwrap() == image::imageops::crop_imm(&source, 0, 100, W, 630).to_image());
+    }
+
+    /// 固定背景中間的內容卡旁邊有一段留白，上面只有一條細細的分隔線跟著捲。
+    /// 留白不是背景，分隔線不能不見、也不能重複。
+    #[test]
+    fn a_thin_divider_in_a_blank_margin_beside_a_backdrop_is_kept() {
+        let white = Rgba([255, 255, 255, 255]);
+        let line = Rgba([120, 120, 120, 255]);
+        let shot = |y: u32| {
+            let mut frame = browser(y, 100);
+            for row in BAR..H {
+                for x in 160..200 {
+                    frame.put_pixel(x, row, if y + row == 900 { line } else { white });
+                }
+            }
+            frame
+        };
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        for y in STEPS {
+            assert_ne!(weaver.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        let image = weaver.image().unwrap();
+        for y in BAR..H + 1000 {
+            for x in 160..200 {
+                assert_eq!(*image.get_pixel(x, y), if y == 900 { line } else { white }, "pixel {x},{y}");
+            }
+        }
+    }
+
+    /// 拍了好幾個畫面長之後，一下子跳回中間某個拍過的地方（跟最上面、最下面那一張
+    /// 都沒有重疊）：畫面停住之後在整份文件裡找到它，接著捲也接得上。
+    #[test]
+    fn a_jump_back_into_the_middle_of_the_document_is_found_once_the_view_rests() {
+        let source = page(3000);
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        let mut y = 0;
+        while y <= 2100 {
+            assert_ne!(weaver.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y += 150;
+        }
+        assert_eq!(weaver.added_rows(), 2100);
+        // 還在動的那一張先不找（整份找比較慢）；停住的下一張才找。
+        assert_eq!(weaver.push(view(&source, 1000)).unwrap(), ScrollUpdate::Unmatched);
+        assert_eq!(weaver.push(view(&source, 1000)).unwrap(), ScrollUpdate::Located);
+        assert_eq!(weaver.viewport(), (1000, H));
+        assert_eq!(weaver.push(view(&source, 1100)).unwrap(), ScrollUpdate::Located);
+        assert_eq!(weaver.added_rows(), 2100);
+        assert_eq!(weaver.image().unwrap(), image::imageops::crop_imm(&source, 0, 0, W, 2500).to_image());
+    }
+
+    /// 同樣的內容在文件裡出現兩次：分不出是哪一個，不猜。
+    #[test]
+    fn a_view_that_matches_two_places_in_the_document_is_not_guessed() {
+        let unique = page(3000);
+        // 第 400～800 列和第 1600～2000 列一模一樣。
+        let source = RgbaImage::from_fn(W, 3000, |x, y| {
+            *unique.get_pixel(x, if (1600..2000).contains(&y) { y - 1200 } else { y })
+        });
+        let mut weaver = ScrollWeaver::new(W, H).unwrap();
+        let mut y = 0;
+        while y <= 2550 {
+            assert_ne!(weaver.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y += 150;
+        }
+        let before = weaver.image().unwrap();
+        for _ in 0..3 {
+            assert_eq!(weaver.push(view(&source, 400)).unwrap(), ScrollUpdate::Unmatched);
+        }
+        assert_eq!(weaver.image().unwrap(), before);
     }
 
     /// 一下子跳太遠，跟前面沒有重疊：接不上就說接不上；捲回來又接得上。
