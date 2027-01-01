@@ -1555,6 +1555,10 @@ struct AutoDriver {
     started_at: Option<(i32, i32)>,
     expect: Option<WheelExpect>,
     target: Option<WheelTarget>,
+    /// 第一格滾輪是從游標原本的位置送的（游標本來就在框裡，沒有移它）。
+    placed_where_it_was: bool,
+    /// 已經改到框的中間重試過一次。
+    retried_from_middle: bool,
     finishing: Option<mpsc::Receiver<Result<(), String>>>,
 }
 
@@ -1566,6 +1570,8 @@ impl AutoDriver {
             started_at: None,
             expect: None,
             target: None,
+            placed_where_it_was: false,
+            retried_from_middle: false,
             finishing: None,
         }
     }
@@ -1600,6 +1606,8 @@ impl AutoDriver {
             self.started_at = None;
             self.expect = None;
             self.target = None;
+            self.placed_where_it_was = false;
+            self.retried_from_middle = false;
         }
         if !session.auto.load(Ordering::Acquire) {
             return;
@@ -1686,6 +1694,13 @@ impl AutoDriver {
                     Err(error) => log::info!("[scroll] automatic finish skipped: {error}"),
                 }
             }
+            auto_scroll::Action::Pause(auto_scroll::Pause::NoMotion)
+                if self.retry_from_middle(desk, session, stitcher) =>
+            {
+                log::info!(
+                    "[scroll] nothing moved with the wheel where the cursor was; trying once more from the middle of the frame"
+                );
+            }
             auto_scroll::Action::Pause(reason) => {
                 log::info!(
                     "[scroll] automatic scrolling paused: {reason:?} after {} steps",
@@ -1700,6 +1715,43 @@ impl AutoDriver {
                 });
             }
         }
+    }
+
+    /// 滾輪送了、畫面一次都沒動，而游標是使用者原本放在框裡的位置：那裡可能是不會
+    /// 捲的地方（整個瀏覽器視窗框起來時的直式分頁欄、工具列、工作列）。把游標移到
+    /// 框的中間、從頭再試一次，只試這一次。使用者這段時間動過滑鼠、中間是別的視窗、
+    /// 游標移不過去，都不試（照原本的停下來）。
+    fn retry_from_middle(&mut self, desk: &impl WheelDesk, session: &Session, stitcher: &Stitcher) -> bool {
+        if self.retried_from_middle || !self.placed_where_it_was || stitcher.segments != 0 {
+            return false;
+        }
+        let DeskGeometry { selection, panel, frame_window } = desk.geometry();
+        let (Some(target), Some(cursor), Some(point)) = (self.target, desk.cursor(), wheel_point(selection, panel))
+        else {
+            return false;
+        };
+        if far(cursor, target.placed) || !far(cursor, point) {
+            return false;
+        }
+        let reaches = |point| desk.view_at(point, frame_window).and_then(|view| wheel_target(view, target.expect).ok());
+        if reaches(point).is_none() {
+            return false;
+        }
+        // 只試一次，不管下面成不成。
+        self.retried_from_middle = true;
+        if session.while_input_allowed(self.generation, || desk.move_cursor(point)) != Some(true) {
+            return false;
+        }
+        let Some(landed) = desk.cursor().filter(|&(x, y)| (x - point.0).abs() <= 2 && (y - point.1).abs() <= 2) else {
+            return false;
+        };
+        let Some(target) = reaches(landed) else {
+            return false;
+        };
+        self.target = Some(target);
+        self.placed_where_it_was = false;
+        self.logic = AutoScroll::new();
+        true
     }
 
     /// The wheel goes to the window under the cursor. Put the cursor inside
@@ -1769,6 +1821,7 @@ impl AutoDriver {
             Placement::MoveTo(point) => point,
             Placement::Refuse(notice) => return Err(Some(notice)),
         };
+        let where_it_was = point == cursor;
         // The mouse is not moved toward a window that took the recorded
         // one's place during the start delay.
         let before = desk.view_at(point, frame_window).ok_or(Some(AUTO_WINDOW_CHANGED))?;
@@ -1793,6 +1846,7 @@ impl AutoDriver {
         let view = desk.view_at(cursor, frame_window).ok_or(Some(AUTO_CURSOR_FAILED))?;
         let target = wheel_target(view, expect).map_err(Some)?;
         self.target = Some(target);
+        self.placed_where_it_was = where_it_was;
         Ok(target)
     }
 }
@@ -4158,6 +4212,56 @@ mod tests {
             placement(Some((50, 50)), (50, 50), tiny, None),
             Placement::Refuse(AUTO_CURSOR_FAILED)
         );
+    }
+
+    /// 使用者回報（2027-01-01 紀錄檔 NoMotion after 6 steps）：整個瀏覽器視窗框起來，
+    /// 開自動捲動時游標已經在框裡、停在不會捲的地方（直式分頁欄、工具列），滾輪
+    /// 送了畫面不動。改到框的中間再試一次；中間也不動才停，而且只移這一次。
+    #[test]
+    fn a_cursor_resting_on_a_part_that_does_not_scroll_is_moved_to_the_middle_once() {
+        let session = auto_session();
+        let stitcher = first_frame(&session);
+        let desk = ScriptedDesk { cursor: (320, 300).into(), ..ScriptedDesk::new() };
+        let mut auto = AutoDriver::new();
+        let mut now = Instant::now();
+        let mut run_until = |auto: &mut AutoDriver, done: &dyn Fn() -> bool| {
+            for _ in 0..4000 {
+                auto.drive(&desk, &session, &stitcher, false, now);
+                now += Duration::from_millis(50);
+                if done() {
+                    return;
+                }
+            }
+            panic!("automatic scrolling neither moved the cursor nor stopped");
+        };
+        run_until(&mut auto, &|| desk.moves.get() > 0 || !session.auto.load(Ordering::Acquire));
+        assert!(session.auto.load(Ordering::Acquire), "one more try from the middle first");
+        assert_eq!((desk.moves.get(), desk.cursor.get()), (1, (500, 400)));
+        let sent_from_the_side = desk.notches.get();
+        assert!(sent_from_the_side > 0, "the wheel was tried where the cursor was first");
+        run_until(&mut auto, &|| !session.auto.load(Ordering::Acquire));
+        assert_eq!(session.status.lock().unwrap().notice, Some(AUTO_NO_MOTION));
+        assert_eq!(desk.moves.get(), 1, "the cursor is moved only once");
+        assert!(desk.notches.get() > sent_from_the_side, "the wheel was tried again from the middle");
+    }
+
+    /// 游標本來就是這邊移到中間的：沒動就直接停，不再移。
+    #[test]
+    fn no_second_try_when_the_cursor_was_already_put_in_the_middle() {
+        let session = auto_session();
+        let stitcher = first_frame(&session);
+        let desk = ScriptedDesk::new();
+        let mut auto = AutoDriver::new();
+        let mut now = Instant::now();
+        for _ in 0..4000 {
+            auto.drive(&desk, &session, &stitcher, false, now);
+            now += Duration::from_millis(50);
+            if !session.auto.load(Ordering::Acquire) {
+                break;
+            }
+        }
+        assert_eq!(session.status.lock().unwrap().notice, Some(AUTO_NO_MOTION));
+        assert_eq!((desk.moves.get(), desk.cursor.get()), (1, (500, 400)));
     }
 
     fn auto_session() -> Arc<Session> {
