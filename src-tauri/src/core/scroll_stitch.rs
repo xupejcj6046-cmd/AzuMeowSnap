@@ -1,0 +1,843 @@
+//! 捲動截圖的拼接器（2027-01-01 重寫，取代 `scroll_document` 在擷取流程裡的位置）。
+//!
+//! 舊的拼接器要求「整列像素」一起移動才算數：畫面裡只要有不跟著捲的東西
+//! （左側固定選單、右下角浮動按鈕、轉圈動畫、滑鼠停留變色），每一張都會被判成
+//! 對不上，長圖永遠不會變長。這裡改成：
+//!
+//! 1. 把畫面切成 16 個直欄，每欄每列算一個指紋；只拿「跟上一張同位置不一樣」的
+//!    列去投票，票數最多的位移就是這次捲了多少。不動的區塊不投票，所以不會拖累。
+//! 2. 同一個螢幕位置沒變、又跟位移對不起來的像素，記成「浮在上面的東西」。
+//!    這些像素不拿來當內容；等那一列捲到沒被擋住的位置，再補上真正的內容。
+//! 3. 一個像素要被兩張畫面看到一樣才算確定，之後不再被改（畫到一半的畫面、
+//!    滑鼠停留變色不會蓋掉已確定的內容）。
+//!
+//! 找不到可信的位移就回報 `Unmatched`，文件和目前位置都不動。
+
+use std::collections::HashMap;
+
+use anyhow::{bail, Result};
+use image::RgbaImage;
+
+use super::scroll_document::{ScrollUpdate, MAX_SCROLL_HEIGHT, MAX_SCROLL_PIXELS, MAX_SCROLL_WIDTH};
+
+const BANDS: usize = 16;
+/// 同一個指紋在上一張的同一欄出現超過這麼多次，就不拿來投票（格線、空白列）。
+const MAX_REPEATS: usize = 8;
+const CONFIRMED: u16 = 0x8000;
+const SOURCE_MASK: u16 = 0x7FFF;
+const MAX_PREVIEW_REGION_PIXELS: u64 = 4 * 1024 * 1024;
+
+struct Row {
+    pixels: Vec<u8>,
+    /// 每個像素是從畫面第幾列抄來的；最高位表示已經被第二張畫面確認。
+    /// 一直留著：浮動物件常常晚幾張才認出來，存檔時要回頭查當初抄的位置。
+    source: Vec<u16>,
+    /// 這一列全部確認完時的遮罩版本 + 1；0 表示還沒。
+    done: u32,
+}
+
+/// 每一欄每一列的指紋；`None` 表示整列同一個顏色（沒有可比對的內容）。
+struct Prints {
+    rows: Vec<[Option<u64>; BANDS]>,
+}
+
+pub struct ScrollStitcher {
+    width: u32,
+    frame_height: u32,
+    /// 第 0 列以下（含）的內容，往下長。
+    down: Vec<Row>,
+    /// 第 -1 列以上的內容，往上長（`up[0]` 是第 -1 列）。
+    up: Vec<Row>,
+    viewport_top: i64,
+    previous: Option<RgbaImage>,
+    previous_prints: Option<Prints>,
+    /// 螢幕上每個像素是不是「浮在上面、不跟著捲」。
+    overlay: Vec<bool>,
+    overlay_rows: Vec<bool>,
+    overlay_version: u32,
+    frames: u64,
+    added_rows: u64,
+    band_edges: [usize; BANDS + 1],
+}
+
+fn within_limits(width: u32, height: u32) -> bool {
+    height <= MAX_SCROLL_HEIGHT && u64::from(width) * u64::from(height) <= MAX_SCROLL_PIXELS
+}
+
+impl ScrollStitcher {
+    pub fn new(width: u32, height: u32) -> Result<Self> {
+        if width < 16 || height < 32 {
+            bail!("The scrolling capture region is too small");
+        }
+        if width > MAX_SCROLL_WIDTH || !within_limits(width, height) || height > u32::from(SOURCE_MASK) {
+            bail!("The scrolling capture region exceeds the image limit");
+        }
+        let mut band_edges = [0; BANDS + 1];
+        for (index, edge) in band_edges.iter_mut().enumerate() {
+            *edge = width as usize * index / BANDS;
+        }
+        Ok(Self {
+            width,
+            frame_height: height,
+            down: Vec::new(),
+            up: Vec::new(),
+            viewport_top: 0,
+            previous: None,
+            previous_prints: None,
+            overlay: vec![false; width as usize * height as usize],
+            overlay_rows: vec![false; height as usize],
+            overlay_version: 0,
+            frames: 0,
+            added_rows: 0,
+            band_edges,
+        })
+    }
+
+    pub fn push(&mut self, frame: RgbaImage) -> Result<ScrollUpdate> {
+        if frame.dimensions() != (self.width, self.frame_height) {
+            bail!("The scrolling capture frame dimensions changed");
+        }
+        self.frames = self.frames.saturating_add(1);
+        let Some(previous) = self.previous.take() else {
+            self.append_rows(&frame, 0);
+            self.previous_prints = Some(self.prints(&frame));
+            self.previous = Some(frame);
+            return Ok(ScrollUpdate::Started);
+        };
+        if previous == frame {
+            // 停著不動的畫面：只用來確認還沒確認的像素。
+            self.observe(&frame, self.viewport_top);
+            self.previous = Some(previous);
+            return Ok(ScrollUpdate::Unchanged);
+        }
+        let prints = self.prints(&frame);
+        let previous_prints = self.previous_prints.take().expect("prints follow frames");
+        match self.displacement(&prints, &previous_prints) {
+            Motion::Moved(delta) => {
+                let position = self.viewport_top + delta;
+                let height = i64::from(self.frame_height);
+                let new_top = self.top().min(position);
+                let new_bottom = self.bottom().max(position + height);
+                if !within_limits(self.width, (new_bottom - new_top) as u32) {
+                    self.previous = Some(previous);
+                    self.previous_prints = Some(previous_prints);
+                    return Ok(ScrollUpdate::LimitReached);
+                }
+                self.learn_overlay(&frame, &previous, &prints, &previous_prints, delta);
+                self.observe(&frame, position);
+                let (added_top, added_bottom) = self.append_rows(&frame, position);
+                self.viewport_top = position;
+                self.previous = Some(frame);
+                self.previous_prints = Some(prints);
+                self.added_rows += u64::from(added_top) + u64::from(added_bottom);
+                Ok(if added_top != 0 || added_bottom != 0 {
+                    ScrollUpdate::Extended {
+                        top: added_top,
+                        bottom: added_bottom,
+                    }
+                } else {
+                    ScrollUpdate::Located
+                })
+            }
+            Motion::Still => {
+                // 只有一小塊在原地變（動畫、滑鼠停留）：位置沒變。
+                self.observe(&frame, self.viewport_top);
+                self.previous = Some(frame);
+                self.previous_prints = Some(prints);
+                Ok(ScrollUpdate::Unchanged)
+            }
+            Motion::Unknown => {
+                self.previous = Some(previous);
+                self.previous_prints = Some(previous_prints);
+                Ok(ScrollUpdate::Unmatched)
+            }
+        }
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, (self.bottom() - self.top()) as u32)
+    }
+
+    pub fn frame_count(&self) -> u64 {
+        self.frames
+    }
+
+    /// 第一張畫面之後又拼上去多少列新內容。
+    pub fn added_rows(&self) -> u64 {
+        self.added_rows
+    }
+
+    pub fn origin(&self) -> i64 {
+        self.top()
+    }
+
+    /// 舊拼接器留下的介面：這裡沒有「待確認的補丁」這種狀態。
+    pub fn has_unresolved_patches(&self) -> bool {
+        false
+    }
+
+    /// 目前畫面在輸出圖裡的位置（頂端、高度）。
+    pub fn viewport(&self) -> (u32, u32) {
+        if self.down.is_empty() {
+            return (0, 0);
+        }
+        ((self.viewport_top - self.top()) as u32, self.frame_height)
+    }
+
+    pub fn image(&self) -> Option<RgbaImage> {
+        if self.down.is_empty() {
+            return None;
+        }
+        let stride = self.width as usize * 4;
+        let (top, bottom) = (self.top(), self.bottom());
+        let mut data = Vec::with_capacity(stride * (bottom - top) as usize);
+        let height = i64::from(self.frame_height);
+        let last = self.previous.as_ref();
+        for y in top..bottom {
+            let row = self.row(y);
+            let start = data.len();
+            data.extend_from_slice(&row.pixels);
+            let out = &mut data[start..];
+            // 第一個畫面照螢幕上看到的樣子留著（固定頁首、側欄都在）。
+            if (0..height).contains(&y) {
+                continue;
+            }
+            let screen = y - self.viewport_top;
+            let in_last = (0..height).contains(&screen);
+            let dirty = |x: usize| self.pixel_dirty(row, x);
+            if !(0..self.width as usize).any(dirty) {
+                continue;
+            }
+            if let (true, Some(last)) = (in_last, last) {
+                // 最後一個畫面也照螢幕上的樣子（固定頁尾、浮動按鈕只出現這一次）。
+                let source = screen as usize * stride;
+                for x in (0..self.width as usize).filter(|&x| dirty(x)) {
+                    out[x * 4..x * 4 + 4]
+                        .copy_from_slice(&last.as_raw()[source + x * 4..source + x * 4 + 4]);
+                }
+                continue;
+            }
+            // 中間的列：被擋住、始終沒看到的像素，用同一列旁邊看得到的顏色補。
+            let width = self.width as usize;
+            let mut x = 0;
+            while x < width {
+                if !dirty(x) {
+                    x += 1;
+                    continue;
+                }
+                let run_start = x;
+                while x < width && dirty(x) {
+                    x += 1;
+                }
+                let fill_from = if run_start > 0 {
+                    Some(run_start - 1)
+                } else if x < width {
+                    Some(x)
+                } else {
+                    None
+                };
+                if let Some(from) = fill_from {
+                    let color: [u8; 4] = out[from * 4..from * 4 + 4].try_into().unwrap();
+                    for pixel in out[run_start * 4..x * 4].chunks_exact_mut(4) {
+                        pixel.copy_from_slice(&color);
+                    }
+                }
+            }
+        }
+        RgbaImage::from_raw(self.width, (bottom - top) as u32, data)
+    }
+
+    pub fn preview_region(&self, x: u32, y: u32, width: u32, height: u32) -> Option<RgbaImage> {
+        let (full_width, full_height) = self.dimensions();
+        if width == 0
+            || height == 0
+            || x >= full_width
+            || y >= full_height
+            || u64::from(width) * u64::from(height) > MAX_PREVIEW_REGION_PIXELS
+        {
+            return None;
+        }
+        let width = width.min(full_width - x);
+        let height = height.min(full_height - y);
+        let mut data = Vec::with_capacity(width as usize * height as usize * 4);
+        let first = self.top() + i64::from(y);
+        for row in first..first + i64::from(height) {
+            let pixels = &self.row(row).pixels;
+            data.extend_from_slice(&pixels[x as usize * 4..(x + width) as usize * 4]);
+        }
+        RgbaImage::from_raw(width, height, data)
+    }
+
+    fn top(&self) -> i64 {
+        -(self.up.len() as i64)
+    }
+
+    fn bottom(&self) -> i64 {
+        self.down.len() as i64
+    }
+
+    fn row(&self, y: i64) -> &Row {
+        if y >= 0 {
+            &self.down[y as usize]
+        } else {
+            &self.up[(-y - 1) as usize]
+        }
+    }
+
+    fn pixel_dirty(&self, row: &Row, x: usize) -> bool {
+        let from = usize::from(row.source[x] & SOURCE_MASK);
+        self.overlay[from * self.width as usize + x]
+    }
+
+    fn prints(&self, frame: &RgbaImage) -> Prints {
+        let stride = self.width as usize * 4;
+        let rows = frame
+            .as_raw()
+            .chunks_exact(stride)
+            .map(|row| {
+                let mut keys = [None; BANDS];
+                for (band, key) in keys.iter_mut().enumerate() {
+                    let pixels = &row[self.band_edges[band] * 4..self.band_edges[band + 1] * 4];
+                    let first = &pixels[..4];
+                    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+                    let mut detail = false;
+                    for pixel in pixels.chunks_exact(4) {
+                        detail |= pixel != first;
+                        let value = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+                        hash = (hash ^ u64::from(value)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                        hash = hash.rotate_left(23);
+                    }
+                    *key = detail.then_some(hash);
+                }
+                keys
+            })
+            .collect();
+        Prints { rows }
+    }
+
+    /// 這一張相對上一張往下捲了幾列（負的是往上）。
+    ///
+    /// 先讓每一段有內容的橫條投票（它在上一張的哪裡出現過），挑出票數最多的幾個
+    /// 位移；再看哪一個位移最能解釋「原地變了」的橫條。不動的東西原地沒變，
+    /// 不列入要解釋的範圍，所以固定側欄再大也不會拖累。
+    fn displacement(&self, current: &Prints, previous: &Prints) -> Motion {
+        let height = self.frame_height as usize;
+        let mut votes = vec![0_u32; height * 2 + 1];
+        let mut detailed = 0_usize;
+        let mut changed: Vec<(usize, usize)> = Vec::new();
+        for band in 0..BANDS {
+            let mut known: HashMap<u64, Vec<u32>> = HashMap::new();
+            for (y, keys) in previous.rows.iter().enumerate() {
+                if let Some(key) = keys[band] {
+                    known.entry(key).or_default().push(y as u32);
+                }
+            }
+            for (y, keys) in current.rows.iter().enumerate() {
+                let before = previous.rows[y][band];
+                if keys[band].is_some() || before.is_some() {
+                    detailed += 1;
+                }
+                if keys[band] != before {
+                    changed.push((band, y));
+                }
+                let Some(key) = keys[band] else { continue };
+                if let Some(places) = known.get(&key) {
+                    if places.len() <= MAX_REPEATS {
+                        for &place in places {
+                            votes[place as usize + height - y] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if changed.is_empty() {
+            return Motion::Still;
+        }
+        let minimum_overlap = (height / 10).max(16);
+        let limit = (height - minimum_overlap) as i64;
+        let delta_of = |index: usize| index as i64 - height as i64;
+        let mut proposals: Vec<usize> = (0..votes.len())
+            .filter(|&index| {
+                let delta = delta_of(index);
+                delta != 0 && delta.abs() <= limit && votes[index] != 0
+            })
+            .collect();
+        proposals.sort_unstable_by_key(|&index| std::cmp::Reverse(votes[index]));
+        proposals.truncate(12);
+        // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數)
+        let mut scored: Vec<(u32, u32, i64, u32)> = proposals
+            .into_iter()
+            .map(|index| {
+                let delta = delta_of(index);
+                let mut explained = 0;
+                let mut eligible = 0;
+                for &(band, y) in &changed {
+                    let from = y as i64 + delta;
+                    if from < 0 || from >= height as i64 {
+                        continue;
+                    }
+                    let now = current.rows[y][band];
+                    let then = previous.rows[from as usize][band];
+                    if now.is_none() && then.is_none() {
+                        continue;
+                    }
+                    eligible += 1;
+                    explained += u32::from(now == then);
+                }
+                (explained, votes[index], delta, eligible)
+            })
+            .collect();
+        scored.sort_unstable_by_key(|&(explained, votes, ..)| std::cmp::Reverse((explained, votes)));
+        if let Some(&(explained, ballots, delta, eligible)) = scored.first() {
+            // 離得遠、解釋力和票數又都差不多的另一個位移：重複的畫面，不猜。
+            let ambiguous = scored.iter().any(|other| {
+                (other.2 - delta).abs() > 2
+                    && other.0 * 10 > explained * 7
+                    && other.1 * 10 > ballots * 7
+            });
+            // 太小的一塊自己在動（跑馬燈、動畫）不算整頁捲動。
+            let large_enough = explained >= 12 && u64::from(explained) * 50 >= detailed as u64;
+            if large_enough && explained * 10 >= eligible * 4 && !ambiguous {
+                return Motion::Moved(delta);
+            }
+        }
+        // 沒有可信的位移。只變了一小部分：當成原地的動畫；變了一大片：跟丟了。
+        if changed.len() * 100 < detailed.max(1) * 35 {
+            Motion::Still
+        } else {
+            Motion::Unknown
+        }
+    }
+
+    /// 同一個螢幕位置沒變、又跟位移對不起來的像素是浮在上面的東西；
+    /// 原地變了、又跟位移對得起來的像素是內容。位移有兩種對法（這一張對上一張
+    /// 往下找、上一張對這一張往上找），靠近上下邊只剩一種可用。
+    fn learn_overlay(
+        &mut self,
+        frame: &RgbaImage,
+        previous: &RgbaImage,
+        prints: &Prints,
+        previous_prints: &Prints,
+        delta: i64,
+    ) {
+        let width = self.width as usize;
+        let stride = width * 4;
+        let height = i64::from(self.frame_height);
+        let mut changed = false;
+        fn line(image: &RgbaImage, y: i64, stride: usize) -> Option<&[u8]> {
+            (y >= 0 && y < i64::from(image.height())).then(|| {
+                let start = y as usize * stride;
+                &image.as_raw()[start..start + stride]
+            })
+        }
+        let mut still_bands = [true; BANDS];
+        for (now, before) in prints.rows.iter().zip(&previous_prints.rows) {
+            for band in 0..BANDS {
+                still_bands[band] &= now[band] == before[band];
+            }
+        }
+        for y in 0..height {
+            let row = y as usize;
+            let now = line(frame, y, stride).unwrap();
+            let stayed = line(previous, y, stride).unwrap();
+            // 這一列現在的內容，上一張應該在 y + delta；上一張這一列的內容，
+            // 這一張應該在 y - delta。
+            let forward = line(previous, y + delta, stride);
+            let backward = line(frame, y - delta, stride);
+            let forward_now = line(frame, y + delta, stride);
+            let backward_before = line(previous, y - delta, stride);
+            let follows_all = forward.is_none_or(|moved| moved == now)
+                && backward.is_none_or(|moved| moved == stayed);
+            if follows_all && !self.overlay_rows[row] {
+                continue;
+            }
+            let flags = &mut self.overlay[row * width..(row + 1) * width];
+            // 整欄從頭到尾都沒動的直欄（固定側欄、直式分頁）：有內容的橫條整段算
+            // 浮動物件。只看單一像素的話，字的邊緣有時會碰巧跟位移對上而漏掉。
+            for band in 0..BANDS {
+                let key = prints.rows[row][band];
+                if !still_bands[band] || key.is_none() {
+                    continue;
+                }
+                let print_at = |prints: &Prints, at: i64| {
+                    (0..height).contains(&at).then(|| prints.rows[at as usize][band])
+                };
+                let contradicts = print_at(previous_prints, y + delta).is_some_and(|moved| moved != key)
+                    || print_at(prints, y - delta).is_some_and(|moved| moved != key);
+                if contradicts {
+                    for flag in &mut flags[self.band_edges[band]..self.band_edges[band + 1]] {
+                        changed |= !*flag;
+                        *flag = true;
+                    }
+                }
+            }
+            for x in 0..width {
+                let at = x * 4..x * 4 + 4;
+                let same_place = now[at.clone()] == stayed[at.clone()];
+                if same_place {
+                    // 兩種對法都有：都對不上才算浮動物件（緊鄰浮動按鈕的內容，
+                    // 其中一種會剛好對到按鈕上，另一種對得上）。靠近上下邊只剩
+                    // 一種對法時，對象自己要「原地有變」才算數：原地沒變的對象
+                    // 可能就是那個浮動物件。
+                    let moving = |now_line: Option<&[u8]>, before_line: Option<&[u8]>| {
+                        now_line
+                            .zip(before_line)
+                            .is_some_and(|(a, b)| a[at.clone()] != b[at.clone()])
+                    };
+                    let contradicts = match (forward, backward) {
+                        (Some(ahead), Some(behind)) => {
+                            ahead[at.clone()] != now[at.clone()] && behind[at.clone()] != stayed[at.clone()]
+                        }
+                        (Some(ahead), None) => {
+                            moving(forward_now, forward) && ahead[at.clone()] != now[at.clone()]
+                        }
+                        (None, Some(behind)) => {
+                            moving(backward, backward_before) && behind[at.clone()] != stayed[at.clone()]
+                        }
+                        (None, None) => false,
+                    };
+                    if contradicts && !flags[x] {
+                        flags[x] = true;
+                        changed = true;
+                    }
+                } else if flags[x] && forward.is_some_and(|moved| moved[at.clone()] == now[at.clone()]) {
+                    flags[x] = false;
+                    changed = true;
+                }
+            }
+            self.overlay_rows[row] = flags.iter().any(|&flag| flag);
+        }
+        if changed {
+            self.overlay_version = self.overlay_version.wrapping_add(1);
+        }
+    }
+
+    /// 用這一張畫面確認、修正還在畫面裡的列。
+    fn observe(&mut self, frame: &RgbaImage, position: i64) {
+        let width = self.width as usize;
+        let stride = width * 4;
+        let (top, bottom) = (self.top(), self.bottom());
+        let done_mark = self.overlay_version.wrapping_add(1).max(1);
+        for screen in 0..self.frame_height as usize {
+            let y = position + screen as i64;
+            if y < top || y >= bottom {
+                continue;
+            }
+            let row = if y >= 0 {
+                &mut self.down[y as usize]
+            } else {
+                &mut self.up[(-y - 1) as usize]
+            };
+            if row.done == done_mark {
+                continue;
+            }
+            let incoming = &frame.as_raw()[screen * stride..(screen + 1) * stride];
+            let covered = &self.overlay[screen * width..(screen + 1) * width];
+            let mut complete = true;
+            for x in 0..width {
+                let source = row.source[x];
+                let from = usize::from(source & SOURCE_MASK);
+                let confirmed = source & CONFIRMED != 0;
+                let dirty = self.overlay[from * width + x];
+                if covered[x] {
+                    complete &= confirmed && !dirty;
+                    continue;
+                }
+                let new = &incoming[x * 4..x * 4 + 4];
+                if &row.pixels[x * 4..x * 4 + 4] == new {
+                    if !confirmed || dirty {
+                        row.source[x] = CONFIRMED | screen as u16;
+                    }
+                } else if !confirmed || dirty {
+                    row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
+                    row.source[x] = screen as u16;
+                    complete = false;
+                }
+            }
+            if complete {
+                row.done = done_mark;
+            }
+        }
+    }
+
+    /// 把畫面裡還沒有的列加進文件（照原樣抄，之後再確認、修正）。
+    fn append_rows(&mut self, frame: &RgbaImage, position: i64) -> (u32, u32) {
+        let stride = self.width as usize * 4;
+        let height = i64::from(self.frame_height);
+        let make = |screen: i64| Row {
+            pixels: frame.as_raw()[screen as usize * stride..(screen as usize + 1) * stride].to_vec(),
+            source: vec![screen as u16; self.width as usize],
+            done: 0,
+        };
+        let mut added_top = 0;
+        while self.top() > position {
+            let y = self.top() - 1;
+            let row = make(y - position);
+            self.up.push(row);
+            added_top += 1;
+        }
+        let mut added_bottom = 0;
+        while self.bottom() < position + height {
+            let y = self.bottom();
+            let row = make(y - position);
+            self.down.push(row);
+            added_bottom += 1;
+        }
+        (added_top, added_bottom)
+    }
+}
+
+enum Motion {
+    Moved(i64),
+    Still,
+    Unknown,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgba;
+
+    const W: u32 = 640;
+    const H: u32 = 400;
+
+    fn noise(a: u32, b: u32) -> u32 {
+        let mut v = a.wrapping_mul(0x9E37_79B1) ^ b.wrapping_mul(0x85EB_CA6B);
+        v ^= v >> 15;
+        v = v.wrapping_mul(0xC2B2_AE35);
+        v ^ (v >> 13)
+    }
+
+    /// 一頁「文章」：每 24 列一行字（12 列高、每 6 px 一塊），行與行之間留白。
+    fn page(height: u32) -> RgbaImage {
+        RgbaImage::from_fn(W, height, |x, y| {
+            let line = y / 24;
+            if y % 24 < 12 && noise(line, x / 6) % 3 == 0 {
+                let v = noise(line * 7 + y % 24 / 4, x / 6);
+                Rgba([(v & 0x7F) as u8, (v >> 8 & 0x7F) as u8, (v >> 16 & 0x7F) as u8, 255])
+            } else {
+                Rgba([255, 255, 255, 255])
+            }
+        })
+    }
+
+    fn view(page: &RgbaImage, y: u32) -> RgbaImage {
+        image::imageops::crop_imm(page, 0, y, W, H).to_image()
+    }
+
+    /// 在畫面固定位置蓋上一塊有花紋的東西（側欄、浮動按鈕）。
+    fn cover(frame: &mut RgbaImage, x0: u32, y0: u32, w: u32, h: u32, seed: u32) {
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                let v = noise(seed + y / 5, x / 4);
+                frame.put_pixel(x, y, Rgba([200, (v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, 255]));
+            }
+        }
+    }
+
+    fn assert_region_equals(image: &RgbaImage, page: &RgbaImage, x0: u32, x1: u32, y0: u32, y1: u32) {
+        for y in y0..y1 {
+            for x in x0..x1 {
+                assert_eq!(image.get_pixel(x, y), page.get_pixel(x, y), "pixel {x},{y}");
+            }
+        }
+    }
+
+    const STEPS: [u32; 12] = [0, 37, 120, 121, 260, 300, 455, 520, 700, 810, 811, 1000];
+
+    #[test]
+    fn a_plain_page_is_stitched_exactly() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            let update = stitcher.push(view(&source, y)).unwrap();
+            assert_ne!(update, ScrollUpdate::Unmatched, "{y}");
+        }
+        assert_eq!(stitcher.added_rows(), 1000);
+        assert_eq!(stitcher.image().unwrap(), source);
+        assert_eq!(stitcher.viewport(), (1000, H));
+    }
+
+    /// 2027-01-01 使用者回報「慢慢捲也沒變多」：整個瀏覽器視窗框起來，左邊有
+    /// 一欄不跟著捲（直式分頁、網站側欄）。舊拼接器每一張都判成對不上。
+    #[test]
+    fn a_fixed_side_column_does_not_stop_the_page_from_growing() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, 110, H, 1);
+            let update = stitcher.push(frame).unwrap();
+            assert_ne!(update, ScrollUpdate::Unmatched, "{y}");
+        }
+        assert_eq!(stitcher.added_rows(), 1000);
+        let image = stitcher.image().unwrap();
+        assert_eq!(image.dimensions(), (W, 1400));
+        assert_region_equals(&image, &source, 110, W, 0, 1400);
+    }
+
+    #[test]
+    fn the_old_document_could_not_stitch_a_fixed_side_column() {
+        // 留著當對照：這就是 1/1 壞掉的原因，換回舊拼接器這個情況會再壞。
+        use crate::core::scroll_document::ScrollDocument;
+        let source = page(1400);
+        let mut document = ScrollDocument::new(W, H).unwrap();
+        for y in STEPS {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, 110, H, 1);
+            document.push(frame).unwrap();
+        }
+        assert!(document.added_rows() < 1000);
+    }
+
+    #[test]
+    fn a_floating_button_is_kept_once_and_the_content_under_it_is_recovered() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 560, 320, 48, 48, 9);
+            assert_ne!(stitcher.push(frame).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        let image = stitcher.image().unwrap();
+        // 按鈕以外的地方每個像素都對。
+        assert_region_equals(&image, &source, 0, 560, 0, 1400);
+        assert_region_equals(&image, &source, 608, W, 0, 1400);
+        // 最後一個畫面照螢幕上的樣子（按鈕只出現這一次）；前面的列
+        // 不能留下按鈕的殘影，被擋過的地方絕大多數要補回真正的內容。
+        let (mut wrong, mut total) = (0, 0);
+        for y in H..1000 {
+            for x in 560..608 {
+                let pixel = image.get_pixel(x, y);
+                assert_ne!(pixel[0], 200, "button ghost at {x},{y}");
+                total += 1;
+                wrong += u32::from(pixel != source.get_pixel(x, y));
+            }
+        }
+        assert!(wrong * 50 <= total, "{wrong} of {total} pixels under the button are wrong");
+        let mut last = view(&source, 1000);
+        cover(&mut last, 560, 320, 48, 48, 9);
+        assert_eq!(image.get_pixel(570, 1330), last.get_pixel(570, 330));
+    }
+
+    #[test]
+    fn an_animation_in_place_is_not_a_scroll_and_does_not_block_one() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let spin = |frame: &mut RgbaImage, tick: u32| cover(frame, 580, 20, 32, 32, 1000 * (tick + 1));
+        let mut first = view(&source, 0);
+        spin(&mut first, 0);
+        stitcher.push(first).unwrap();
+        for tick in 1..6 {
+            let mut frame = view(&source, 0);
+            spin(&mut frame, tick);
+            assert_eq!(stitcher.push(frame).unwrap(), ScrollUpdate::Unchanged);
+        }
+        assert_eq!(stitcher.added_rows(), 0);
+        for (tick, y) in [60_u32, 150, 151, 300, 420].into_iter().enumerate() {
+            let mut frame = view(&source, y);
+            spin(&mut frame, 6 + tick as u32);
+            assert!(matches!(stitcher.push(frame).unwrap(), ScrollUpdate::Extended { .. }), "{y}");
+        }
+        assert_eq!(stitcher.added_rows(), 420);
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &source, 0, 580, 0, 820);
+    }
+
+    #[test]
+    fn scrolling_up_past_the_start_and_back_keeps_exact_pixels() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in [600_u32, 650, 500, 380, 381, 200, 420, 700, 900, 1000, 90, 0] {
+            // 最後兩步一次跳超過一個畫面：接不上，文件不變。
+            let update = stitcher.push(view(&source, y)).unwrap();
+            if y == 90 || y == 0 {
+                assert_eq!(update, ScrollUpdate::Unmatched);
+            } else {
+                assert_ne!(update, ScrollUpdate::Unmatched, "{y}");
+            }
+        }
+        assert_eq!(stitcher.origin(), -400);
+        assert_eq!(stitcher.image().unwrap(), image::imageops::crop_imm(&source, 0, 200, W, 1200).to_image());
+        // 回到拍過的地方就接回來。
+        assert_eq!(stitcher.push(view(&source, 980)).unwrap(), ScrollUpdate::Located);
+        assert_eq!(stitcher.viewport(), (780, H));
+    }
+
+    #[test]
+    fn a_stopped_page_and_a_repeating_grid_never_grow() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        for _ in 0..5 {
+            assert_eq!(stitcher.push(view(&source, 0)).unwrap(), ScrollUpdate::Unchanged);
+        }
+        assert_eq!(stitcher.dimensions(), (W, H));
+
+        // 每 20 列重複一次的格線：捲半格，沒有任何一列能指出捲了多少。
+        let grid = RgbaImage::from_fn(W, 1400, |x, y| {
+            if y % 20 == 0 || x % 80 == 0 { Rgba([90, 90, 90, 255]) } else { Rgba([255, 255, 255, 255]) }
+        });
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&grid, 0)).unwrap();
+        for y in [10, 20, 30, 50] {
+            let update = stitcher.push(view(&grid, y)).unwrap();
+            assert!(matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::Unchanged), "{y} {update:?}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
+    }
+
+    #[test]
+    fn a_half_painted_frame_is_corrected_by_the_next_one() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        // 舊式視窗先搬畫面、再補畫新露出的那一段：中間被抓到一張，底下 100 列還是舊的。
+        let mut torn = view(&source, 100);
+        let stale = view(&source, 0);
+        for y in 300..H {
+            for x in 0..W {
+                torn.put_pixel(x, y, *stale.get_pixel(x, y));
+            }
+        }
+        assert_ne!(stitcher.push(torn).unwrap(), ScrollUpdate::Unmatched);
+        for y in [100, 100, 180, 260] {
+            assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &source, 0, W, 0, 660);
+    }
+
+    #[test]
+    fn the_length_limit_stops_growth_without_changing_the_image() {
+        let source = page(3000);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 0;
+        let mut limited = false;
+        while y + H <= 3000 {
+            match stitcher.push(view(&source, y)).unwrap() {
+                ScrollUpdate::LimitReached => { limited = true; break; }
+                update => assert_ne!(update, ScrollUpdate::Unmatched),
+            }
+            y += 200;
+        }
+        assert!(!limited, "3000 rows are far below the limit");
+        assert!(ScrollStitcher::new(8, 100).is_err());
+        assert!(ScrollStitcher::new(MAX_SCROLL_WIDTH + 1, 100).is_err());
+        let mut tall = ScrollStitcher::new(1024, 32000).unwrap();
+        let blank = RgbaImage::from_pixel(1024, 32000, Rgba([255, 255, 255, 255]));
+        assert_eq!(tall.push(blank).unwrap(), ScrollUpdate::Started);
+    }
+
+    #[test]
+    fn preview_region_is_clipped_to_the_stitched_image() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        stitcher.push(view(&source, 150)).unwrap();
+        let region = stitcher.preview_region(10, 500, 100, 200).unwrap();
+        assert_eq!(region.dimensions(), (100, 50));
+        assert_eq!(region.get_pixel(0, 0), source.get_pixel(10, 500));
+        assert!(stitcher.preview_region(0, 550, 10, 10).is_none());
+    }
+}

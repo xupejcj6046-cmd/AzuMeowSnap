@@ -16,7 +16,9 @@ use crate::capture::scroll_frames::ScrollFrame;
 use crate::commands::RectDto;
 use crate::core::auto_scroll::{self, AutoScroll};
 use crate::core::geometry::Rect;
-use crate::core::scroll_document::{ScrollDocument, ScrollUpdate};
+use crate::core::scroll_document::ScrollUpdate;
+// 2027-01-01：拼接改用 ScrollStitcher（畫面裡有不跟著捲的東西也接得上）。
+use crate::core::scroll_stitch::ScrollStitcher as ScrollDocument;
 use crate::platform::{self, TransientWindowRole};
 use crate::state::{AppState, CaptureSession, CompletionPreviewDto};
 
