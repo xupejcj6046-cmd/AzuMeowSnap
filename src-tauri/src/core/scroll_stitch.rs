@@ -36,6 +36,8 @@ struct Row {
     source: Vec<u16>,
     /// 這一列全部確認完時的遮罩版本 + 1；0 表示還沒。
     done: u32,
+    /// 每一欄的指紋和整段同色時的顏色，重新定位時才算；像素被改就清掉。
+    prints: Option<Box<[(u64, Option<[u8; 4]>); BANDS]>>,
 }
 
 /// 每一欄每一列的指紋。`None` 表示這一段整條同色、而且跟上面那一列同一個顏色
@@ -154,9 +156,33 @@ impl ScrollStitcher {
                 Ok(ScrollUpdate::Unchanged)
             }
             Motion::Unknown => {
-                self.previous = Some(previous);
-                self.previous_prints = Some(previous_prints);
-                Ok(ScrollUpdate::Unmatched)
+                // 跟上一張接不上（一次跳超過一個畫面）：在整份文件裡找這一張的位置。
+                let height = i64::from(self.frame_height);
+                let found = self.relocate(&prints).filter(|&position| {
+                    let new_top = self.top().min(position);
+                    let new_bottom = self.bottom().max(position + height);
+                    within_limits(self.width, (new_bottom - new_top) as u32)
+                });
+                let Some(position) = found else {
+                    self.previous = Some(previous);
+                    self.previous_prints = Some(previous_prints);
+                    return Ok(ScrollUpdate::Unmatched);
+                };
+                // 這一張和上一張不是同一段連續的捲動，不拿來學浮動物件。
+                self.observe(&frame, position);
+                let (added_top, added_bottom) = self.append_rows(&frame, position);
+                self.viewport_top = position;
+                self.previous = Some(frame);
+                self.previous_prints = Some(prints);
+                self.added_rows += u64::from(added_top) + u64::from(added_bottom);
+                Ok(if added_top != 0 || added_bottom != 0 {
+                    ScrollUpdate::Extended {
+                        top: added_top,
+                        bottom: added_bottom,
+                    }
+                } else {
+                    ScrollUpdate::Located
+                })
             }
         }
     }
@@ -425,6 +451,117 @@ impl ScrollStitcher {
         }
     }
 
+    /// 文件裡第 `y` 列在某一欄的指紋（規則跟 `prints` 一樣：同色、又跟上一列
+    /// 同色的是空白的中間，沒有指紋）。要先呼叫過 `cache_row_prints`。
+    fn document_key(&self, y: i64, band: usize) -> Option<u64> {
+        if y < self.top() || y >= self.bottom() {
+            return None;
+        }
+        let (hash, flat) = self.row(y).prints.as_ref().expect("cached prints")[band];
+        match flat {
+            Some(color) => {
+                let above = (y > self.top())
+                    .then(|| self.row(y - 1).prints.as_ref().expect("cached prints")[band].1)
+                    .flatten();
+                (y > self.top() && above != Some(color)).then_some(hash)
+            }
+            None => Some(hash),
+        }
+    }
+
+    fn cache_row_prints(&mut self) {
+        let (bands, edges) = (self.bands, self.band_edges);
+        for row in self.down.iter_mut().chain(self.up.iter_mut()) {
+            if row.prints.is_none() {
+                let mut prints = Box::new([(0_u64, None); BANDS]);
+                for band in 0..bands {
+                    prints[band] = band_print(&row.pixels, edges[band], edges[band + 1]);
+                }
+                row.prints = Some(prints);
+            }
+        }
+    }
+
+    /// 在整份已經拼好的文件裡找這一張畫面的位置（畫面頂端在文件的第幾列）。
+    /// 被浮動物件擋住的橫條不參加；要夠多橫條、夠多直欄對得上，而且沒有另一個
+    /// 差不多像的位置，才算找到。
+    fn relocate(&mut self, current: &Prints) -> Option<i64> {
+        self.cache_row_prints();
+        let height = self.frame_height as usize;
+        let width = self.width as usize;
+        let (top, bottom) = (self.top(), self.bottom());
+        // 這一張裡可以拿來比的橫條。
+        let mut usable: Vec<(usize, usize, u64)> = Vec::new();
+        for (y, keys) in current.rows.iter().enumerate() {
+            for band in 0..self.bands {
+                let Some(key) = keys[band] else { continue };
+                let covered = self.overlay_rows[y]
+                    && self.overlay[y * width + self.band_edges[band]..y * width + self.band_edges[band + 1]]
+                        .iter()
+                        .any(|&flag| flag);
+                if !covered {
+                    usable.push((band, y, key));
+                }
+            }
+        }
+        let mut votes: HashMap<i64, u32> = HashMap::new();
+        for band in 0..self.bands {
+            let mut known: HashMap<u64, Vec<i64>> = HashMap::new();
+            for y in top..bottom {
+                if let Some(key) = self.document_key(y, band) {
+                    known.entry(key).or_default().push(y);
+                }
+            }
+            for &(_, y, key) in usable.iter().filter(|entry| entry.0 == band) {
+                if let Some(places) = known.get(&key) {
+                    if places.len() <= MAX_REPEATS * 2 {
+                        for &place in places {
+                            *votes.entry(place - y as i64).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let minimum_overlap = (height / 10).max(16) as i64;
+        let mut proposals: Vec<(i64, u32)> = votes
+            .into_iter()
+            .filter(|&(position, _)| {
+                position + height as i64 - top >= minimum_overlap && bottom - position >= minimum_overlap
+            })
+            .collect();
+        proposals.sort_unstable_by_key(|&(position, ballots)| (std::cmp::Reverse(ballots), position));
+        proposals.truncate(12);
+        // (對上的橫條數, 位置, 可以比的橫條數, 幾條直欄同意)
+        let mut scored: Vec<(u32, i64, u32, usize)> = proposals
+            .into_iter()
+            .map(|(position, _)| {
+                let mut by_band = [(0_u32, 0_u32); BANDS];
+                for &(band, y, key) in &usable {
+                    let at = position + y as i64;
+                    if at < top || at >= bottom {
+                        continue;
+                    }
+                    by_band[band].1 += 1;
+                    by_band[band].0 += u32::from(self.document_key(at, band) == Some(key));
+                }
+                let matched = by_band.iter().map(|band| band.0).sum();
+                let eligible = by_band.iter().map(|band| band.1).sum();
+                let agreeing = by_band
+                    .iter()
+                    .filter(|&&(matched, eligible)| matched >= 3 && matched * 10 >= eligible * 6)
+                    .count();
+                (matched, position, eligible, agreeing)
+            })
+            .collect();
+        scored.sort_unstable_by_key(|&(matched, position, ..)| (std::cmp::Reverse(matched), position));
+        let &(matched, position, eligible, agreeing) = scored.first()?;
+        let ambiguous = scored
+            .iter()
+            .any(|other| (other.1 - position).abs() > 2 && other.0 * 10 > matched * 7);
+        (matched >= 24 && matched * 10 >= eligible * 6 && agreeing >= self.bands.div_ceil(4) && !ambiguous)
+            .then_some(position)
+    }
+
     /// 同一個螢幕位置沒變、又跟位移對不起來的像素是浮在上面的東西；
     /// 原地變了、又跟位移對得起來的像素是內容。位移有兩種對法（這一張對上一張
     /// 往下找、上一張對這一張往上找），靠近上下邊只剩一種可用。
@@ -602,6 +739,7 @@ impl ScrollStitcher {
                 } else if !confirmed || dirty {
                     row.pixels[x * 4..x * 4 + 4].copy_from_slice(new);
                     row.source[x] = screen as u16;
+                    row.prints = None;
                     complete = false;
                 }
             }
@@ -619,6 +757,7 @@ impl ScrollStitcher {
             pixels: frame.as_raw()[screen as usize * stride..(screen as usize + 1) * stride].to_vec(),
             source: vec![screen as u16; self.width as usize],
             done: 0,
+            prints: None,
         };
         let mut added_top = 0;
         while self.top() > position {
@@ -814,18 +953,12 @@ mod tests {
     fn scrolling_up_past_the_start_and_back_keeps_exact_pixels() {
         let source = page(1400);
         let mut stitcher = ScrollStitcher::new(W, H).unwrap();
-        for y in [600_u32, 650, 500, 380, 381, 200, 420, 700, 900, 1000, 90, 0] {
-            // 最後兩步一次跳超過一個畫面：接不上，文件不變。
+        for y in [600_u32, 650, 500, 380, 381, 200, 420, 700, 900, 1000] {
             let update = stitcher.push(view(&source, y)).unwrap();
-            if y == 90 || y == 0 {
-                assert_eq!(update, ScrollUpdate::Unmatched);
-            } else {
-                assert_ne!(update, ScrollUpdate::Unmatched, "{y}");
-            }
+            assert_ne!(update, ScrollUpdate::Unmatched, "{y}");
         }
         assert_eq!(stitcher.origin(), -400);
         assert_eq!(stitcher.image().unwrap(), image::imageops::crop_imm(&source, 0, 200, W, 1200).to_image());
-        // 回到拍過的地方就接回來。
         assert_eq!(stitcher.push(view(&source, 980)).unwrap(), ScrollUpdate::Located);
         assert_eq!(stitcher.viewport(), (780, H));
     }
@@ -1028,5 +1161,63 @@ mod tests {
             assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
         }
         assert_region_equals(&stitcher.image().unwrap(), &expected, 0, W, 70, 1000);
+    }
+
+    /// Codex 審查 P1-1：捲了好幾個畫面後，一次跳回早就拍過的地方（離上一張超過
+    /// 一個畫面）。舊拼接器會在整份文件裡找回位置，新的不能退步。
+    #[test]
+    fn a_jump_back_to_any_captured_place_is_relocated_in_the_whole_document() {
+        for sidebar in [false, true] {
+            let source = page(1400);
+            let other = RgbaImage::from_fn(W, H, |x, y| {
+                let v = noise(y / 2 + 9000, x / 5);
+                Rgba([(v & 0xFF) as u8, 90, (v >> 8 & 0xFF) as u8, 255])
+            });
+            let shot = |y: u32| {
+                let mut frame = view(&source, y);
+                if sidebar {
+                    cover(&mut frame, 0, 0, 110, H, 1);
+                }
+                frame
+            };
+            let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+            for y in STEPS {
+                stitcher.push(shot(y)).unwrap();
+            }
+            let before = stitcher.image().unwrap();
+            assert_eq!(stitcher.push(shot(300)).unwrap(), ScrollUpdate::Located, "sidebar {sidebar}");
+            assert_eq!(stitcher.viewport(), (300, H));
+            // 沒拍過的畫面：接不上，文件和位置都不動。
+            assert_eq!(stitcher.push(other.clone()).unwrap(), ScrollUpdate::Unmatched);
+            assert_eq!(stitcher.viewport(), (300, H));
+            assert_eq!(stitcher.push(shot(0)).unwrap(), ScrollUpdate::Located);
+            assert_eq!(stitcher.viewport(), (0, H));
+            assert_eq!(stitcher.push(shot(1000)).unwrap(), ScrollUpdate::Located);
+            assert_eq!(stitcher.added_rows(), 1000);
+            let after = stitcher.image().unwrap();
+            assert_region_equals(&after, &before, 110, W, 0, 1400);
+            assert_region_equals(&after, &source, 110, W, 0, 1400);
+        }
+    }
+
+    /// 跳到只跟文件邊緣重疊一部分的地方：找回位置後照樣往外長。
+    #[test]
+    fn a_jump_that_partly_overlaps_the_document_extends_it() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in [600_u32, 700, 850, 1000] {
+            stitcher.push(view(&source, y)).unwrap();
+        }
+        assert_eq!(stitcher.push(view(&source, 350)).unwrap(), ScrollUpdate::Extended { top: 250, bottom: 0 });
+        assert_eq!(stitcher.image().unwrap(), image::imageops::crop_imm(&source, 0, 350, W, 1050).to_image());
+        // 只重疊 50 列也夠（每一欄都有好幾行字對得上）。
+        assert_eq!(stitcher.push(view(&source, 0)).unwrap(), ScrollUpdate::Extended { top: 350, bottom: 0 });
+        assert_eq!(stitcher.image().unwrap(), source);
+        // 完全沒有重疊：接不上，文件不動。
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 900)).unwrap();
+        stitcher.push(view(&source, 1000)).unwrap();
+        assert_eq!(stitcher.push(view(&source, 100)).unwrap(), ScrollUpdate::Unmatched);
+        assert_eq!(stitcher.dimensions(), (W, 500));
     }
 }
