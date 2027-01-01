@@ -154,8 +154,22 @@ impl ScrollStitcher {
         if matches!(motion, Motion::Still) && self.mostly_replaced(&frame, &previous) {
             motion = Motion::Unknown;
         }
+        // 位移有解釋不了的地方時，再到整份文件裡對一次：排版重複的頁面跳回拍過的
+        // 地方，跟上一張比會像是只捲了一點點；文件裡有明顯更吻合的位置就用那個。
+        if let Motion::Moved(delta, unexplained) = motion {
+            if unexplained > 8 {
+                let expected = self.viewport_top + delta;
+                if let Some((position, missed)) = self.relocate(&prints).filter(|found| found.0 != expected) {
+                    let usable = self.usable_cells(&prints);
+                    let (matched, eligible, _) = self.document_match(&usable, expected);
+                    if missed * 2 + 8 < eligible - matched {
+                        motion = Motion::Jump(position);
+                    }
+                }
+            }
+        }
         match motion {
-            Motion::Moved(delta) => {
+            Motion::Moved(delta, _) => {
                 let position = self.viewport_top + delta;
                 let height = i64::from(self.frame_height);
                 let new_top = self.top().min(position);
@@ -200,10 +214,14 @@ impl ScrollStitcher {
                 self.previous_prints = Some(prints);
                 Ok(ScrollUpdate::Unchanged)
             }
-            Motion::Unknown => {
+            Motion::Unknown | Motion::Jump(_) => {
                 // 跟上一張接不上（一次跳超過一個畫面）：在整份文件裡找這一張的位置。
                 let height = i64::from(self.frame_height);
-                let found = self.relocate(&prints);
+                let found = match motion {
+                    Motion::Jump(position) => Some(position),
+                    // 找到的是現在這個位置：那是「原地但換了一大片」，剛才已經判定不可信。
+                    _ => self.relocate(&prints).map(|found| found.0).filter(|&position| position != self.viewport_top),
+                };
                 let fits = found.is_some_and(|position| {
                     let new_top = self.top().min(position);
                     let new_bottom = self.bottom().max(position + height);
@@ -576,31 +594,43 @@ impl ScrollStitcher {
                 (explained, votes[index], delta, eligible, agreeing)
             })
             .collect();
-        scored.sort_unstable_by_key(|&(explained, votes, ..)| std::cmp::Reverse((explained, votes)));
-        if let Some(&(explained, ballots, delta, eligible, agreeing)) = scored.first() {
-            // 離得遠、解釋力和票數又都差不多的另一個位移：重複的畫面，不猜。
-            let ambiguous = scored.iter().any(|other| {
-                (other.2 - delta).abs() > 2
-                    && other.0 * 10 > explained * 7
-                    && other.1 * 10 > ballots * 7
-            });
-            // 太小的一塊自己在動（跑馬燈、動畫）不算整頁捲動。
-            // 只有一兩條直欄在動也不算（窄窄一條垂直跑馬燈的變動全部能用同一個
-            // 位移解釋）：至少四分之一的直欄要各自同意這個位移。
-            let large_enough = explained >= 12
+        // 先篩掉不夠格的：
+        // - 太小的一塊自己在動（跑馬燈、動畫）不算整頁捲動；
+        // - 只有一兩條直欄在動也不算：至少四分之一的直欄要各自同意這個位移；
+        // - 原地沒變、又跟這個位移對不起來的橫條（固定的介面，或根本沒捲的頁面）
+        //   不能比它解釋的還多：整條橫幅自己在跑、其他都沒動的頁面不是捲動。
+        scored.retain(|&(explained, _, delta, eligible, agreeing)| {
+            explained >= 12
                 && u64::from(explained) * 50 >= detailed as u64
-                && agreeing >= self.bands.div_ceil(4);
-            // 原地沒變、又跟這個位移對不起來的橫條（固定的介面，或根本沒捲的頁面）
-            // 不能比它解釋的還多：整條橫幅自己在跑、其他都沒動的頁面不是捲動。
-            let against = unmoved
-                .iter()
-                .filter(|&&(band, y, key)| {
-                    let from = y as i64 + delta;
-                    (0..height as i64).contains(&from) && previous.rows[from as usize][band] != Some(key)
-                })
-                .count();
-            if large_enough && explained * 10 >= eligible * 4 && !ambiguous && explained as usize >= against {
-                return Motion::Moved(delta);
+                && agreeing >= self.bands.div_ceil(4)
+                && explained * 10 >= eligible * 4
+                && {
+                    let against = unmoved
+                        .iter()
+                        .filter(|&&(band, y, key)| {
+                            let from = y as i64 + delta;
+                            (0..height as i64).contains(&from) && previous.rows[from as usize][band] != Some(key)
+                        })
+                        .count();
+                    explained as usize >= against
+                }
+        });
+        // 剩下的挑「解釋不了的比例最低」的。排版重複的頁面（每一段長得一樣、只有
+        // 編號不同）差一整段的位移也能解釋九成以上，只輸在那幾個編號上。
+        let unexplained = |entry: &(u32, u32, i64, u32, usize)| u64::from(entry.3 - entry.0);
+        let better = |a: &(u32, u32, i64, u32, usize), b: &(u32, u32, i64, u32, usize)| {
+            (unexplained(a) * u64::from(b.3))
+                .cmp(&(unexplained(b) * u64::from(a.3)))
+                .then(b.0.cmp(&a.0))
+        };
+        scored.sort_unstable_by(better);
+        if let Some(best) = scored.first() {
+            // 離得遠、解釋不了的橫條又沒有明顯比較多的另一個位移：分不出來，不猜。
+            let ambiguous = scored.iter().any(|other| {
+                (other.2 - best.2).abs() > 2 && unexplained(other) <= unexplained(best) * 2 + 8
+            });
+            if !ambiguous {
+                return Motion::Moved(best.2, best.3 - best.0);
             }
         }
         // 沒有可信的位移。只變了一小部分：當成原地的動畫；變了一大片：跟丟了。
@@ -642,16 +672,10 @@ impl ScrollStitcher {
         }
     }
 
-    /// 在整份已經拼好的文件裡找這一張畫面的位置（畫面頂端在文件的第幾列）。
-    /// 被浮動物件擋住的橫條不參加；要夠多橫條、夠多直欄對得上，而且沒有另一個
-    /// 差不多像的位置，才算找到。
-    fn relocate(&mut self, current: &Prints) -> Option<i64> {
-        self.cache_row_prints();
-        let height = self.frame_height as usize;
+    /// 這一張裡可以拿來跟文件比的橫條（有內容、沒被浮動物件擋住）。
+    fn usable_cells(&self, current: &Prints) -> Vec<(usize, usize, u64)> {
         let width = self.width as usize;
-        let (top, bottom) = (self.top(), self.bottom());
-        // 這一張裡可以拿來比的橫條。
-        let mut usable: Vec<(usize, usize, u64)> = Vec::new();
+        let mut usable = Vec::new();
         for (y, keys) in current.rows.iter().enumerate() {
             for band in 0..self.bands {
                 let Some(key) = keys[band] else { continue };
@@ -664,6 +688,37 @@ impl ScrollStitcher {
                 }
             }
         }
+        usable
+    }
+
+    /// 畫面放在文件的 `position` 時：(對上的橫條數, 可以比的橫條數, 幾條直欄同意)。
+    /// 要先呼叫過 `cache_row_prints`。
+    fn document_match(&self, usable: &[(usize, usize, u64)], position: i64) -> (u32, u32, usize) {
+        let (top, bottom) = (self.top(), self.bottom());
+        let mut by_band = [(0_u32, 0_u32); BANDS];
+        for &(band, y, key) in usable {
+            let at = position + y as i64;
+            if at < top || at >= bottom {
+                continue;
+            }
+            by_band[band].1 += 1;
+            by_band[band].0 += u32::from(self.document_key(at, band) == Some(key));
+        }
+        let agreeing = by_band
+            .iter()
+            .filter(|&&(matched, eligible)| matched >= 3 && matched * 10 >= eligible * 6)
+            .count();
+        (by_band.iter().map(|band| band.0).sum(), by_band.iter().map(|band| band.1).sum(), agreeing)
+    }
+
+    /// 在整份已經拼好的文件裡找這一張畫面的位置（畫面頂端在文件的第幾列）。
+    /// 被浮動物件擋住的橫條不參加；要夠多橫條、夠多直欄對得上，而且沒有另一個
+    /// 差不多像的位置，才算找到。回傳位置和對不上的橫條數。
+    fn relocate(&mut self, current: &Prints) -> Option<(i64, u32)> {
+        self.cache_row_prints();
+        let height = self.frame_height as usize;
+        let (top, bottom) = (self.top(), self.bottom());
+        let usable = self.usable_cells(current);
         let mut votes: HashMap<i64, u32> = HashMap::new();
         for band in 0..self.bands {
             let mut known: HashMap<u64, Vec<i64>> = HashMap::new();
@@ -690,41 +745,23 @@ impl ScrollStitcher {
             })
             .collect();
         proposals.sort_unstable_by_key(|&(position, ballots)| (std::cmp::Reverse(ballots), position));
-        proposals.truncate(12);
-        // (對上的橫條數, 位置, 可以比的橫條數, 幾條直欄同意)
-        let mut scored: Vec<(u32, i64, u32, usize)> = proposals
+        proposals.truncate(24);
+        // (對不上的橫條數, 對上的橫條數, 位置)：先篩掉不夠格的，再挑對不上最少的。
+        let mut scored: Vec<(u32, u32, i64)> = proposals
             .into_iter()
-            .map(|(position, _)| {
-                let mut by_band = [(0_u32, 0_u32); BANDS];
-                for &(band, y, key) in &usable {
-                    let at = position + y as i64;
-                    if at < top || at >= bottom {
-                        continue;
-                    }
-                    by_band[band].1 += 1;
-                    by_band[band].0 += u32::from(self.document_key(at, band) == Some(key));
-                }
-                let matched = by_band.iter().map(|band| band.0).sum();
-                let eligible = by_band.iter().map(|band| band.1).sum();
-                let agreeing = by_band
-                    .iter()
-                    .filter(|&&(matched, eligible)| matched >= 3 && matched * 10 >= eligible * 6)
-                    .count();
-                (matched, position, eligible, agreeing)
+            .filter_map(|(position, _)| {
+                let (matched, eligible, agreeing) = self.document_match(&usable, position);
+                (matched >= 24 && matched * 4 >= eligible * 3 && agreeing >= self.bands.div_ceil(4))
+                    .then_some((eligible - matched, matched, position))
             })
             .collect();
-        scored.sort_unstable_by_key(|&(matched, position, ..)| (std::cmp::Reverse(matched), position));
-        let &(matched, position, eligible, agreeing) = scored.first()?;
+        scored.sort_unstable_by_key(|&(missed, matched, position)| (missed, std::cmp::Reverse(matched), position));
+        let &(missed, _, position) = scored.first()?;
+        // 另一個離得遠、對不上的又沒有明顯比較多的位置：排版重複，分不出來，不猜。
         let ambiguous = scored
             .iter()
-            .any(|other| (other.1 - position).abs() > 2 && other.0 * 10 > matched * 7);
-        // 找到的是現在這個位置：那是「原地但換了一大片」，剛才已經判定不可信。
-        (matched >= 24
-            && matched * 4 >= eligible * 3
-            && agreeing >= self.bands.div_ceil(4)
-            && !ambiguous
-            && position != self.viewport_top)
-            .then_some(position)
+            .any(|other| (other.2 - position).abs() > 2 && other.0 <= missed * 2 + 8);
+        (!ambiguous).then_some((position, missed))
     }
 
     /// 同一個螢幕位置沒變、又跟位移對不起來的像素是浮在上面的東西；
@@ -1036,7 +1073,10 @@ fn band_print(row: &[u8], from: usize, to: usize) -> (u64, Option<[u8; 4]>) {
 }
 
 enum Motion {
-    Moved(i64),
+    /// 位移，以及這個位移解釋不了的變動橫條數。
+    Moved(i64, u32),
+    /// 不是相對上一張的位移，而是直接在文件裡找到的位置。
+    Jump(i64),
     Still,
     Unknown,
 }
@@ -1675,5 +1715,88 @@ mod tests {
             }
             last = Some(now);
         }
+    }
+
+    fn draw_paragraph_number(image: &mut RgbaImage, paragraph: u32, number: u32) {
+        const DIGITS: [[u8; 7]; 10] = [
+            [14, 17, 19, 21, 25, 17, 14],
+            [4, 12, 4, 4, 4, 4, 14],
+            [14, 17, 1, 2, 4, 8, 31],
+            [30, 1, 1, 14, 1, 1, 30],
+            [2, 6, 10, 18, 31, 2, 2],
+            [31, 16, 16, 30, 1, 1, 30],
+            [14, 16, 16, 30, 17, 17, 14],
+            [31, 1, 2, 4, 8, 8, 8],
+            [14, 17, 17, 14, 17, 17, 14],
+            [14, 17, 17, 15, 1, 1, 14],
+        ];
+        for y in 0..14 {
+            for x in 0..42 {
+                image.put_pixel(12 + x, paragraph * 120 + 4 + y, Rgba([255; 4]));
+            }
+        }
+        for (index, digit) in format!("{number:03}").bytes().enumerate() {
+            for y in 0..7 {
+                for x in 0..5 {
+                    if DIGITS[(digit - b'0') as usize][y as usize] & (1 << (4 - x)) != 0 {
+                        for dy in 0..2 {
+                            for dx in 0..2 {
+                                image.put_pixel(
+                                    12 + index as u32 * 14 + x * 2 + dx,
+                                    paragraph * 120 + 4 + y * 2 + dy,
+                                    Rgba([28, 28, 28, 255]),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn numbered_paragraphs(count: u32) -> RgbaImage {
+        let mut image = RgbaImage::from_fn(600, count * 120, |x, y| {
+            let row = y % 120;
+            let bits = (row / 20).wrapping_mul(7919) ^ (x / 8).wrapping_mul(104729);
+            let ink = x > 35
+                && x < 550
+                && row > 20
+                && row % 20 < 12
+                && x % 8 < 5
+                && (bits >> (row % 7)) & 1 == 1;
+            Rgba(if ink {
+                [28, 28, 28, 255]
+            } else {
+                [255, 255, 255, 255]
+            })
+        });
+        for paragraph in 0..count {
+            draw_paragraph_number(&mut image, paragraph, paragraph);
+        }
+        image
+    }
+
+
+    /// 每一段排版一樣、內文也一樣，只有左上角的編號不同（舊拼接器的
+    /// continuous_numbered_paragraphs_still_locate_and_extend_in_both_directions）：
+    /// 連續捲的時候，差一整段的位移幾乎一樣像，要靠編號分出來。
+    #[test]
+    fn continuous_numbered_paragraphs_are_stitched_in_both_directions() {
+        let source = numbered_paragraphs(25);
+        let crop = |y: u32| image::imageops::crop_imm(&source, 0, y, 600, 600).to_image();
+        let mut stitcher = ScrollStitcher::new(600, 600).unwrap();
+        stitcher.push(crop(600)).unwrap();
+        let mut trajectory: Vec<u32> = (737..2400).step_by(137).collect();
+        trajectory.push(2400);
+        trajectory.extend((0..2400).step_by(137).rev());
+        trajectory.extend([1500, 73, 2000, 0]);
+        for y in trajectory {
+            let update = stitcher.push(crop(y)).unwrap();
+            assert!(
+                !matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached),
+                "continuous/revisited paragraph at {y}: {update:?}"
+            );
+        }
+        assert!(stitcher.image().unwrap() == source);
     }
 }
