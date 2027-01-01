@@ -4,7 +4,7 @@
 //! （左側固定選單、右下角浮動按鈕、轉圈動畫、滑鼠停留變色），每一張都會被判成
 //! 對不上，長圖永遠不會變長。這裡改成：
 //!
-//! 1. 把畫面切成 16 個直欄，每欄每列算一個指紋；只拿「跟上一張同位置不一樣」的
+//! 1. 把畫面切成最多 16 個直欄，每欄每列算一個指紋；只拿「跟上一張同位置不一樣」的
 //!    列去投票，票數最多的位移就是這次捲了多少。不動的區塊不投票，所以不會拖累。
 //! 2. 同一個螢幕位置沒變、又跟位移對不起來的像素，記成「浮在上面的東西」。
 //!    這些像素不拿來當內容；等那一列捲到沒被擋住的位置，再補上真正的內容。
@@ -20,7 +20,9 @@ use image::RgbaImage;
 
 use super::scroll_document::{ScrollUpdate, MAX_SCROLL_HEIGHT, MAX_SCROLL_PIXELS, MAX_SCROLL_WIDTH};
 
+/// 直欄最多幾條；窄的框會少一點，每條至少約 24 px 才分得出內容。
 const BANDS: usize = 16;
+const MIN_BAND_WIDTH: u32 = 24;
 /// 同一個指紋在上一張的同一欄出現超過這麼多次，就不拿來投票（格線、空白列）。
 const MAX_REPEATS: usize = 8;
 const CONFIRMED: u16 = 0x8000;
@@ -36,7 +38,9 @@ struct Row {
     done: u32,
 }
 
-/// 每一欄每一列的指紋；`None` 表示整列同一個顏色（沒有可比對的內容）。
+/// 每一欄每一列的指紋。`None` 表示這一段整條同色、而且跟上面那一列同一個顏色
+/// （一片空白的中間，沒有可比對的內容）；同色但跟上一列顏色不同的那一列有指紋，
+/// 色帶、漸層這種左右一致的內容才量得到位移。
 struct Prints {
     rows: Vec<[Option<u64>; BANDS]>,
 }
@@ -57,6 +61,7 @@ pub struct ScrollStitcher {
     overlay_version: u32,
     frames: u64,
     added_rows: u64,
+    bands: usize,
     band_edges: [usize; BANDS + 1],
 }
 
@@ -72,9 +77,10 @@ impl ScrollStitcher {
         if width > MAX_SCROLL_WIDTH || !within_limits(width, height) || height > u32::from(SOURCE_MASK) {
             bail!("The scrolling capture region exceeds the image limit");
         }
-        let mut band_edges = [0; BANDS + 1];
-        for (index, edge) in band_edges.iter_mut().enumerate() {
-            *edge = width as usize * index / BANDS;
+        let bands = ((width / MIN_BAND_WIDTH) as usize).clamp(1, BANDS);
+        let mut band_edges = [width as usize; BANDS + 1];
+        for (index, edge) in band_edges.iter_mut().enumerate().take(bands + 1) {
+            *edge = width as usize * index / bands;
         }
         Ok(Self {
             width,
@@ -89,6 +95,7 @@ impl ScrollStitcher {
             overlay_version: 0,
             frames: 0,
             added_rows: 0,
+            bands,
             band_edges,
         })
     }
@@ -291,24 +298,24 @@ impl ScrollStitcher {
 
     fn prints(&self, frame: &RgbaImage) -> Prints {
         let stride = self.width as usize * 4;
+        // 上一列在這一欄是不是整條同色、是什麼顏色。畫面第一列不知道上面是什麼，
+        // 同色就先當成空白的中間。
+        let mut above: [Option<[u8; 4]>; BANDS] = [None; BANDS];
+        let mut first_row = true;
         let rows = frame
             .as_raw()
             .chunks_exact(stride)
             .map(|row| {
                 let mut keys = [None; BANDS];
-                for (band, key) in keys.iter_mut().enumerate() {
-                    let pixels = &row[self.band_edges[band] * 4..self.band_edges[band + 1] * 4];
-                    let first = &pixels[..4];
-                    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-                    let mut detail = false;
-                    for pixel in pixels.chunks_exact(4) {
-                        detail |= pixel != first;
-                        let value = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
-                        hash = (hash ^ u64::from(value)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                        hash = hash.rotate_left(23);
-                    }
-                    *key = detail.then_some(hash);
+                for band in 0..self.bands {
+                    let (hash, flat) = band_print(row, self.band_edges[band], self.band_edges[band + 1]);
+                    keys[band] = match flat {
+                        Some(color) if first_row || above[band] == Some(color) => None,
+                        _ => Some(hash),
+                    };
+                    above[band] = flat;
                 }
+                first_row = false;
                 keys
             })
             .collect();
@@ -325,7 +332,7 @@ impl ScrollStitcher {
         let mut votes = vec![0_u32; height * 2 + 1];
         let mut detailed = 0_usize;
         let mut changed: Vec<(usize, usize)> = Vec::new();
-        for band in 0..BANDS {
+        for band in 0..self.bands {
             let mut known: HashMap<u64, Vec<u32>> = HashMap::new();
             for (y, keys) in previous.rows.iter().enumerate() {
                 if let Some(key) = keys[band] {
@@ -432,7 +439,7 @@ impl ScrollStitcher {
         }
         let mut still_bands = [true; BANDS];
         for (now, before) in prints.rows.iter().zip(&previous_prints.rows) {
-            for band in 0..BANDS {
+            for band in 0..self.bands {
                 still_bands[band] &= now[band] == before[band];
             }
         }
@@ -454,7 +461,7 @@ impl ScrollStitcher {
             let flags = &mut self.overlay[row * width..(row + 1) * width];
             // 整欄從頭到尾都沒動的直欄（固定側欄、直式分頁）：有內容的橫條整段算
             // 浮動物件。只看單一像素的話，字的邊緣有時會碰巧跟位移對上而漏掉。
-            for band in 0..BANDS {
+            for band in 0..self.bands {
                 let key = prints.rows[row][band];
                 if !still_bands[band] || key.is_none() {
                     continue;
@@ -585,6 +592,21 @@ impl ScrollStitcher {
         }
         (added_top, added_bottom)
     }
+}
+
+/// 一列裡 `[from, to)` 這一段的指紋，以及整段同色時的顏色。
+fn band_print(row: &[u8], from: usize, to: usize) -> (u64, Option<[u8; 4]>) {
+    let pixels = &row[from * 4..to * 4];
+    let first: [u8; 4] = pixels[..4].try_into().unwrap();
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut flat = true;
+    for pixel in pixels.chunks_exact(4) {
+        flat &= pixel == first;
+        let value = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+        hash = (hash ^ u64::from(value)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        hash = hash.rotate_left(23);
+    }
+    (hash, flat.then_some(first))
 }
 
 enum Motion {
@@ -839,5 +861,35 @@ mod tests {
         assert_eq!(region.dimensions(), (100, 50));
         assert_eq!(region.get_pixel(0, 0), source.get_pixel(10, 500));
         assert!(stitcher.preview_region(0, 550, 10, 10).is_none());
+    }
+
+    /// Codex 審查 P2-1：最窄的 16 px 每條直欄只有 1 個像素，指紋全部變成「沒內容」；
+    /// 整列同色、只有上下顏色不同的內容（色帶、漸層）也一樣，捲了都被當成沒動。
+    #[test]
+    fn narrow_regions_and_horizontally_uniform_rows_still_measure_motion() {
+        let stripes = |width: u32| {
+            RgbaImage::from_fn(width, 1400, |_, y| {
+                let v = noise(y / 3, 77);
+                Rgba([(v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, (v >> 16 & 0xFF) as u8, 255])
+            })
+        };
+        for width in [16_u32, 40, W] {
+            let source = stripes(width);
+            let mut stitcher = ScrollStitcher::new(width, H).unwrap();
+            for y in STEPS {
+                let frame = image::imageops::crop_imm(&source, 0, y, width, H).to_image();
+                assert_ne!(stitcher.push(frame).unwrap(), ScrollUpdate::Unmatched, "{width} {y}");
+            }
+            assert_eq!(stitcher.added_rows(), 1000, "width {width}");
+            assert_eq!(stitcher.image().unwrap(), source, "width {width}");
+        }
+        // 16 px 寬、有左右變化的內容也要量得到。
+        let narrow = image::imageops::crop_imm(&page(1400), 300, 0, 16, 1400).to_image();
+        let mut stitcher = ScrollStitcher::new(16, H).unwrap();
+        for y in STEPS {
+            stitcher.push(image::imageops::crop_imm(&narrow, 0, y, 16, H).to_image()).unwrap();
+        }
+        assert_eq!(stitcher.added_rows(), 1000);
+        assert_eq!(stitcher.image().unwrap(), narrow);
     }
 }
