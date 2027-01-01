@@ -652,7 +652,7 @@ impl ScrollStitcher {
             })
             .collect();
         // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數, 幾條直欄同意)
-        let mut scored: Vec<(u32, u32, i64, u32, u32)> = proposals
+        let mut scored: Vec<(u32, u32, i64, u32, u32, u32)> = proposals
             .into_iter()
             .map(|index| {
                 let delta = delta_of(index);
@@ -670,17 +670,18 @@ impl ScrollStitcher {
                     by_band[band].1 += 1;
                     by_band[band].0 += u32::from(now == then);
                 }
-                // 只算「同意這個位移」的直欄。其他直欄不是不會捲（固定的背景、側欄），
-                // 就是一半會捲一半不會（內容欄的邊緣），整段指紋永遠對不上，
-                // 不能拿來扣分。
+                // 「同意這個位移」的直欄。整欄不動的背景沒有原地變動的橫條，本來就
+                // 不在要解釋的範圍裡；有變動卻對不上的直欄照樣算進去（扣分）。
                 let agrees = |&(explained, eligible): &(u32, u32)| explained >= 3 && explained * 10 >= eligible * 4;
                 let mut mask = 0_u32;
                 for (band, tally) in by_band.iter().enumerate() {
                     mask |= u32::from(agrees(tally)) << band;
                 }
-                let explained = by_band.iter().filter(|band| agrees(band)).map(|band| band.0).sum();
-                let eligible = by_band.iter().filter(|band| agrees(band)).map(|band| band.1).sum();
-                (explained, votes[index], delta, eligible, mask)
+                let explained = by_band.iter().map(|band| band.0).sum();
+                let eligible = by_band.iter().map(|band| band.1).sum();
+                // 同意的直欄裡還解釋不了的橫條：拿來比哪個位移比較好、分不分得出來。
+                let loose: u32 = by_band.iter().filter(|band| agrees(band)).map(|band| band.1 - band.0).sum();
+                (explained, votes[index], delta, eligible, mask, loose)
             })
             .collect();
         // 先篩掉不夠格的：
@@ -688,7 +689,7 @@ impl ScrollStitcher {
         // - 只有一兩條直欄在動也不算：至少四分之一的直欄要各自同意這個位移；
         // - 原地沒變、又跟這個位移對不起來的橫條（固定的介面，或根本沒捲的頁面）
         //   不能比它解釋的還多：整條橫幅自己在跑、其他都沒動的頁面不是捲動。
-        scored.retain(|&(explained, _, delta, eligible, mask)| {
+        scored.retain(|&(explained, _, delta, eligible, mask, _)| {
             explained >= 12
                 && u64::from(explained) * 50 >= detailed as u64
                 && mask.count_ones() as usize >= self.bands.div_ceil(4)
@@ -709,8 +710,8 @@ impl ScrollStitcher {
         });
         // 剩下的挑「解釋不了的比例最低」的。排版重複的頁面（每一段長得一樣、只有
         // 編號不同）差一整段的位移也能解釋九成以上，只輸在那幾個編號上。
-        let unexplained = |entry: &(u32, u32, i64, u32, u32)| u64::from(entry.3 - entry.0);
-        let better = |a: &(u32, u32, i64, u32, u32), b: &(u32, u32, i64, u32, u32)| {
+        let unexplained = |entry: &(u32, u32, i64, u32, u32, u32)| u64::from(entry.5);
+        let better = |a: &(u32, u32, i64, u32, u32, u32), b: &(u32, u32, i64, u32, u32, u32)| {
             (unexplained(a) * u64::from(b.3))
                 .cmp(&(unexplained(b) * u64::from(a.3)))
                 .then(b.0.cmp(&a.0))
@@ -722,7 +723,7 @@ impl ScrollStitcher {
                 (other.2 - best.2).abs() > 2 && unexplained(other) <= unexplained(best) * 2 + 8
             });
             if !ambiguous {
-                return Motion::Moved(best.2, best.3 - best.0);
+                return Motion::Moved(best.2, best.5);
             }
         }
         // 沒有可信的位移。只變了一小部分：當成原地的動畫；變了一大片：跟丟了。
@@ -2130,5 +2131,29 @@ mod tests {
     #[test]
     fn a_fixed_speckled_background_around_a_narrow_column_is_stitched() {
         assert_starfield_is_stitched(230, 420);
+    }
+
+    /// Codex 審查（固定背景那一項）：四條直欄裡有東西自己往上跑，其他十二條直欄
+    /// 的內容同時整片換成別的。換掉的那些沒有一條支持這個位移，不能只看同意的
+    /// 直欄就當成捲動。
+    #[test]
+    fn motion_in_a_few_bands_while_the_rest_changes_is_not_a_page_scroll() {
+        let ticker = page(3000);
+        let shot = |tick: u32| {
+            RgbaImage::from_fn(W, H, |x, y| {
+                if x < 160 {
+                    *ticker.get_pixel(x, y + tick * 7)
+                } else {
+                    let v = noise(tick * 1000 + y / 3, x / 5);
+                    Rgba([(v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, 120, 255])
+                }
+            })
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        for tick in 1..6 {
+            assert_eq!(stitcher.push(shot(tick)).unwrap(), ScrollUpdate::Unmatched, "tick {tick}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
     }
 }
