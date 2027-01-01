@@ -223,63 +223,14 @@ impl ScrollStitcher {
         }
         let stride = self.width as usize * 4;
         let (top, bottom) = (self.top(), self.bottom());
-        let mut data = Vec::with_capacity(stride * (bottom - top) as usize);
-        let height = i64::from(self.frame_height);
-        let last = self.previous.as_ref();
-        for y in top..bottom {
-            let row = self.row(y);
-            let start = data.len();
-            data.extend_from_slice(&row.pixels);
-            let out = &mut data[start..];
-            // 第一個畫面照螢幕上看到的樣子留著（固定頁首、側欄都在）。
-            if (0..height).contains(&y) {
-                continue;
-            }
-            let screen = y - self.viewport_top;
-            let in_last = (0..height).contains(&screen);
-            let dirty = |x: usize| self.pixel_dirty(row, x);
-            if !(0..self.width as usize).any(dirty) {
-                continue;
-            }
-            if let (true, Some(last)) = (in_last, last) {
-                // 最後一個畫面也照螢幕上的樣子（固定頁尾、浮動按鈕只出現這一次）。
-                let source = screen as usize * stride;
-                for x in (0..self.width as usize).filter(|&x| dirty(x)) {
-                    out[x * 4..x * 4 + 4]
-                        .copy_from_slice(&last.as_raw()[source + x * 4..source + x * 4 + 4]);
-                }
-                continue;
-            }
-            // 中間的列：被擋住、始終沒看到的像素，用同一列旁邊看得到的顏色補。
-            let width = self.width as usize;
-            let mut x = 0;
-            while x < width {
-                if !dirty(x) {
-                    x += 1;
-                    continue;
-                }
-                let run_start = x;
-                while x < width && dirty(x) {
-                    x += 1;
-                }
-                let fill_from = if run_start > 0 {
-                    Some(run_start - 1)
-                } else if x < width {
-                    Some(x)
-                } else {
-                    None
-                };
-                if let Some(from) = fill_from {
-                    let color: [u8; 4] = out[from * 4..from * 4 + 4].try_into().unwrap();
-                    for pixel in out[run_start * 4..x * 4].chunks_exact_mut(4) {
-                        pixel.copy_from_slice(&color);
-                    }
-                }
-            }
+        let mut data = vec![0; stride * (bottom - top) as usize];
+        for (y, out) in (top..bottom).zip(data.chunks_exact_mut(stride)) {
+            self.render_row(y, out);
         }
         RgbaImage::from_raw(self.width, (bottom - top) as u32, data)
     }
 
+    /// 預覽用的一小塊。跟 `image` 走同一條補像素的路，預覽看到什麼、存出來就是什麼。
     pub fn preview_region(&self, x: u32, y: u32, width: u32, height: u32) -> Option<RgbaImage> {
         let (full_width, full_height) = self.dimensions();
         if width == 0
@@ -293,12 +244,63 @@ impl ScrollStitcher {
         let width = width.min(full_width - x);
         let height = height.min(full_height - y);
         let mut data = Vec::with_capacity(width as usize * height as usize * 4);
+        let mut line = vec![0; self.width as usize * 4];
         let first = self.top() + i64::from(y);
         for row in first..first + i64::from(height) {
-            let pixels = &self.row(row).pixels;
-            data.extend_from_slice(&pixels[x as usize * 4..(x + width) as usize * 4]);
+            self.render_row(row, &mut line);
+            data.extend_from_slice(&line[x as usize * 4..(x + width) as usize * 4]);
         }
         RgbaImage::from_raw(width, height, data)
+    }
+
+    /// 輸出圖的一整列：存的像素，加上被浮動物件擋住、始終沒看到的地方怎麼補。
+    fn render_row(&self, y: i64, out: &mut [u8]) {
+        let row = self.row(y);
+        out.copy_from_slice(&row.pixels);
+        let height = i64::from(self.frame_height);
+        // 第一個畫面照螢幕上看到的樣子留著（固定頁首、側欄都在）。
+        if (0..height).contains(&y) {
+            return;
+        }
+        let width = self.width as usize;
+        let dirty = |x: usize| self.pixel_dirty(row, x);
+        if !(0..width).any(dirty) {
+            return;
+        }
+        let screen = y - self.viewport_top;
+        if let (true, Some(last)) = ((0..height).contains(&screen), self.previous.as_ref()) {
+            // 最後一個畫面也照螢幕上的樣子（固定頁尾、浮動按鈕只出現這一次）。
+            let source = screen as usize * width * 4;
+            for x in (0..width).filter(|&x| dirty(x)) {
+                out[x * 4..x * 4 + 4].copy_from_slice(&last.as_raw()[source + x * 4..source + x * 4 + 4]);
+            }
+            return;
+        }
+        // 中間的列：被擋住、始終沒看到的像素，用同一列旁邊看得到的顏色補。
+        let mut x = 0;
+        while x < width {
+            if !dirty(x) {
+                x += 1;
+                continue;
+            }
+            let run_start = x;
+            while x < width && dirty(x) {
+                x += 1;
+            }
+            let fill_from = if run_start > 0 {
+                Some(run_start - 1)
+            } else if x < width {
+                Some(x)
+            } else {
+                None
+            };
+            if let Some(from) = fill_from {
+                let color: [u8; 4] = out[from * 4..from * 4 + 4].try_into().unwrap();
+                for pixel in out[run_start * 4..x * 4].chunks_exact_mut(4) {
+                    pixel.copy_from_slice(&color);
+                }
+            }
+        }
     }
 
     fn top(&self) -> i64 {
@@ -1219,5 +1221,25 @@ mod tests {
         stitcher.push(view(&source, 1000)).unwrap();
         assert_eq!(stitcher.push(view(&source, 100)).unwrap(), ScrollUpdate::Unmatched);
         assert_eq!(stitcher.dimensions(), (W, 500));
+    }
+
+    /// Codex 審查 P2-3：預覽要跟存出來的圖一樣（固定側欄、浮動按鈕在預覽裡也不能
+    /// 一格一格重複）。
+    #[test]
+    fn the_preview_shows_the_same_pixels_as_the_saved_image() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        for y in STEPS {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, 110, H, 1);
+            cover(&mut frame, 560, 320, 48, 48, 9);
+            stitcher.push(frame).unwrap();
+        }
+        let image = stitcher.image().unwrap();
+        for (x, y, width, height) in [(0, 0, W, 1400), (60, 350, 300, 500), (500, 900, 140, 500)] {
+            let preview = stitcher.preview_region(x, y, width, height).unwrap();
+            let saved = image::imageops::crop_imm(&image, x, y, width, height).to_image();
+            assert!(preview == saved, "preview differs from the saved image at {x},{y}");
+        }
     }
 }
