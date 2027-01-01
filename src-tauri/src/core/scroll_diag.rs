@@ -98,7 +98,15 @@ impl FrameLog {
     }
 
     fn flush(&mut self, unmatched: Option<u64>) -> Result<(), String> {
-        std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
+        // 存的是螢幕畫面：共用暫存資料夾的系統上只給自己讀。
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&self.dir).map_err(|error| error.to_string())?;
         // 快到張數上限時留最新的：接不上的那一張一定要存到。
         let room = MAX_FILES - self.written;
         while self.recent.len() > room {
