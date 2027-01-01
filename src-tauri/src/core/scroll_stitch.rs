@@ -600,7 +600,7 @@ impl ScrollStitcher {
         rows * 4 > self.frame_height as usize
     }
 
-    /// 哪些直欄裡有「整條都沒變、又不是留白」的直行（位元遮罩）：不動的背景。
+    /// 哪些直欄裡有「整條都沒變、又有花紋」的直行（位元遮罩）：不動的背景。
     fn partly_still_bands(&self, frame: &RgbaImage, before: &RgbaImage) -> u32 {
         let width = self.width as usize;
         let stride = width * 4;
@@ -613,6 +613,12 @@ impl ScrollStitcher {
                 *flag |= now[x * 4..x * 4 + 4] != stayed[x * 4..x * 4 + 4];
             }
         }
+        // 有花紋：上下顏色不同的地方超過十分之一（留白、純色不算）。
+        let height = self.frame_height as usize;
+        let textured = |x: usize| {
+            let pixel = |y: usize| &frame.as_raw()[y * stride + x * 4..y * stride + x * 4 + 4];
+            (1..height).filter(|&y| pixel(y) != pixel(y - 1)).count() * 10 >= height
+        };
         let mut mask = 0;
         for band in 0..self.bands {
             let still = (self.band_edges[band]..self.band_edges[band + 1])
@@ -729,7 +735,7 @@ impl ScrollStitcher {
             mask: u32,
             /// 每條直欄裡解釋不了的變動橫條數。
             missed: [u32; BANDS],
-            /// 同意的直欄裡還解釋不了的橫條數。
+            /// 還解釋不了的橫條數（一半是不動背景、又不同意的直欄不算）。
             loose: u32,
         }
         let mut scored: Vec<Candidate> = proposals
@@ -795,12 +801,12 @@ impl ScrollStitcher {
                     candidate.explained as usize >= against || self.moves_a_large_area(frame, before, delta)
                 }
         });
-        // 剩下的挑「解釋不了的最少」的，只看同意的直欄裡面（內容欄邊緣一半會捲一半
-        // 不會的直欄永遠對不上，不拿來比）。排版重複的頁面（每一段長得一樣、只有
+        // 剩下的挑「解釋不了的最少」的。不同意的直欄也算，只有一半是不動背景的
+        // 直欄（內容欄邊緣，永遠對不上）不拿來比。排版重複的頁面（每一段長得一樣、只有
         // 編號不同）差一整段的位移也能解釋九成以上，就輸在這裡。
         for candidate in &mut scored {
             candidate.loose = (0..BANDS)
-                .filter(|&band| candidate.mask & (1 << band) != 0)
+                .filter(|&band| candidate.mask & (1 << band) != 0 || partly_still & (1 << band) == 0)
                 .map(|band| candidate.missed[band])
                 .sum();
         }
@@ -971,7 +977,7 @@ impl ScrollStitcher {
         let mut backdrop = vec![false; width];
         if let (Some(first), Some(last)) = (moving.iter().position(|&m| m), moving.iter().rposition(|&m| m)) {
             // 有花紋：超過十分之一的地方上下顏色不同（照片、漸層、星空圖）。
-            // 而且要連續三次「頁面捲了、它整條沒變」：剛捲進來的圖片不算。
+            // 而且這一次「頁面捲了、它整條沒變」：剛捲進來的圖片不算。
             let textured = |x: usize| !moving[x] && self.column_still[x] >= 3 && edges[x] * 10 >= rows.len();
             let share = |span: std::ops::Range<usize>| {
                 let total = span.len();
@@ -2392,5 +2398,48 @@ mod tests {
         assert!(image == image::imageops::crop_imm(&source, 0, 0, W, image.height()).to_image());
         assert_eq!(u64::from(image.height()), u64::from(H) + stitcher.added_rows());
         assert_eq!(stitcher.added_rows(), u64::from(y - 137));
+    }
+
+    /// Codex 審查（固定背景第三輪）：重複段落旁邊有一條每列不同的直條，上面又有
+    /// 一塊占掉重疊部分四分之一以上的固定頁首。差一整段的位移在重複的直欄裡完全
+    /// 對得上，只錯在那條直條；直條對不上要算數，才分得出哪個位移是對的。
+    #[test]
+    fn a_distinct_side_strip_tells_repeated_sections_apart_under_a_tall_header() {
+        let source = RgbaImage::from_fn(W, 2400, |x, y| {
+            if x < 160 {
+                let v = noise(y, x / 4);
+                Rgba([(v & 0x7F) as u8, 90, (v >> 8 & 0x7F) as u8, 255])
+            } else {
+                let row = y % 120;
+                let v = noise(row / 4, x / 6);
+                if row % 24 < 12 && v % 3 == 0 {
+                    Rgba([(v >> 4 & 0x7F) as u8, (v >> 12 & 0x7F) as u8, 40, 255])
+                } else {
+                    Rgba([255, 255, 255, 255])
+                }
+            }
+        });
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            for row in 0..110 {
+                for x in 0..W {
+                    let v = noise(row / 3 + 900, x / 5);
+                    frame.put_pixel(x, row, Rgba([30, (v & 0xFF) as u8, (v >> 8 & 0xFF) as u8, 255]));
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 0;
+        while y + H <= 2400 {
+            let update = stitcher.push(shot(y)).unwrap();
+            if y > 0 {
+                assert_eq!(update, ScrollUpdate::Extended { top: 0, bottom: 137 }, "{y}");
+            }
+            y += 137;
+        }
+        let image = stitcher.image().unwrap();
+        assert_eq!(stitcher.added_rows(), u64::from(y - 137));
+        assert_region_equals(&image, &source, 0, W, 110, image.height());
     }
 }
