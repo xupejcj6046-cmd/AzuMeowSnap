@@ -13,6 +13,7 @@ pub mod pin_placement;
 pub mod policy;
 pub mod recording_controls;
 pub mod recording_recovery;
+pub mod scroll_diag;
 pub mod scroll_document;
 pub mod scroll_stitch;
 pub mod scroll_weave;

@@ -1099,6 +1099,8 @@ struct Stitcher {
     /// 最後收到的那一張原始畫面（不管接不接得上）：「存成一般截圖」存的
     /// 就是它，不經過拼接（12/26 第二次審查）。
     latest: Option<RgbaImage>,
+    /// 診斷紀錄：環境變數 AZUMEOWSNAP_SCROLL_DIAG 開著才有，預設沒有、什麼都不留。
+    diagnostics: Option<crate::core::scroll_diag::FrameLog>,
 }
 impl Stitcher {
     fn new(width: u32, height: u32) -> Result<Self, String> {
@@ -1115,6 +1117,7 @@ impl Stitcher {
             detail_follows_top: true,
             segments: 0,
             latest: None,
+            diagnostics: crate::core::scroll_diag::FrameLog::from_env(width, height),
         })
     }
     fn accept(&mut self, frame: ScrollFrame, session: &Session) -> Result<(), String> {
@@ -1150,6 +1153,13 @@ impl Stitcher {
         };
         if update != ScrollUpdate::Unchanged {
             self.last_motion = Instant::now();
+        }
+        if let (Some(diagnostics), Some(frame)) = (self.diagnostics.as_mut(), self.latest.as_ref()) {
+            let saved =
+                diagnostics.record(self.document.frame_count(), frame, update == ScrollUpdate::Unmatched);
+            if saved > 0 {
+                log::info!("[scroll] diagnostic frame log: saved {saved} frames to {}", diagnostics.dir().display());
+            }
         }
         let was_connected = self.connected;
         self.unmatched = matches!(update, ScrollUpdate::Unmatched | ScrollUpdate::LimitReached);
@@ -4021,6 +4031,47 @@ mod tests {
         };
         stitcher.accept(frame, session).unwrap();
         stitcher
+    }
+
+    /// 預設絕不留使用者的畫面：診斷紀錄要環境變數開著才有。
+    #[test]
+    fn no_frames_are_kept_for_diagnostics_unless_the_switch_is_on() {
+        if std::env::var_os(crate::core::scroll_diag::ENV).is_some() {
+            return; // 跑測試的人自己開了開關。
+        }
+        let session = lifecycle_session();
+        let stitcher = first_frame(&session);
+        assert!(stitcher.diagnostics.is_none());
+    }
+
+    #[test]
+    fn with_diagnostics_on_a_frame_that_fails_to_connect_is_saved_with_the_ones_before_it() {
+        let session = lifecycle_session();
+        let mut stitcher = first_frame(&session);
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("frames");
+        stitcher.diagnostics = Some(crate::core::scroll_diag::FrameLog::new(target.clone(), 64, 48));
+        let frame = |pixels: Vec<u8>, sequence| ScrollFrame {
+            pixels,
+            width: 64,
+            height: 48,
+            stride: 64 * 4,
+            sequence,
+            captured_at: Instant::now(),
+            dropped_frames: 0,
+        };
+        // 同一張再來一次：接得上，什麼都不存。
+        stitcher.accept(frame((0..64 * 48 * 4).map(|i| (i * 7 % 251) as u8).collect(), 2), &session).unwrap();
+        assert!(!target.exists());
+        // 整張變成一片：接不上，連前面那一張一起存。
+        stitcher.accept(frame(vec![9; 64 * 48 * 4], 3), &session).unwrap();
+        assert!(stitcher.unmatched);
+        let mut names: Vec<String> = std::fs::read_dir(&target)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["000002.png", "000003.png", "unmatched.txt"]);
     }
 
     /// The first frame arrives (the window is recorded), `change` happens
