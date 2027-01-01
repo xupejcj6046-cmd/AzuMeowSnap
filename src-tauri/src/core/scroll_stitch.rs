@@ -200,15 +200,21 @@ impl ScrollStitcher {
             Motion::Unknown => {
                 // 跟上一張接不上（一次跳超過一個畫面）：在整份文件裡找這一張的位置。
                 let height = i64::from(self.frame_height);
-                let found = self.relocate(&prints).filter(|&position| {
+                let found = self.relocate(&prints);
+                let fits = found.is_some_and(|position| {
                     let new_top = self.top().min(position);
                     let new_bottom = self.bottom().max(position + height);
                     within_limits(self.width, (new_bottom - new_top) as u32)
                 });
-                let Some(position) = found else {
+                let Some(position) = found.filter(|_| fits) else {
                     self.previous = Some(previous);
                     self.previous_prints = Some(previous_prints);
-                    return Ok(ScrollUpdate::Unmatched);
+                    // 位置找到了、只是再長就超過上限：是「滿了」，不是「接不上」。
+                    return Ok(if found.is_some() {
+                        ScrollUpdate::LimitReached
+                    } else {
+                        ScrollUpdate::Unmatched
+                    });
                 };
                 // 這一張和上一張不是同一段連續的捲動，不拿來學浮動物件。
                 self.observe(&frame, position);
@@ -1562,5 +1568,22 @@ mod tests {
         }
         assert_eq!(stitcher.push(incoming).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 200 });
         assert!(stitcher.image().unwrap() == image::imageops::crop_imm(&source, 0, 100, W, 600).to_image());
+    }
+
+    /// Codex 第二次審查：跳回拍過的地方、位置找到了，但再長就超過長度上限：要回報
+    /// 「滿了」，不是「接不上」。
+    #[test]
+    fn a_relocation_that_would_pass_the_length_limit_reports_the_limit() {
+        let source = page(34000);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 1000;
+        while stitcher.dimensions().1 + 300 <= MAX_SCROLL_HEIGHT {
+            assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y += 300;
+        }
+        let size = stitcher.dimensions();
+        assert_eq!(stitcher.push(view(&source, 700)).unwrap(), ScrollUpdate::LimitReached);
+        assert_eq!(stitcher.dimensions(), size);
+        assert_eq!(stitcher.push(view(&source, 1200)).unwrap(), ScrollUpdate::Located);
     }
 }
