@@ -452,6 +452,41 @@ impl ScrollStitcher {
                 still_bands[band] &= now[band] == before[band];
             }
         }
+        // 固定頁首、頁尾：貼著上緣或下緣、整列原地沒變的一段，裡面只要有一列跟
+        // 位移對不起來，從邊緣到那一列都算浮動物件。純色的頁尾內部單看像素
+        // 跟位移是「對得上」的（同色），只有靠內容的那幾列對不上，所以要整段一起算；
+        // 不這樣做，新加進來的列會帶著頁尾的顏色被確認，長圖裡一條一條色帶。
+        let limit = height / 2;
+        let stationary = |y: i64| line(frame, y, stride) == line(previous, y, stride);
+        // 只拿「這一段以外」的列來對：對象也在同一段裡的話，它可能就是同一條
+        // 頁首、頁尾，對得上對不上都不算數。能對的全部對不上，這一列才是不動的。
+        let disproved = |y: i64, run: &std::ops::Range<i64>| {
+            let now = line(frame, y, stride);
+            let stayed = line(previous, y, stride);
+            let ahead = Some(y + delta).filter(|at| !run.contains(at));
+            let behind = Some(y - delta).filter(|at| !run.contains(at));
+            let forward = ahead.and_then(|at| line(previous, at, stride)).map(|moved| Some(moved) == now);
+            let backward = behind.and_then(|at| line(frame, at, stride)).map(|moved| Some(moved) == stayed);
+            (forward.is_some() || backward.is_some()) && !forward.unwrap_or(false) && !backward.unwrap_or(false)
+        };
+        let top_run = 0..(0..limit).take_while(|&y| stationary(y)).count() as i64;
+        let bottom_run =
+            height - (height - limit..height).rev().take_while(|&y| stationary(y)).count() as i64..height;
+        let from_top = top_run.clone().filter(|&y| disproved(y, &top_run)).last();
+        let from_bottom = bottom_run.clone().find(|&y| disproved(y, &bottom_run));
+        let edge_rows = from_top
+            .map(|last| 0..last + 1)
+            .into_iter()
+            .chain(from_bottom.map(|first| first..height))
+            .flatten();
+        for y in edge_rows {
+            let flags = &mut self.overlay[y as usize * width..(y as usize + 1) * width];
+            if flags.iter().any(|&flag| !flag) {
+                flags.fill(true);
+                self.overlay_rows[y as usize] = true;
+                changed = true;
+            }
+        }
         for y in 0..height {
             let row = y as usize;
             let now = line(frame, y, stride).unwrap();
@@ -932,5 +967,66 @@ mod tests {
             }
         }
         assert_eq!(stitcher.push(moved).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 60 });
+    }
+
+    /// Codex 審查 P1-2：純色的固定頁尾比每次捲的距離還高。新加的列會在頁尾裡待
+    /// 好幾張，顏色一樣就被確認，之後乾淨的畫面蓋不掉，長圖裡一條一條頁尾色。
+    #[test]
+    fn a_solid_footer_taller_than_the_scroll_step_leaves_no_stripes() {
+        let source = page(1400);
+        let footer = Rgba([40, 60, 200, 255]);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            for row in H - 70..H {
+                for x in 0..W {
+                    frame.put_pixel(x, row, footer);
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 0;
+        while y <= 600 {
+            assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y += 20;
+        }
+        let image = stitcher.image().unwrap();
+        assert_eq!(image.dimensions(), (W, 1000));
+        // 頁尾只在最下面出現一次；上面每一列都是真正的內容。
+        assert_region_equals(&image, &source, 0, W, 0, 1000 - 70);
+        assert_eq!(*image.get_pixel(5, 999), footer);
+        assert!(!stitcher.has_unresolved_patches());
+    }
+
+    /// 同一件事換成固定頁首、往上捲（頁首比步長高）。
+    #[test]
+    fn a_solid_header_taller_than_the_scroll_step_leaves_no_stripes() {
+        let source = page(1400);
+        let header = Rgba([30, 30, 30, 255]);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            for row in 0..70 {
+                for x in 0..W {
+                    frame.put_pixel(x, row, header);
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut y = 800_i32;
+        while y >= 200 {
+            assert_ne!(stitcher.push(shot(y as u32)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+            y -= 20;
+        }
+        let image = stitcher.image().unwrap();
+        assert_eq!(image.dimensions(), (W, 1000));
+        let expected = image::imageops::crop_imm(&source, 0, 200, W, 1000).to_image();
+        assert_region_equals(&image, &expected, 0, W, 70, 1000);
+        assert_eq!(*image.get_pixel(5, 0), header);
+        // 再往下捲回去：經過頁首底下的內容不能被頁首的顏色蓋掉。
+        for y in [240, 300, 420, 600, 800] {
+            assert_ne!(stitcher.push(shot(y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        assert_region_equals(&stitcher.image().unwrap(), &expected, 0, W, 70, 1000);
     }
 }
