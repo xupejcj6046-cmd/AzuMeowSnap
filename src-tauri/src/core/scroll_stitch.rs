@@ -361,14 +361,19 @@ impl ScrollStitcher {
         }
     }
 
-    /// 第 `y` 列屬於文件最下面或最上面那一個畫面的話，回傳那一張和它的位置。
+    /// 第 `y` 列屬於文件最上面或最下面那一個畫面的話，回傳那一張和它的位置。
+    /// 兩張都蓋到的列（捲的距離比畫面短）：在最上面那一張的上半部就歸它
+    /// （固定頁首），不然歸最下面那一張（固定頁尾、浮動按鈕）。
     fn edge_frame(&self, y: i64) -> Option<(i64, &RgbaImage)> {
         let height = i64::from(self.frame_height);
-        [&self.bottom_frame, &self.top_frame]
-            .into_iter()
-            .flatten()
-            .find(|(position, _)| (*position..*position + height).contains(&y))
-            .map(|(position, frame)| (*position, frame))
+        let covers = |edge: &&(i64, RgbaImage)| (edge.0..edge.0 + height).contains(&y);
+        let top = self.top_frame.as_ref().filter(covers);
+        let bottom = self.bottom_frame.as_ref().filter(covers);
+        let chosen = match (top, bottom) {
+            (Some(top), Some(_)) if (y - top.0) * 2 < height => Some(top),
+            (top, bottom) => bottom.or(top),
+        };
+        chosen.map(|(position, frame)| (*position, frame))
     }
 
     /// 這一列有沒有「還補得回來」的缺口。
@@ -1620,5 +1625,29 @@ mod tests {
             assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
         }
         assert_region_equals(&stitcher.image().unwrap(), &source, 0, W, 0, 660);
+    }
+
+    /// Codex 第三次審查：有花紋的固定頁首比第一次捲的距離高。頁首要完整出現一次，
+    /// 不能前 20 列重複、後 20 列不見。
+    #[test]
+    fn a_textured_header_taller_than_the_first_scroll_is_kept_whole() {
+        let source = page(1400);
+        let shot = |y: u32| {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, W, 70, 5);
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        assert_eq!(stitcher.push(shot(20)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 20 });
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &shot(0), 0, W, 0, 70);
+        assert_region_equals(&image, &source, 0, W, 90, 420);
+        for y in [40, 60, 140, 300] {
+            stitcher.push(shot(y)).unwrap();
+        }
+        let image = stitcher.image().unwrap();
+        assert_region_equals(&image, &shot(0), 0, W, 0, 70);
+        assert_region_equals(&image, &source, 0, W, 90, 700);
     }
 }
