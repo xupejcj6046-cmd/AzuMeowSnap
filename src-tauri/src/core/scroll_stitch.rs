@@ -371,13 +371,12 @@ impl ScrollStitcher {
             .collect();
         proposals.sort_unstable_by_key(|&index| std::cmp::Reverse(votes[index]));
         proposals.truncate(12);
-        // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數)
-        let mut scored: Vec<(u32, u32, i64, u32)> = proposals
+        // (解釋了幾段變動的橫條, 票數, 位移, 位移後還在畫面裡的變動橫條數, 幾條直欄同意)
+        let mut scored: Vec<(u32, u32, i64, u32, usize)> = proposals
             .into_iter()
             .map(|index| {
                 let delta = delta_of(index);
-                let mut explained = 0;
-                let mut eligible = 0;
+                let mut by_band = [(0_u32, 0_u32); BANDS];
                 for &(band, y) in &changed {
                     let from = y as i64 + delta;
                     if from < 0 || from >= height as i64 {
@@ -388,14 +387,20 @@ impl ScrollStitcher {
                     if now.is_none() && then.is_none() {
                         continue;
                     }
-                    eligible += 1;
-                    explained += u32::from(now == then);
+                    by_band[band].1 += 1;
+                    by_band[band].0 += u32::from(now == then);
                 }
-                (explained, votes[index], delta, eligible)
+                let explained = by_band.iter().map(|band| band.0).sum();
+                let eligible = by_band.iter().map(|band| band.1).sum();
+                let agreeing = by_band
+                    .iter()
+                    .filter(|&&(explained, eligible)| explained >= 3 && explained * 10 >= eligible * 4)
+                    .count();
+                (explained, votes[index], delta, eligible, agreeing)
             })
             .collect();
         scored.sort_unstable_by_key(|&(explained, votes, ..)| std::cmp::Reverse((explained, votes)));
-        if let Some(&(explained, ballots, delta, eligible)) = scored.first() {
+        if let Some(&(explained, ballots, delta, eligible, agreeing)) = scored.first() {
             // 離得遠、解釋力和票數又都差不多的另一個位移：重複的畫面，不猜。
             let ambiguous = scored.iter().any(|other| {
                 (other.2 - delta).abs() > 2
@@ -403,7 +408,11 @@ impl ScrollStitcher {
                     && other.1 * 10 > ballots * 7
             });
             // 太小的一塊自己在動（跑馬燈、動畫）不算整頁捲動。
-            let large_enough = explained >= 12 && u64::from(explained) * 50 >= detailed as u64;
+            // 只有一兩條直欄在動也不算（窄窄一條垂直跑馬燈的變動全部能用同一個
+            // 位移解釋）：至少四分之一的直欄要各自同意這個位移。
+            let large_enough = explained >= 12
+                && u64::from(explained) * 50 >= detailed as u64
+                && agreeing >= self.bands.div_ceil(4);
             if large_enough && explained * 10 >= eligible * 4 && !ambiguous {
                 return Motion::Moved(delta);
             }
@@ -891,5 +900,37 @@ mod tests {
         }
         assert_eq!(stitcher.added_rows(), 1000);
         assert_eq!(stitcher.image().unwrap(), narrow);
+    }
+
+    /// Codex 審查 P1-3：頁面沒動，只有一條 40 px 寬的跑馬燈自己往上跑。它的變動
+    /// 全部能用同一個位移解釋，但只有一條直欄在動，不能當成整頁捲動。
+    #[test]
+    fn a_narrow_ticker_moving_on_a_still_page_is_not_a_page_scroll() {
+        let source = page(1400);
+        let ticker = page(3000);
+        let shot = |tick: u32| {
+            let mut frame = view(&source, 200);
+            for y in 100..300 {
+                for x in 300..340 {
+                    frame.put_pixel(x, y, *ticker.get_pixel(x, y + tick * 7));
+                }
+            }
+            frame
+        };
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(shot(0)).unwrap();
+        for tick in 1..40 {
+            assert_eq!(stitcher.push(shot(tick)).unwrap(), ScrollUpdate::Unchanged, "tick {tick}");
+        }
+        assert_eq!(stitcher.added_rows(), 0);
+        assert_eq!(stitcher.dimensions(), (W, H));
+        // 頁面真的捲的時候照樣接得上（跑馬燈還在跑）。
+        let mut moved = view(&source, 260);
+        for y in 100..300 {
+            for x in 300..340 {
+                moved.put_pixel(x, y, *ticker.get_pixel(x, y + 40 * 7));
+            }
+        }
+        assert_eq!(stitcher.push(moved).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 60 });
     }
 }
