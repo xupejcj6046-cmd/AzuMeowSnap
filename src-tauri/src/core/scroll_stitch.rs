@@ -906,9 +906,10 @@ impl ScrollStitcher {
                 &mut self.up[(-y - 1) as usize]
             };
             let incoming = &frame.as_raw()[screen * stride..(screen + 1) * stride];
-            // 整列來源一致、已確認、來源那一列沒有浮動物件，內容又一樣：不用逐點看。
+            // 整列來源一致、來源那一列沒有浮動物件，內容又一樣，而且已確認（或還在
+            // 原本那個螢幕位置、沒有新的證據）：不用逐點看。
             if let Some(from) = row.uniform {
-                if from & CONFIRMED != 0
+                if (from & CONFIRMED != 0 || (usize::from(from) == screen && row.weak.is_some()))
                     && !self.overlay_rows[usize::from(from & SOURCE_MASK)]
                     && !self.overlay_rows[screen]
                     && row.pixels == incoming
@@ -926,6 +927,12 @@ impl ScrollStitcher {
                 let dirty = self.overlay[usize::from(source & SOURCE_MASK) * width + x];
                 let new = &incoming[x * 4..x * 4 + 4];
                 if &row.pixels[x * 4..x * 4 + 4] == new {
+                    // 可能是舊畫面的像素，在同一個螢幕位置再看到一次不算數（同一張
+                    // 沒畫完的畫面連來兩次）；要在別的位置看到一樣的才算確認。
+                    let same_place = usize::from(source & SOURCE_MASK) == screen;
+                    if same_place && source & CONFIRMED == 0 && row.weak.as_ref().is_some_and(|weak| weak[x]) {
+                        continue;
+                    }
                     row.source[x] = if dirty { seen } else { source | CONFIRMED };
                 } else if dirty {
                     // 原本存的是浮動物件：直接換成這次看到的，等下一次確認。
@@ -1590,5 +1597,28 @@ mod tests {
         assert_eq!(stitcher.push(view(&source, 700)).unwrap(), ScrollUpdate::LimitReached);
         assert_eq!(stitcher.dimensions(), size);
         assert_eq!(stitcher.push(view(&source, 1200)).unwrap(), ScrollUpdate::Located);
+    }
+
+    /// Codex 第三次審查：同一張畫到一半的畫面連續來兩次（程式還沒重畫完），舊的那
+    /// 一段不能因此被當成確認過；之後乾淨的畫面要能把它換掉。
+    #[test]
+    fn a_half_painted_frame_delivered_twice_is_still_corrected() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        let mut torn = view(&source, 100);
+        let stale = view(&source, 0);
+        for y in 300..H {
+            for x in 0..W {
+                torn.put_pixel(x, y, *stale.get_pixel(x, y));
+            }
+        }
+        for _ in 0..3 {
+            assert_ne!(stitcher.push(torn.clone()).unwrap(), ScrollUpdate::Unmatched);
+        }
+        for y in [100, 100, 180, 260] {
+            assert_ne!(stitcher.push(view(&source, y)).unwrap(), ScrollUpdate::Unmatched, "{y}");
+        }
+        assert_region_equals(&stitcher.image().unwrap(), &source, 0, W, 0, 660);
     }
 }
