@@ -141,7 +141,11 @@ impl ScrollStitcher {
         }
         let prints = self.prints(&frame);
         let previous_prints = self.previous_prints.take().expect("prints follow frames");
-        match self.displacement(&prints, &previous_prints) {
+        let mut motion = self.displacement(&prints, &previous_prints);
+        if matches!(motion, Motion::Still) && self.mostly_replaced(&frame, &previous) {
+            motion = Motion::Unknown;
+        }
+        match motion {
             Motion::Moved(delta) => {
                 let position = self.viewport_top + delta;
                 let height = i64::from(self.frame_height);
@@ -435,6 +439,30 @@ impl ScrollStitcher {
         Prints { rows }
     }
 
+    /// 整列幾乎都換掉的列加起來超過四分之一個畫面：蓋上來一大片別的東西，不是
+    /// 標題列那種薄薄一條在重畫，不能當成「原地沒動」。直接比像素，空白換成別的
+    /// 底色也算。
+    fn mostly_replaced(&self, frame: &RgbaImage, previous: &RgbaImage) -> bool {
+        let stride = self.width as usize * 4;
+        let rows = frame
+            .as_raw()
+            .chunks_exact(stride)
+            .zip(previous.as_raw().chunks_exact(stride))
+            .filter(|(now, before)| {
+                now != before && {
+                    let differing = (0..self.bands)
+                        .filter(|&band| {
+                            let span = self.band_edges[band] * 4..self.band_edges[band + 1] * 4;
+                            now[span.clone()] != before[span]
+                        })
+                        .count();
+                    differing * 4 >= self.bands * 3
+                }
+            })
+            .count();
+        rows * 4 > self.frame_height as usize
+    }
+
     /// 這一張相對上一張往下捲了幾列（負的是往上）。
     ///
     /// 先讓每一段有內容的橫條投票（它在上一張的哪裡出現過），挑出票數最多的幾個
@@ -645,7 +673,12 @@ impl ScrollStitcher {
         let ambiguous = scored
             .iter()
             .any(|other| (other.1 - position).abs() > 2 && other.0 * 10 > matched * 7);
-        (matched >= 24 && matched * 10 >= eligible * 6 && agreeing >= self.bands.div_ceil(4) && !ambiguous)
+        // 找到的是現在這個位置：那是「原地但換了一大片」，剛才已經判定不可信。
+        (matched >= 24
+            && matched * 4 >= eligible * 3
+            && agreeing >= self.bands.div_ceil(4)
+            && !ambiguous
+            && position != self.viewport_top)
             .then_some(position)
     }
 
@@ -1398,5 +1431,28 @@ mod tests {
             assert!(!stitcher.has_unresolved_patches(), "{y}");
         }
         assert_eq!(stitcher.added_rows(), 1000);
+    }
+
+    /// Codex 第二次審查：上面 120 列整片換成別的東西，不是「原地沒動」的證據
+    /// （舊拼接器的 a_thick_changed_band_is_not_a_title_bar）。薄薄一條標題列可以。
+    #[test]
+    fn a_thick_replaced_band_is_not_accepted_as_standing_still() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        stitcher.push(view(&source, 0)).unwrap();
+        let replaced = |rows: u32| {
+            let mut frame = view(&source, 0);
+            for y in 0..rows {
+                for x in 0..W {
+                    frame.put_pixel(x, y, Rgba([90, 90, 90, 255]));
+                }
+            }
+            frame
+        };
+        let before = stitcher.image();
+        assert_eq!(stitcher.push(replaced(120)).unwrap(), ScrollUpdate::Unmatched);
+        assert_eq!(stitcher.image(), before);
+        assert_eq!(stitcher.push(replaced(24)).unwrap(), ScrollUpdate::Unchanged);
+        assert_eq!(stitcher.push(view(&source, 90)).unwrap(), ScrollUpdate::Extended { top: 0, bottom: 90 });
     }
 }
