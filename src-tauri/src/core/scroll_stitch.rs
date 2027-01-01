@@ -165,7 +165,10 @@ impl ScrollStitcher {
                     self.previous_prints = Some(previous_prints);
                     return Ok(ScrollUpdate::LimitReached);
                 }
+                let overlay_before = self.overlay_version;
                 self.learn_overlay(&frame, &previous, &prints, &previous_prints, delta);
+                // 哪些地方算浮動物件變了，輸出的圖也會跟著變：預覽要重畫。
+                self.content_revision += u64::from(self.overlay_version != overlay_before);
                 self.observe(&frame, position);
                 let (added_top, added_bottom) = self.append_rows(&frame, position, Some(&previous));
                 let left = self.viewport_top;
@@ -1649,5 +1652,28 @@ mod tests {
         let image = stitcher.image().unwrap();
         assert_region_equals(&image, &shot(0), 0, W, 0, 70);
         assert_region_equals(&image, &source, 0, W, 90, 700);
+    }
+
+    /// Codex 第三次審查：存出來的圖只要變了，不是長出新的列，就是內容版號有變
+    /// （預覽靠版號決定要不要重畫；浮動物件的判定改變也會改變輸出）。
+    #[test]
+    fn every_change_of_the_saved_image_is_visible_in_the_update_or_the_revision() {
+        let source = page(1400);
+        let mut stitcher = ScrollStitcher::new(W, H).unwrap();
+        let mut last: Option<(RgbaImage, u64)> = None;
+        for (index, y) in [0_u32, 200, 400, 600, 300, 100, 350, 600, 601, 200, 0, 700, 1000].into_iter().enumerate() {
+            let mut frame = view(&source, y);
+            cover(&mut frame, 0, 0, 110, H, 1);
+            if index >= 3 {
+                cover(&mut frame, 560, 320, 48, 48, 9);
+            }
+            let update = stitcher.push(frame).unwrap();
+            let now = (stitcher.image().unwrap(), stitcher.content_revision());
+            if let Some((image, revision)) = &last {
+                let grew = matches!(update, ScrollUpdate::Extended { .. });
+                assert!(grew || *image == now.0 || *revision != now.1, "step {index} at {y}: {update:?}");
+            }
+            last = Some(now);
+        }
     }
 }
